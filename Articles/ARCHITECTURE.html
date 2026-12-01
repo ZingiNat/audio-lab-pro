@@ -1,0 +1,2655 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
+    <meta name="description" content="Инженерный разбор идеальной акустической системы будущего: почему колонки до сих пор не стали плоскими, как телевизоры, разбор гипотезы 2-метрового 4-граммового динамика, материалы будущего и прогноз до 2040 года.">
+    <meta property="og:title" content="Идеальная акустическая система будущего">
+    <meta property="og:description" content="Почему звук до сих пор не стал плоским, как телевизор, о какие законы физики разбивается «идеальный лёгкий поршень» и когда случится настоящая революция.">
+    <meta property="og:type" content="article">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Идеальная акустическая система будущего">
+    <meta name="twitter:description" content="Честная физика баса, присоединённая масса воздуха, метаматериалы, звуковые матрицы WFS/MEMS и прогноз до 2040 года.">
+    <title>Идеальная акустическая система будущего — Edge-to-Edge издание</title>
+
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0d12'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%2338bdf8'/%3E%3Ccircle cx='32' cy='32' r='16' fill='none' stroke='%2338bdf8' stroke-width='2.5' stroke-opacity='0.75'/%3E%3Ccircle cx='32' cy='32' r='24' fill='none' stroke='%23fbbf24' stroke-width='2' stroke-opacity='0.65'/%3E%3C/svg%3E">
+
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "headline": "Идеальная акустическая система будущего: почему звук до сих пор не стал плоским, как телевизор, и когда случится революция",
+        "inLanguage": "ru",
+        "description": "Инженерное исследование физических ограничений плоской акустики, материаловедения мембран, метаматериалов и массивов волнового синтеза с прогнозом развития индустрии до 2040 года.",
+        "keywords": ["акустика будущего", "плоские колонки", "акустическое короткое замыкание", "присоединённая масса воздуха", "метаматериалы", "WFS", "MEMS динамики"]
+    }
+    </script>
+
+    <!-- Установка сохранённой темы до отрисовки (тёмная по умолчанию, без мигания) -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('ideal-acoustics-theme');
+                if (saved === 'light' || saved === 'dark') {
+                    document.documentElement.setAttribute('data-theme', saved);
+                }
+            } catch (e) { /* Работаем без localStorage */ }
+        })();
+    </script>
+
+    <style>
+        /* =====================================================================
+           1. ТЕМА И CSS-ПЕРЕМЕННЫЕ (Тёмная тема по умолчанию)
+           ===================================================================== */
+        :root,
+        [data-theme="dark"] {
+            --bg-page: #090b10;
+            --bg-band: #0f131c;
+            --bg-surface: #141925;
+            --bg-elevated: #1b2232;
+            --bg-inset: #0c1018;
+            --bg-topbar: rgba(9, 11, 16, 0.84);
+            --bg-drawer: rgba(15, 19, 28, 0.97);
+
+            --text-primary: #eff3f9;
+            --text-secondary: #b0bccd;
+            --text-muted: #8290a6;
+
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.16);
+
+            --accent: #38bdf8;
+            --accent-dim: rgba(56, 189, 248, 0.13);
+            --accent-warm: #fbbf24;
+            --accent-warm-dim: rgba(251, 191, 36, 0.13);
+            --accent-danger: #fb7185;
+            --accent-danger-dim: rgba(251, 113, 133, 0.13);
+            --accent-ok: #34d399;
+            --accent-ok-dim: rgba(52, 211, 153, 0.13);
+
+            --hero-glow-1: rgba(56, 189, 248, 0.14);
+            --hero-glow-2: rgba(251, 191, 36, 0.08);
+            --shadow-card: 0 20px 44px -18px rgba(0, 0, 0, 0.65);
+            --grid-line: rgba(255, 255, 255, 0.06);
+            --code-bg: #151b27;
+        }
+
+        [data-theme="light"] {
+            --bg-page: #f6f5f0;
+            --bg-band: #efede6;
+            --bg-surface: #ffffff;
+            --bg-elevated: #e7e4db;
+            --bg-inset: #f4f2ec;
+            --bg-topbar: rgba(246, 245, 240, 0.88);
+            --bg-drawer: rgba(255, 255, 255, 0.98);
+
+            --text-primary: #12161f;
+            --text-secondary: #3a4354;
+            --text-muted: #586274;
+
+            --border-subtle: rgba(18, 22, 31, 0.09);
+            --border-strong: rgba(18, 22, 31, 0.19);
+
+            --accent: #0369a1;
+            --accent-dim: rgba(3, 105, 161, 0.10);
+            --accent-warm: #b45309;
+            --accent-warm-dim: rgba(180, 83, 9, 0.10);
+            --accent-danger: #be123c;
+            --accent-danger-dim: rgba(190, 18, 60, 0.10);
+            --accent-ok: #047857;
+            --accent-ok-dim: rgba(4, 120, 87, 0.10);
+
+            --hero-glow-1: rgba(3, 105, 161, 0.09);
+            --hero-glow-2: rgba(180, 83, 9, 0.06);
+            --shadow-card: 0 18px 40px -18px rgba(18, 22, 31, 0.14);
+            --grid-line: rgba(18, 22, 31, 0.07);
+            --code-bg: #ebe8df;
+        }
+
+        /* =====================================================================
+           2. СБРОС, ТИПОГРАФИКА И EDGE-TO-EDGE ОСНОВА
+           ===================================================================== */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            scroll-padding-top: 5rem;
+            -webkit-text-size-adjust: 100%;
+        }
+
+        body {
+            margin: 0;
+            width: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: clamp(1rem, 0.96rem + 0.2vw, 1.125rem);
+            line-height: 1.72;
+            color: var(--text-primary);
+            background-color: var(--bg-page);
+            transition: background-color 0.25s ease, color 0.25s ease;
+            overflow-x: clip; /* Предотвращает горизонтальный скролл и сохраняет sticky */
+        }
+
+        img, svg {
+            max-width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        a {
+            color: var(--accent);
+            text-decoration-thickness: 1px;
+            text-underline-offset: 0.2em;
+            transition: color 0.15s ease;
+        }
+
+        a:hover {
+            color: var(--accent-warm);
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 3px;
+            border-radius: 4px;
+        }
+
+        .tabular {
+            font-variant-numeric: tabular-nums;
+        }
+
+        code, kbd, .mono {
+            font-family: "JetBrains Mono", "SF Mono", "Fira Code", Consolas, "Liberation Mono", monospace;
+            font-size: 0.9em;
+        }
+
+        .skip-link {
+            position: absolute;
+            left: 1rem;
+            top: -4rem;
+            z-index: 1000;
+            padding: 0.65rem 1.1rem;
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            border: 2px solid var(--accent);
+            border-radius: 8px;
+            font-weight: 600;
+            text-decoration: none;
+            transition: top 0.15s ease;
+        }
+
+        .skip-link:focus {
+            top: 0.75rem;
+        }
+
+        /* =====================================================================
+           3. ВЕРХНЯЯ ПАНЕЛЬ, ПРОГРЕСС ЧТЕНИЯ И СКРЫВАЮЩЕЕСЯ СОДЕРЖАНИЕ
+           ===================================================================== */
+        .reading-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            z-index: 220;
+            background: transparent;
+            pointer-events: none;
+        }
+
+        .reading-progress__bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--accent-warm));
+            transform-origin: left center;
+            transform: scaleX(0);
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 150;
+            width: 100%;
+            background: var(--bg-topbar);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-bottom: 1px solid var(--border-subtle);
+            transition: background-color 0.25s ease, border-color 0.25s ease;
+        }
+
+        .topbar__inner {
+            width: 100%;
+            padding: 0.7rem clamp(1.25rem, 6vw, 7.5rem);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .topbar__left {
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            min-width: 0;
+        }
+
+        .toc-toggle-btn {
+            appearance: none;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.84rem;
+            font-weight: 600;
+            padding: 0.42rem 0.85rem;
+            border-radius: 999px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.48rem;
+            white-space: nowrap;
+            transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .toc-toggle-btn:hover,
+        .toc-toggle-btn[aria-expanded="true"] {
+            border-color: var(--accent);
+            background: var(--accent-dim);
+            color: var(--accent);
+        }
+
+        .toc-toggle-btn svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+        }
+
+        .topbar__brand {
+            display: none;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-decoration: none;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        @media (min-width: 640px) {
+            .topbar__brand {
+                display: inline-flex;
+            }
+        }
+
+        .topbar__dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            flex-shrink: 0;
+        }
+
+        .topbar__current {
+            display: none;
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            padding-left: 0.85rem;
+            border-left: 1px solid var(--border-subtle);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 28vw;
+        }
+
+        @media (min-width: 960px) {
+            .topbar__current {
+                display: inline-block;
+            }
+        }
+
+        .theme-switch {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-strong);
+            border-radius: 999px;
+            gap: 2px;
+            flex-shrink: 0;
+        }
+
+        .theme-switch__btn {
+            appearance: none;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 0.34rem 0.72rem;
+            border-radius: 999px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.38rem;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .theme-switch__btn[aria-pressed="true"] {
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+        }
+
+        .theme-switch__btn svg {
+            width: 14px;
+            height: 14px;
+            flex-shrink: 0;
+        }
+
+        /* Выдвижная панель оглавления (скрывается по умолчанию) */
+        .toc-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 180;
+            background: rgba(0, 0, 0, 0.56);
+            backdrop-filter: blur(4px);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        .toc-backdrop.is-open {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .toc-drawer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 200;
+            width: min(380px, 88vw);
+            background: var(--bg-drawer);
+            backdrop-filter: blur(20px);
+            border-right: 1px solid var(--border-strong);
+            box-shadow: 16px 0 48px rgba(0, 0, 0, 0.45);
+            padding: 1.5rem 1.35rem 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.15rem;
+            transform: translateX(-102%);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            overflow-y: auto;
+        }
+
+        .toc-drawer.is-open {
+            transform: translateX(0);
+        }
+
+        .toc-drawer__head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            padding-bottom: 0.85rem;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .toc-drawer__title {
+            margin: 0;
+            font-size: 0.82rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            font-weight: 700;
+        }
+
+        .toc-close-btn {
+            appearance: none;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            font-size: 1.1rem;
+            line-height: 1;
+            transition: border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .toc-close-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .toc-list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .toc-list a {
+            display: flex;
+            align-items: baseline;
+            gap: 0.65rem;
+            padding: 0.55rem 0.75rem;
+            border-radius: 9px;
+            font-size: 0.93rem;
+            line-height: 1.35;
+            color: var(--text-secondary);
+            text-decoration: none;
+            border-left: 3px solid transparent;
+            transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .toc-list a:hover {
+            color: var(--text-primary);
+            background: var(--bg-elevated);
+        }
+
+        .toc-list a.is-active {
+            color: var(--accent);
+            background: var(--accent-dim);
+            border-left-color: var(--accent);
+            font-weight: 650;
+        }
+
+        .toc-list__idx {
+            font-family: "JetBrains Mono", monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .toc-drawer__foot {
+            margin-top: auto;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border-subtle);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* =====================================================================
+           4. ПАНОРАМНЫЙ ПОЛНОЭКРАННЫЙ HERO (EDGE-TO-EDGE)
+           ===================================================================== */
+        .page-shell {
+            width: 100%;
+            padding: 0;
+            margin: 0;
+        }
+
+        .hero {
+            width: 100%;
+            min-height: calc(100vh - 58px);
+            padding: clamp(2.5rem, 6vh, 5rem) clamp(1.25rem, 6vw, 7.5rem);
+            background:
+                radial-gradient(ellipse 65% 55% at 15% 20%, var(--hero-glow-1), transparent 70%),
+                radial-gradient(ellipse 55% 50% at 88% 75%, var(--hero-glow-2), transparent 70%);
+            border-bottom: 1px solid var(--border-subtle);
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: clamp(2rem, 4vw, 5rem);
+            align-content: center;
+            align-items: center;
+        }
+
+        @media (min-width: 1040px) {
+            .hero {
+                grid-template-columns: minmax(0, 1.3fr) minmax(340px, 0.95fr);
+            }
+        }
+
+        .hero__eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.34rem 0.9rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--accent);
+            background: var(--accent-dim);
+            border: 1px solid var(--border-subtle);
+            margin-bottom: 1.4rem;
+        }
+
+        .hero h1 {
+            margin: 0 0 1.25rem;
+            font-size: clamp(2.2rem, 1.4rem + 3.4vw, 4.75rem);
+            line-height: 1.06;
+            letter-spacing: -0.035em;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .hero__lead {
+            margin: 0 0 1.75rem;
+            max-width: 60ch;
+            font-size: clamp(1.08rem, 0.98rem + 0.55vw, 1.4rem);
+            line-height: 1.52;
+            color: var(--text-secondary);
+        }
+
+        .hero__meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.7rem 1.75rem;
+            font-size: 0.86rem;
+            color: var(--text-muted);
+            margin-bottom: 1.85rem;
+        }
+
+        .hero__meta strong {
+            color: var(--text-secondary);
+        }
+
+        .hero__actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.85rem;
+        }
+
+        .btn-primary,
+        .btn-ghost {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.35rem;
+            border-radius: 999px;
+            font-size: 0.92rem;
+            font-weight: 650;
+            text-decoration: none;
+            transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: #091017;
+        }
+
+        [data-theme="light"] .btn-primary {
+            color: #ffffff;
+        }
+
+        .btn-primary:hover {
+            color: #091017;
+            transform: translateY(-1px);
+        }
+
+        [data-theme="light"] .btn-primary:hover {
+            color: #ffffff;
+        }
+
+        .btn-ghost {
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-strong);
+        }
+
+        .btn-ghost:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* Правая колонка Hero: тезис + Bento-сводка ключевых цифр */
+        .hero__panel {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .thesis-box {
+            padding: 1.4rem 1.55rem;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-left: 4px solid var(--accent);
+            border-radius: 16px;
+            box-shadow: var(--shadow-card);
+        }
+
+        .thesis-box__label {
+            display: block;
+            font-size: 0.76rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 0.45rem;
+        }
+
+        .thesis-box p {
+            margin: 0;
+            color: var(--text-primary);
+            font-size: 1.03rem;
+            line-height: 1.6;
+        }
+
+        .hero-bento {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.85rem;
+        }
+
+        .hero-stat {
+            padding: 1rem 1.15rem;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+        }
+
+        .hero-stat__val {
+            display: block;
+            font-family: "JetBrains Mono", monospace;
+            font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.7rem);
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1.15;
+            margin-bottom: 0.25rem;
+        }
+
+        .hero-stat__val--accent { color: var(--accent); }
+        .hero-stat__val--warm { color: var(--accent-warm); }
+        .hero-stat__val--danger { color: var(--accent-danger); }
+        .hero-stat__val--ok { color: var(--accent-ok); }
+
+        .hero-stat__desc {
+            display: block;
+            font-size: 0.8rem;
+            line-height: 1.38;
+            color: var(--text-muted);
+        }
+
+        /* =====================================================================
+           5. ПОЛНОШИРИННЫЕ СЕКЦИИ И СПЛИТ-АРХИТЕКТУРА ГЛАВ
+           ===================================================================== */
+        .chapter {
+            width: 100%;
+            padding: clamp(3rem, 6vw, 5.5rem) clamp(1.25rem, 6vw, 7.5rem);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .chapter--tinted {
+            background: var(--bg-band);
+        }
+
+        .chapter__head {
+            margin-bottom: clamp(1.75rem, 3vw, 2.75rem);
+            max-width: 90ch;
+        }
+
+        .chapter__num {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent-warm);
+            margin-bottom: 0.45rem;
+        }
+
+        .chapter h2 {
+            margin: 0;
+            font-size: clamp(1.65rem, 1.25rem + 1.55vw, 2.75rem);
+            line-height: 1.15;
+            letter-spacing: -0.025em;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .chapter h3 {
+            margin: 2rem 0 0.85rem;
+            font-size: clamp(1.18rem, 1.05rem + 0.5vw, 1.48rem);
+            line-height: 1.28;
+            font-weight: 750;
+            color: var(--text-primary);
+        }
+
+        /* Сплит-сетка внутри глав: текст слева (комфортная строка), графика справа */
+        .split-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: clamp(2rem, 4vw, 4.5rem);
+            align-items: start;
+        }
+
+        @media (min-width: 1040px) {
+            .split-grid {
+                grid-template-columns: minmax(320px, 64ch) minmax(0, 1.25fr);
+            }
+            .split-grid--even {
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            }
+            .split-media--sticky {
+                position: sticky;
+                top: 5.25rem;
+            }
+        }
+
+        .split-text > p:first-child {
+            margin-top: 0;
+        }
+
+        .split-text p,
+        .chapter p {
+            margin: 0 0 1.2rem;
+            color: var(--text-secondary);
+        }
+
+        .chapter p strong,
+        .chapter li strong {
+            color: var(--text-primary);
+            font-weight: 650;
+        }
+
+        .chapter ul,
+        .chapter ol {
+            margin: 0 0 1.4rem;
+            padding-left: 1.35rem;
+            color: var(--text-secondary);
+        }
+
+        .chapter li {
+            margin-bottom: 0.6rem;
+        }
+
+        .split-gap {
+            margin-top: clamp(2rem, 4vw, 3.5rem);
+        }
+
+        .formula-box {
+            margin: 1.4rem 0;
+            padding: 1.05rem 1.25rem;
+            background: var(--code-bg);
+            border: 1px solid var(--border-strong);
+            border-radius: 12px;
+            overflow-x: auto;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .formula-box__eq {
+            font-family: "JetBrains Mono", "SF Mono", Consolas, monospace;
+            font-size: clamp(0.95rem, 0.9rem + 0.28vw, 1.14rem);
+            font-weight: 650;
+            color: var(--accent);
+            white-space: nowrap;
+        }
+
+        .formula-box__note {
+            font-size: 0.86rem;
+            color: var(--text-muted);
+        }
+
+        .callout {
+            margin: 1.8rem 0 0;
+            padding: 1.3rem 1.5rem;
+            border-radius: 14px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-left: 4px solid var(--accent-warm);
+            box-shadow: var(--shadow-card);
+        }
+
+        .callout--ok {
+            border-left-color: var(--accent-ok);
+            background: linear-gradient(135deg, var(--accent-ok-dim), var(--bg-surface) 45%);
+        }
+
+        .callout__title {
+            font-weight: 750;
+            font-size: 1rem;
+            color: var(--text-primary);
+            margin-bottom: 0.45rem;
+            display: block;
+        }
+
+        .callout p:last-child {
+            margin-bottom: 0;
+        }
+
+        /* =====================================================================
+           6. BENTO-СЕТКИ КАРТОЧЕК И ТАБЛИЦЫ НА ВСЮ ШИРИНУ
+           ===================================================================== */
+        .bento-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1.15rem;
+            margin: 1.75rem 0;
+        }
+
+        @media (min-width: 680px) {
+            .bento-grid--2,
+            .bento-grid--4 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .bento-grid--3 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 1080px) {
+            .bento-grid--3 {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: clamp(1.1rem, 1.8vw, 1.75rem);
+            }
+        }
+
+        @media (min-width: 1280px) {
+            .bento-grid--4 {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: clamp(1.1rem, 1.6vw, 1.5rem);
+            }
+        }
+
+        .card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-radius: 16px;
+            padding: 1.3rem 1.35rem;
+            box-shadow: var(--shadow-card);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card__tag {
+            align-self: flex-start;
+            font-size: 0.74rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            padding: 0.22rem 0.6rem;
+            border-radius: 6px;
+            margin-bottom: 0.7rem;
+        }
+
+        .card__tag--danger { color: var(--accent-danger); background: var(--accent-danger-dim); }
+        .card__tag--accent { color: var(--accent); background: var(--accent-dim); }
+        .card__tag--warm { color: var(--accent-warm); background: var(--accent-warm-dim); }
+        .card__tag--ok { color: var(--accent-ok); background: var(--accent-ok-dim); }
+
+        .card h4 {
+            margin: 0 0 0.55rem;
+            font-size: 1.08rem;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+
+        .card p {
+            margin: 0;
+            font-size: 0.94rem;
+            line-height: 1.58;
+            color: var(--text-secondary);
+        }
+
+        .table-wrap {
+            margin: 1.5rem 0;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-radius: 14px;
+            box-shadow: var(--shadow-card);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.92rem;
+            min-width: 460px;
+        }
+
+        th, td {
+            padding: 0.85rem 1.05rem;
+            border-bottom: 1px solid var(--border-subtle);
+            vertical-align: top;
+        }
+
+        th {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            font-weight: 700;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        td {
+            color: var(--text-secondary);
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .row-highlight td {
+            background: var(--accent-dim);
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        /* =====================================================================
+           7. ИЛЛЮСТРАЦИИ, ДИАГРАММЫ И ИНТЕРАКТИВНЫЕ ЛАБОРАТОРИИ
+           ===================================================================== */
+        .figure {
+            margin: 0;
+            padding: 1.25rem;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-radius: 16px;
+            box-shadow: var(--shadow-card);
+            width: 100%;
+        }
+
+        .figure__title {
+            margin: 0 0 0.9rem;
+            font-size: 0.94rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .figure svg {
+            width: 100%;
+            border-radius: 10px;
+            background: var(--bg-inset);
+        }
+
+        .figure figcaption {
+            margin-top: 0.9rem;
+            font-size: 0.86rem;
+            line-height: 1.5;
+            color: var(--text-muted);
+        }
+
+        /* Интерактивный модуль */
+        .lab {
+            margin: 0;
+            padding: 1.4rem;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-strong);
+            border-top: 3px solid var(--accent);
+            border-radius: 16px;
+            box-shadow: var(--shadow-card);
+            width: 100%;
+        }
+
+        .lab__header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        .lab__title {
+            margin: 0;
+            font-size: 1.08rem;
+            font-weight: 750;
+            color: var(--text-primary);
+        }
+
+        .lab__presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .pill-btn {
+            appearance: none;
+            border: 1px solid var(--border-strong);
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 0.38rem 0.78rem;
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .pill-btn:hover {
+            color: var(--text-primary);
+            border-color: var(--accent);
+        }
+
+        .pill-btn[aria-pressed="true"],
+        .pill-btn.is-active {
+            background: var(--accent-dim);
+            color: var(--accent);
+            border-color: var(--accent);
+        }
+
+        .lab__controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 1.1rem;
+            margin-bottom: 1.3rem;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .control-group__label {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .control-group__val {
+            font-family: "JetBrains Mono", monospace;
+            color: var(--accent);
+            font-weight: 700;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent);
+            cursor: pointer;
+            height: 6px;
+        }
+
+        .lab__metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+            gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+
+        .metric {
+            padding: 0.75rem 0.85rem;
+            background: var(--bg-inset);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+        }
+
+        .metric__name {
+            display: block;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-bottom: 0.25rem;
+        }
+
+        .metric__val {
+            display: block;
+            font-family: "JetBrains Mono", monospace;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .lab__verdict {
+            padding: 0.75rem 1rem;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .verdict--ok { background: var(--accent-ok-dim); color: var(--accent-ok); }
+        .verdict--warn { background: var(--accent-warm-dim); color: var(--accent-warm); }
+        .verdict--danger { background: var(--accent-danger-dim); color: var(--accent-danger); }
+        .verdict--info { background: var(--accent-dim); color: var(--accent); }
+
+        .timeline__year {
+            display: inline-block;
+            font-family: "JetBrains Mono", monospace;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin-bottom: 0.45rem;
+        }
+
+        /* =====================================================================
+           8. ПОДВАЛ, NOSCRIPT, ACCESSIBILITY И ПЕЧАТЬ
+           ===================================================================== */
+        .noscript-toc {
+            padding: 1rem clamp(1.25rem, 6vw, 7.5rem);
+            background: var(--bg-surface);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .ref-list {
+            font-size: 0.92rem;
+            color: var(--text-secondary);
+        }
+
+        .site-footer {
+            width: 100%;
+            padding: 2rem clamp(1.25rem, 6vw, 7.5rem) 3rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            font-size: 0.86rem;
+            color: var(--text-muted);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            *, *::before, *::after { transition-duration: 0.001ms !important; }
+        }
+
+        @media print {
+            :root, [data-theme="dark"], [data-theme="light"] {
+                --bg-page: #ffffff;
+                --bg-band: #ffffff;
+                --bg-surface: #ffffff;
+                --bg-elevated: #f3f4f6;
+                --bg-inset: #f9fafb;
+                --text-primary: #111827;
+                --text-secondary: #374151;
+                --text-muted: #4b5563;
+                --border-subtle: #e5e7eb;
+                --border-strong: #d1d5db;
+            }
+            .topbar, .reading-progress, .toc-drawer, .toc-backdrop, .lab__presets, .lab__controls, .hero__actions {
+                display: none !important;
+            }
+            .hero { min-height: auto; }
+            .split-grid { display: block; }
+            .figure, .card, .table-wrap, .callout {
+                break-inside: avoid;
+                box-shadow: none;
+                margin-bottom: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <a href="#main-content" class="skip-link">Перейти к тексту статьи</a>
+
+    <div class="reading-progress" aria-hidden="true">
+        <div class="reading-progress__bar" id="progress-bar"></div>
+    </div>
+
+    <!-- Скрывающееся боковое содержание + подложка -->
+    <div class="toc-backdrop" id="toc-backdrop" aria-hidden="true"></div>
+    <aside class="toc-drawer" id="toc-drawer" aria-label="Содержание статьи" aria-hidden="true">
+        <div class="toc-drawer__head">
+            <p class="toc-drawer__title">Содержание</p>
+            <button type="button" class="toc-close-btn" id="toc-close" aria-label="Закрыть содержание">×</button>
+        </div>
+        <nav aria-label="Главы статьи">
+            <ol class="toc-list" id="drawer-toc-list">
+                <li><a href="#ch-1"><span class="toc-list__idx">01</span><span>Парадокс гостиной: ЭЛТ и колонка</span></a></li>
+                <li><a href="#ch-2"><span class="toc-list__idx">02</span><span>Фотон против молекулы воздуха</span></a></li>
+                <li><a href="#ch-3"><span class="toc-list__idx">03</span><span>«Продажа воздуха» и калькулятор баса</span></a></li>
+                <li><a href="#ch-4"><span class="toc-list__idx">04</span><span>Диск Ø 2 м весом 4 г и 4 стены</span></a></li>
+                <li><a href="#ch-5"><span class="toc-list__idx">05</span><span>Материалы: жёсткость без звона</span></a></li>
+                <li><a href="#ch-6"><span class="toc-list__idx">06</span><span>Как повесить звук на стену</span></a></li>
+                <li><a href="#ch-7"><span class="toc-list__idx">07</span><span>Звуковой «OLED» и экзотика</span></a></li>
+                <li><a href="#ch-8"><span class="toc-list__idx">08</span><span>Идеальная АС и прогноз до 2040</span></a></li>
+                <li><a href="#ch-notes"><span class="toc-list__idx">09</span><span>Опорные расчёты и источники</span></a></li>
+            </ol>
+        </nav>
+        <div class="toc-drawer__foot">
+            Нажмите <kbd>Esc</kbd> или кликните вне панели, чтобы скрыть оглавление.
+        </div>
+    </aside>
+
+    <!-- Верхняя панель навигации -->
+    <header class="topbar">
+        <div class="topbar__inner">
+            <div class="topbar__left">
+                <button type="button" class="toc-toggle-btn" id="toc-toggle" aria-expanded="false" aria-controls="toc-drawer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                    <span>Содержание</span>
+                </button>
+                <a href="https://zinginat.github.io/audio-lab-pro/" class="toc-toggle-btn" style="text-decoration: none;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+                    <span>На главную</span>
+                </a>
+                <a href="#top" class="topbar__brand">
+                    <span class="topbar__dot" aria-hidden="true"></span>
+                    <span>Акустика будущего</span>
+                </a>
+                <span class="topbar__current" id="topbar-current">Введение</span>
+            </div>
+
+            <div class="theme-switch" role="group" aria-label="Выбор цветовой темы">
+                <button type="button" class="theme-switch__btn" data-theme-choice="dark" aria-pressed="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <span>Тёмная</span>
+                </button>
+                <button type="button" class="theme-switch__btn" data-theme-choice="light" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+                    <span>Светлая</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <noscript>
+        <details class="noscript-toc">
+            <summary><strong>Содержание статьи</strong></summary>
+            <ol>
+                <li><a href="#ch-1">Парадокс гостиной: ЭЛТ и колонка</a></li>
+                <li><a href="#ch-2">Фотон против молекулы воздуха</a></li>
+                <li><a href="#ch-3">«Продажа воздуха» и цена баса</a></li>
+                <li><a href="#ch-4">Диск Ø 2 м весом 4 г и 4 стены физики</a></li>
+                <li><a href="#ch-5">Материалы: жёсткость без звона</a></li>
+                <li><a href="#ch-6">Как повесить звук на стену</a></li>
+                <li><a href="#ch-7">Звуковой «OLED» и экзотика</a></li>
+                <li><a href="#ch-8">Идеальная АС и прогноз до 2040</a></li>
+                <li><a href="#ch-notes">Опорные расчёты и источники</a></li>
+            </ol>
+        </details>
+    </noscript>
+
+    <main id="main-content" class="page-shell">
+        <!-- ПАНОРАМНЫЙ ПОЛНОЭКРАННЫЙ HERO -->
+        <header id="top" class="hero">
+            <div>
+                <span class="hero__eyebrow">Физика звука · Материаловедение · Прогноз</span>
+                <h1>Идеальная акустическая система будущего</h1>
+                <p class="hero__lead">
+                    Почему звук до сих пор не стал плоским, как телевизор, о какие четыре стены физики разбивается мечта о «невесомом двухметровом динамике» и когда в гостиных появится настоящая революция.
+                </p>
+                <div class="hero__meta">
+                    <span>Время чтения: <strong>~15 минут</strong></span>
+                    <span>Условия расчётов: <strong class="tabular">c = 343 м/с, ρ₀ = 1,2 кг/м³</strong> (полупространство 2π)</span>
+                </div>
+                <div class="hero__actions">
+                    <a href="#ch-1" class="btn-primary">Читать исследование ↓</a>
+                    <a href="#bass-lab" class="btn-ghost">Открыть лабораторию баса →</a>
+                </div>
+            </div>
+
+            <div class="hero__panel">
+                <div class="thesis-box">
+                    <span class="thesis-box__label">Главная мысль</span>
+                    <p>
+                        Экран стал плоским, когда инженеры отказались от одного электронного луча на все пиксели и перешли к активной матрице. Звук станет плоским точно так же — на средних и высоких частотах. Но глубокий бас останется в объёме, потому что этого требует газовая динамика.
+                    </p>
+                </div>
+                <div class="hero-bento">
+                    <div class="hero-stat">
+                        <span class="hero-stat__val hero-stat__val--accent tabular">1 : 1000</span>
+                        <span class="hero-stat__desc">перепад длин волн звука (от 1,7 см на 20 кГц до 17 м на 20 Гц)</span>
+                    </div>
+                    <div class="hero-stat">
+                        <span class="hero-stat__val hero-stat__val--warm tabular">0,94 л</span>
+                        <span class="hero-stat__desc">воздуха нужно вытеснять за цикл ради 100 дБ на 20 Гц</span>
+                    </div>
+                    <div class="hero-stat">
+                        <span class="hero-stat__val hero-stat__val--danger tabular">6,4 кг</span>
+                        <span class="hero-stat__desc">масса воздуха на «невесомой» мембране Ø 2 м весом 4 г</span>
+                    </div>
+                    <div class="hero-stat">
+                        <span class="hero-stat__val hero-stat__val--ok tabular">2032+</span>
+                        <span class="hero-stat__desc">ожидаемый перелом цены канала для матричных панелей СЧ/ВЧ</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <article>
+            <!-- ГЛАВА 1 -->
+            <section id="ch-1" class="chapter">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 01</span>
+                    <h2>Парадокс гостиной: почему экран похудел в 1000 раз, а колонка — нет</h2>
+                </div>
+
+                <div class="split-grid">
+                    <div class="split-text">
+                        <p>
+                            Посмотрите на типичную современную гостиную. На стене висит телевизор толщиной меньше смартфона — за последние тридцать лет он прошёл путь от пятидесятикилограммовой стеклянной колбы с электронно-лучевой трубкой до гибкой OLED-панели толщиной в пару миллиметров. А под ним или по бокам по-прежнему стоят деревянные ящики. Их можно облачить в карбон, шпон редких пород и алюминий, но концептуально это всё та же конструкция Эдварда Келлога и Честера Райса образца 1925 года: поршень, магнитная система и корпус.
+                        </p>
+                        <p>
+                            Телевизор пережил три технологические революции, колонка — ни одной концептуальной. И дело здесь не в лени инженеров и не в заговоре аудиоиндустрии, желающей «продавать воздух в дорогих корпусах». У звука есть свой фундаментальный «налог на объём», и оплачивается он не деньгами, а законами газовой динамики.
+                        </p>
+                        <p>
+                            Чтобы понять, где проходит граница возможного, стоит вспомнить, <em>почему именно</em> исчез кинескоп. ЭЛТ-телевизор был глубоким не из-за несовершенства стекла, а из-за архитектуры: одна электронная пушка рисовала все миллионы точек экрана. Чтобы луч дотянулся до углов матрицы под допустимым углом отклонения, требовалось физическое расстояние от пушки до люминофора. Плоский экран победил не новым стеклом, а сменой архитектуры — переходом к активной матрице, где у каждого пикселя есть собственный ключ-транзистор. Глубина для развёртки стала не нужна.
+                        </p>
+                        <p>
+                            Классический динамик — это тот же «один луч»: один механический поршень (или два-три в многополосной системе) пытается обслужить весь слышимый спектр шириной в десять октав — от 20&nbsp;Гц до 20&nbsp;кГц. Возникает естественный соблазн повторить трюк телевизора: отказаться от одного большого конуса и разбить излучатель на тысячи микроскопических «акустических пикселей» на плоской стене. На средних и высоких частотах этот трюк действительно работает. Но на низких частотах аналогия ломается: пиксель экрана рождает фотон сам по себе, а акустический излучатель обязан физически толкать макроскопическую массу воздуха.
+                        </p>
+                    </div>
+
+                    <div class="split-media--sticky">
+                        <figure class="figure">
+                            <div class="figure__title">
+                                <span>Рис. 1. Эволюция геометрии: почему матрица спасла экран, но лишь наполовину поможет звуку</span>
+                            </div>
+                            <svg viewBox="0 0 720 260" role="img" aria-label="Сравнение эволюции телевизора от ЭЛТ к OLED и эволюции колонки от 1960 года к современности">
+                                <line x1="360" y1="16" x2="360" y2="244" stroke="var(--border-strong)" stroke-dasharray="4 4"/>
+                                <text x="180" y="28" text-anchor="middle" fill="var(--accent)" font-size="13" font-weight="700">ЭКРАН: ОДИН ЛУЧ → МАТРИЦА</text>
+                                <path d="M 38 72 L 96 54 L 96 146 L 38 128 Z" fill="var(--bg-elevated)" stroke="var(--text-muted)" stroke-width="2"/>
+                                <rect x="96" y="50" width="8" height="100" rx="2" fill="var(--text-secondary)"/>
+                                <line x1="46" y1="100" x2="94" y2="62" stroke="var(--accent-warm)" stroke-width="1.5" stroke-dasharray="3 2"/>
+                                <line x1="46" y1="100" x2="94" y2="100" stroke="var(--accent-warm)" stroke-width="1.5"/>
+                                <line x1="46" y1="100" x2="94" y2="138" stroke="var(--accent-warm)" stroke-width="1.5" stroke-dasharray="3 2"/>
+                                <text x="70" y="170" text-anchor="middle" fill="var(--text-muted)" font-size="11">ЭЛТ (1995)</text>
+                                <text x="70" y="185" text-anchor="middle" fill="var(--text-muted)" font-size="10">~450 мм</text>
+
+                                <path d="M 132 100 L 182 100" stroke="var(--accent)" stroke-width="2"/>
+                                <polygon points="182,95 194,100 182,105" fill="var(--accent)"/>
+                                <text x="163" y="88" text-anchor="middle" fill="var(--accent)" font-size="10" font-weight="700">TFT / OLED</text>
+
+                                <rect x="225" y="50" width="6" height="100" rx="2" fill="var(--accent)"/>
+                                <line x1="238" y1="68" x2="310" y2="68" stroke="var(--accent)" stroke-width="1.5"/>
+                                <line x1="238" y1="88" x2="310" y2="88" stroke="var(--accent)" stroke-width="1.5"/>
+                                <line x1="238" y1="112" x2="310" y2="112" stroke="var(--accent)" stroke-width="1.5"/>
+                                <line x1="238" y1="132" x2="310" y2="132" stroke="var(--accent)" stroke-width="1.5"/>
+                                <text x="275" y="56" fill="var(--text-muted)" font-size="10">λ ≈ 550 нм</text>
+                                <text x="235" y="170" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="600">OLED (2025)</text>
+                                <text x="235" y="185" text-anchor="middle" fill="var(--accent-ok)" font-size="10">~3 мм (×150 тоньше)</text>
+                                <text x="180" y="222" text-anchor="middle" fill="var(--text-secondary)" font-size="11">Пикселю не нужно толкать среду</text>
+
+                                <text x="540" y="28" text-anchor="middle" fill="var(--accent-warm)" font-size="13" font-weight="700">АКУСТИКА: ПОРШЕНЬ В ОБЪЁМЕ</text>
+                                <rect x="392" y="52" width="64" height="102" rx="4" fill="var(--bg-elevated)" stroke="var(--text-muted)" stroke-width="2"/>
+                                <circle cx="424" cy="80" r="10" fill="var(--bg-inset)" stroke="var(--text-secondary)" stroke-width="1.5"/>
+                                <circle cx="424" cy="122" r="20" fill="var(--bg-inset)" stroke="var(--text-secondary)" stroke-width="2"/>
+                                <text x="424" y="170" text-anchor="middle" fill="var(--text-muted)" font-size="11">АС 1960</text>
+                                <text x="424" y="185" text-anchor="middle" fill="var(--text-muted)" font-size="10">Ящик + поршень</text>
+
+                                <path d="M 476 100 L 520 100" stroke="var(--accent-warm)" stroke-width="2"/>
+                                <polygon points="520,95 532,100 520,105" fill="var(--accent-warm)"/>
+                                <text x="504" y="88" text-anchor="middle" fill="var(--accent-warm)" font-size="10" font-weight="700">65 лет</text>
+
+                                <rect x="550" y="52" width="60" height="102" rx="6" fill="var(--bg-elevated)" stroke="var(--accent-warm)" stroke-width="2"/>
+                                <circle cx="580" cy="78" r="9" fill="var(--bg-inset)" stroke="var(--accent)" stroke-width="1.5"/>
+                                <circle cx="580" cy="122" r="20" fill="var(--bg-inset)" stroke="var(--accent-warm)" stroke-width="2"/>
+                                <path d="M 622 92 Q 635 103 622 114" fill="none" stroke="var(--accent-warm)" stroke-width="1.8"/>
+                                <path d="M 634 80 Q 652 103 634 126" fill="none" stroke="var(--accent-warm)" stroke-width="1.5" stroke-opacity="0.7"/>
+                                <path d="M 648 68 Q 672 103 648 138" fill="none" stroke="var(--accent-warm)" stroke-width="1.2" stroke-opacity="0.45"/>
+                                <text x="655" y="56" fill="var(--text-muted)" font-size="10">λ до 17 м</text>
+                                <text x="580" y="170" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="600">АС 2025</text>
+                                <text x="580" y="185" text-anchor="middle" fill="var(--accent-warm)" font-size="10">Δ концепции: ×1</text>
+                                <text x="540" y="222" text-anchor="middle" fill="var(--text-secondary)" font-size="11">Бас ≠ пиксель: нужно сжимать газ</text>
+                            </svg>
+                            <figcaption>За шестьдесят с лишним лет принципиальная схема динамической акустической системы (жёсткий поршень, магнит, замкнутый или фазоинверторный объём) осталась прежней.</figcaption>
+                        </figure>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ГЛАВА 2 (ТОНИРОВАННАЯ ПОЛОСА ОТ КРАЯ ДО КРАЯ) -->
+            <section id="ch-2" class="chapter chapter--tinted">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 02</span>
+                    <h2>Фотон против молекулы воздуха: масштаб решает всё</h2>
+                </div>
+
+                <div class="split-grid">
+                    <div class="split-text">
+                        <p>
+                            Фундаментальное различие между изображением и звуком кроется в отношении размера излучателя к длине волны. Свет — электромагнитная волна, распространяющаяся даже в вакууме с длиной волны от <strong>400 до 700 нанометров</strong>. Микроскопический пиксель OLED размером около 100 микрометров в сотни раз крупнее длины волны видимого света. С точки зрения электродинамики такой пиксель уже представляет собой эффективную антенну: ему не нужно перемещать среду, он просто излучает энергию.
+                        </p>
+                        <p>
+                            Звук — механическая волна упругого сжатия и разрежения в воздухе. Его длина волны определяется скоростью звука <span class="mono">λ = c / f</span> и в слышимом диапазоне охватывает десять октав — перепад масштабов составляет <strong>1 : 1000</strong>:
+                        </p>
+                        <ul>
+                            <li>на верхней границе слуха <strong>20&nbsp;кГц</strong> длина волны равна всего <strong>1,7&nbsp;см</strong> (меньше монеты);</li>
+                            <li>в области вокального спектра на <strong>200&nbsp;Гц</strong> волна вытягивается до <strong>1,7&nbsp;м</strong> (рост человека);</li>
+                            <li>на нижнем крае диапазона <strong>20&nbsp;Гц</strong> длина волны достигает <strong>17,15&nbsp;метра</strong> — больше типовой комнаты.</li>
+                        </ul>
+                        <p>
+                            В акустике эффективность излучателя радиусом <span class="mono">a</span> описывается безразмерным волновым параметром <span class="mono">ka = 2πa / λ</span>. Когда излучатель много меньше длины волны (<span class="mono">ka ≪ 1</span>), активное сопротивление излучения падает пропорционально квадрату частоты: мощность излучения снижается примерно на <strong>12&nbsp;дБ на октаву</strong> (<span class="mono">∝ (ka)²</span>) при постоянной колебательной скорости. Бытовой динамик на частоте 20&nbsp;Гц почти не «излучает» бегущую волну — он перекачивает прилегающий воздух туда и обратно, как поршень воздушного насоса. Давление на расстоянии зависит исключительно от объёмного ускорения — то есть от того, сколько кубических сантиметров газа вы успеваете сдвинуть за полпериода. Никакая цифровая обработка сигнала (DSP) и никакая экзотическая химия этот закон газовой динамики отменить не могут.
+                        </p>
+                    </div>
+
+                    <div class="split-media--sticky">
+                        <figure class="figure">
+                            <div class="figure__title">
+                                <span>Рис. 2. Логарифмическая шкала длин волн и КПД излучения круглого поршня</span>
+                            </div>
+                            <svg viewBox="0 0 720 280" role="img" aria-label="Сравнение длин волн света и звука на логарифмической шкале и график роста сопротивления излучения с параметром ka">
+                                <text x="20" y="24" fill="var(--text-primary)" font-size="12" font-weight="700">Масштабы волн: от нанометров света до 17 метров звука</text>
+                                <line x1="40" y1="68" x2="680" y2="68" stroke="var(--border-strong)" stroke-width="2"/>
+                                <g fill="var(--text-muted)" font-size="10" font-family="monospace" text-anchor="middle">
+                                    <line x1="40" y1="63" x2="40" y2="73" stroke="var(--text-muted)"/><text x="40" y="88">10⁻⁷ м</text>
+                                    <line x1="182" y1="63" x2="182" y2="73" stroke="var(--text-muted)"/><text x="182" y="88">10⁻⁵ м</text>
+                                    <line x1="324" y1="63" x2="324" y2="73" stroke="var(--text-muted)"/><text x="324" y="88">1 мм</text>
+                                    <line x1="413" y1="63" x2="413" y2="73" stroke="var(--text-muted)"/><text x="413" y="88">1,7 см</text>
+                                    <line x1="555" y1="63" x2="555" y2="73" stroke="var(--text-muted)"/><text x="555" y="88">1,7 м</text>
+                                    <line x1="627" y1="63" x2="627" y2="73" stroke="var(--text-muted)"/><text x="627" y="88">17 м</text>
+                                </g>
+                                <rect x="75" y="52" width="22" height="12" rx="3" fill="var(--accent)"/>
+                                <text x="86" y="44" text-anchor="middle" fill="var(--accent)" font-size="10" font-weight="700">Свет (400–700 нм)</text>
+                                <circle cx="253" cy="68" r="4" fill="var(--accent-ok)"/>
+                                <text x="253" y="44" text-anchor="middle" fill="var(--accent-ok)" font-size="10" font-weight="600">Пиксель OLED (100 мкм)</text>
+                                <rect x="413" y="54" width="214" height="10" rx="3" fill="var(--accent-warm)" fill-opacity="0.85"/>
+                                <text x="413" y="44" text-anchor="middle" fill="var(--accent-warm)" font-size="10" font-weight="700">20 кГц</text>
+                                <text x="555" y="44" text-anchor="middle" fill="var(--accent-warm)" font-size="10" font-weight="700">200 Гц</text>
+                                <text x="627" y="44" text-anchor="middle" fill="var(--accent-warm)" font-size="10" font-weight="700">20 Гц</text>
+                                <text x="520" y="106" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Звук (10 октав, 1 : 1000)</text>
+
+                                <text x="20" y="132" fill="var(--text-primary)" font-size="12" font-weight="700">Активное сопротивление излучения поршня: 10·log₁₀[1 − J₁(2ka)/(ka)]</text>
+                                <g transform="translate(150, 130)">
+                                    <line x1="50" y1="20" x2="50" y2="140" stroke="var(--border-strong)" stroke-width="1.5"/>
+                                    <line x1="50" y1="140" x2="360" y2="140" stroke="var(--border-strong)" stroke-width="1.5"/>
+                                    <line x1="50" y1="20" x2="350" y2="20" stroke="var(--grid-line)" stroke-dasharray="3 3"/>
+                                    <line x1="50" y1="60" x2="350" y2="60" stroke="var(--grid-line)" stroke-dasharray="3 3"/>
+                                    <line x1="50" y1="100" x2="350" y2="100" stroke="var(--grid-line)" stroke-dasharray="3 3"/>
+                                    <line x1="219.6" y1="20" x2="219.6" y2="140" stroke="var(--accent-warm)" stroke-dasharray="4 3"/>
+                                    <text x="224" y="133" fill="var(--accent-warm)" font-size="10" font-weight="700">ka = 1 (переход к плато)</text>
+
+                                    <g fill="var(--text-muted)" font-size="10" font-family="monospace" text-anchor="end">
+                                        <text x="44" y="24">0 дБ</text>
+                                        <text x="44" y="64">-10 дБ</text>
+                                        <text x="44" y="104">-20 дБ</text>
+                                        <text x="44" y="142">-30 дБ</text>
+                                    </g>
+                                    <g fill="var(--text-muted)" font-size="10" font-family="monospace" text-anchor="middle">
+                                        <text x="50" y="152">ka=0,05</text>
+                                        <text x="135" y="152">0,25</text>
+                                        <text x="220" y="152">1,0</text>
+                                        <text x="350" y="152">10</text>
+                                    </g>
+                                    <polyline fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linejoin="round"
+                                        points="50.0,136.0 55.0,133.0 60.0,129.9 65.0,126.9 70.0,123.8 75.0,120.7 80.0,117.7 85.0,114.6 90.0,111.5 95.0,108.5 100.0,105.4 105.0,102.4 110.0,99.3 115.0,96.2 120.0,93.2 125.0,90.1 130.0,87.1 135.0,84.1 140.0,81.0 145.0,78.0 150.0,75.0 155.0,71.9 160.0,68.9 165.0,65.9 170.0,62.9 175.0,60.0 180.0,57.0 185.0,54.1 190.0,51.2 195.0,48.3 200.0,45.5 205.0,42.7 210.0,40.0 215.0,37.3 220.0,34.7 225.0,32.2 230.0,29.8 235.0,27.6 240.0,25.5 245.0,23.5 250.0,21.8 255.0,20.4 260.0,19.2 265.0,18.4 270.0,17.9 275.0,17.9 280.0,18.2 285.0,19.0 290.0,19.9 295.0,20.7 300.0,21.1 305.0,21.0 310.0,20.3 315.0,19.6 320.0,19.3 325.0,19.7 330.0,20.4 335.0,20.4 340.0,19.9 345.0,19.7 350.0,20.1"/>
+                                    <text x="112" y="72" fill="var(--accent)" font-size="10" transform="rotate(-31 112 72)">Рост ~12 дБ/окт при постоянной скорости</text>
+                                </g>
+                            </svg>
+                            <figcaption>Пиксель дисплея крупнее световой волны в сотни раз и свободно излучает в область <span class="mono">ka ≫ 1</span>. Бытовой динамик на низких частотах заперт в левой части кривой (<span class="mono">ka ≪ 1</span>).</figcaption>
+                        </figure>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ГЛАВА 3 -->
+            <section id="ch-3" class="chapter">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 03</span>
+                    <h2>«Продажа воздуха»: сколько литров стоит глубокий бас и зачем пустота в ящике</h2>
+                </div>
+
+                <!-- Верхняя сплит-пара: Расчёт Vd + таблица / Рис. 3 -->
+                <div class="split-grid">
+                    <div class="split-text">
+                        <p>
+                            Посчитаем цену баса в литрах. Звуковое давление на расстоянии <span class="mono">r</span> от поршня в полупространстве определяется объёмным смещением <span class="mono">Vd = Sd × Xmax</span> (где <span class="mono">Sd</span> — эффективная площадь диффузора, а <span class="mono">Xmax</span> — пиковый линейный ход в одну сторону):
+                        </p>
+                        <div class="formula-box">
+                            <span class="formula-box__eq">p ≈ ρ₀ · ω² · Vd / (2πr) &nbsp;&nbsp;⇒&nbsp;&nbsp; Vd ∝ 1 / f²</span>
+                            <span class="formula-box__note">Каждая октава вниз при сохранении громкости требует в 4 раза большего объёма смещаемого воздуха (+12 дБ к механическим требованиям).</span>
+                        </div>
+                        <p>
+                            Чтобы получить уровень <strong>100&nbsp;дБ SPL</strong> на дистанции 1&nbsp;метр на частоте <strong>20&nbsp;Гц</strong> (это не стадионный звук, а уверенный бас, который ощущается телом), диффузор в каждом полупериоде должен вытеснять около <strong>0,94&nbsp;литра</strong> воздуха (на 30&nbsp;Гц — около 0,42&nbsp;л).
+                        </p>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Излучатель</th>
+                                        <th>Площадь Sd</th>
+                                        <th>Ход Xmax (100 дБ @ 20 Гц)</th>
+                                        <th>Статус</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Динамик смартфона</td>
+                                        <td class="tabular">~2,5 см²</td>
+                                        <td class="tabular">≈ 3,75 м</td>
+                                        <td>Физически невозможно</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Вуфер 8″</td>
+                                        <td class="tabular">≈ 220 см²</td>
+                                        <td class="tabular">≈ 43 мм</td>
+                                        <td>Экстремальный ход</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Сабвуфер 15″</td>
+                                        <td class="tabular">≈ 855 см²</td>
+                                        <td class="tabular">≈ 11 мм</td>
+                                        <td>Штатный режим</td>
+                                    </tr>
+                                    <tr class="row-highlight">
+                                        <td>Диск Ø 2 м</td>
+                                        <td class="tabular">3,14 м²</td>
+                                        <td class="tabular">≈ 0,30 мм</td>
+                                        <td>Меньше толщины ногтя</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p>
+                            Маленькому диффузору приходится выпрыгивать из зазора на сантиметры. Это порождает нелинейность мотора и <strong>доплеровскую интермодуляцию</strong>: если тот же конус одновременно играет 3&nbsp;кГц, его ход ±10&nbsp;мм модулирует фазу ВЧ с индексом <span class="mono">β = 2πf·X/c ≈ 0,55&nbsp;рад</span>, плодя слышимые боковые полосы. Отсюда и «железный закон Хофманна» (<span class="mono">η₀ ∝ Vb · f₃³</span>): из трёх параметров — глубокий бас, малый корпус и высокий КПД — можно выбрать только два.
+                        </p>
+                    </div>
+
+                    <div class="split-media--sticky">
+                        <figure class="figure">
+                            <div class="figure__title">
+                                <span>Рис. 3. АКЗ без корпуса против воздушной пружины в ящике и тонкой полости</span>
+                            </div>
+                            <svg viewBox="0 0 720 230" role="img" aria-label="Схема акустического короткого замыкания и воздушной пружины, плюс график спада баса при уменьшении объёма">
+                                <text x="115" y="24" text-anchor="middle" fill="var(--accent-danger)" font-size="12" font-weight="700">1. Без корпуса: АКЗ</text>
+                                <line x1="115" y1="62" x2="115" y2="148" stroke="var(--text-primary)" stroke-width="5" stroke-linecap="round"/>
+                                <rect x="85" y="94" width="28" height="22" rx="3" fill="var(--bg-elevated)" stroke="var(--text-muted)"/>
+                                <text x="130" y="108" fill="var(--accent-warm)" font-size="11" font-weight="700">+</text>
+                                <text x="72" y="108" fill="var(--accent)" font-size="11" font-weight="700">−</text>
+                                <path d="M 122 86 C 145 50, 85 45, 102 86" fill="none" stroke="var(--accent-danger)" stroke-width="1.8" stroke-dasharray="4 3"/>
+                                <path d="M 122 124 C 145 160, 85 165, 102 124" fill="none" stroke="var(--accent-danger)" stroke-width="1.8" stroke-dasharray="4 3"/>
+                                <text x="115" y="185" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Фронт (+) и тыл (−) гасят</text>
+                                <text x="115" y="199" text-anchor="middle" fill="var(--text-secondary)" font-size="10">друг друга по краям</text>
+
+                                <text x="345" y="24" text-anchor="middle" fill="var(--accent-ok)" font-size="12" font-weight="700">2. Ящик: барьер + пружина</text>
+                                <rect x="255" y="55" width="120" height="100" rx="4" fill="var(--bg-elevated)" stroke="var(--text-muted)" stroke-width="2"/>
+                                <line x1="375" y1="68" x2="375" y2="142" stroke="var(--accent-ok)" stroke-width="5" stroke-linecap="round"/>
+                                <polyline points="268,105 282,92 296,118 310,92 324,118 338,92 352,118 366,105" fill="none" stroke="var(--accent)" stroke-width="2"/>
+                                <path d="M 388 85 Q 402 105 388 125" fill="none" stroke="var(--accent-ok)" stroke-width="2"/>
+                                <path d="M 400 72 Q 420 105 400 138" fill="none" stroke="var(--accent-ok)" stroke-width="1.6" stroke-opacity="0.6"/>
+                                <text x="345" y="185" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Большой объём = мягкая</text>
+                                <text x="345" y="199" text-anchor="middle" fill="var(--text-secondary)" font-size="10">воздушная пружина</text>
+
+                                <text x="580" y="24" text-anchor="middle" fill="var(--text-primary)" font-size="12" font-weight="700">3. Как тонкий тыл режет бас</text>
+                                <line x1="480" y1="155" x2="690" y2="155" stroke="var(--border-strong)" stroke-width="1.5"/>
+                                <line x1="480" y1="48" x2="480" y2="155" stroke="var(--border-strong)" stroke-width="1.5"/>
+                                <path d="M 482 145 Q 515 70 555 68 L 685 68" fill="none" stroke="var(--accent-ok)" stroke-width="2.4"/>
+                                <path d="M 482 128 L 575 72 L 685 72" fill="none" stroke="var(--accent-warm)" stroke-width="2" stroke-dasharray="5 3"/>
+                                <path d="M 555 152 Q 612 72 645 68 L 685 68" fill="none" stroke="var(--accent-danger)" stroke-width="2.4"/>
+                                <text x="515" y="60" fill="var(--accent-ok)" font-size="10">Ящик ~50–100 л</text>
+                                <text x="565" y="102" fill="var(--accent-warm)" font-size="10">Диполь</text>
+                                <text x="635" y="138" fill="var(--accent-danger)" font-size="10">Щель 3 см</text>
+                                <text x="490" y="172" fill="var(--text-muted)" font-size="9">20 Гц</text>
+                                <text x="615" y="172" fill="var(--text-muted)" font-size="9">300 Гц</text>
+                                <text x="665" y="172" fill="var(--text-muted)" font-size="9">1 кГц</text>
+                            </svg>
+                            <figcaption>Свободный динамик теряет бас из-за короткого замыкания фронта и тыла, а сверхтонкая закрытая полость превращает воздух в жёсткую пружину.</figcaption>
+                        </figure>
+                    </div>
+                </div>
+
+                <!-- Нижняя сплит-пара: Зачем пустота + Интерактивный калькулятор баса -->
+                <div class="split-grid split-gap">
+                    <div class="split-text">
+                        <h3>Зачем внутри колонки «пустота»?</h3>
+                        <p>
+                            Потребители часто возмущаются: вскрываешь большую напольную колонку, а внутри в основном воздух и синтепон — «нам продают пустоту». В действительности внутренний объём <span class="mono">Vb</span> — самая функциональная деталь акустической системы.
+                        </p>
+                        <p>
+                            Во-первых, корпус работает <strong>барьером против акустического короткого замыкания (АКЗ)</strong>. Когда диффузор идёт вперёд, сжимая воздух перед собой, с его тыльной стороны одновременно образуется зона разрежения в противофазе. На низких частотах эти волны легко огибают голый динамик и взаимно уничтожают друг друга.
+                        </p>
+                        <p>
+                            Во-вторых, запертый внутри ящика воздух — это <strong>пневматическая пружина</strong> с гибкостью <span class="mono">C = V / (ρ₀c²)</span>. Эквивалентный объём <span class="mono">Vas = ρ₀c² · Cms · Sd²</span> показывает, сколько литров воздуха имеют ту же жёсткость, что и подвес динамика. В закрытом ящике резонанс растёт: <span class="mono">fc = fs · √(1 + Vas / Vb)</span>.
+                        </p>
+                        <p>
+                            Если плоскую панель диаметром 2&nbsp;метра (<span class="mono">Sd = 3,14&nbsp;м²</span>) повесить на стену с закрытой тыловой полостью глубиной всего <strong>3&nbsp;см</strong>, жёсткость воздушной подушки составит <span class="mono">k = ρ₀c²·Sd / d ≈ 1,48 · 10⁷&nbsp;Н/м</span> — пятнадцать миллионов ньютонов на метр! Резонанс взлетит до <strong>250–350&nbsp;Гц</strong>, отрезав три октавы баса. Большой объём ящика нужен, чтобы эта пружина оставалась мягкой.
+                        </p>
+                    </div>
+
+                    <div>
+                        <div class="lab" id="bass-lab">
+                            <div class="lab__header">
+                                <h3 class="lab__title" style="margin:0;">Интерактивная лаборатория: цена баса</h3>
+                                <span class="mono" style="font-size:0.78rem; color:var(--text-muted);">r = 1 м, 2π</span>
+                            </div>
+                            <div class="lab__presets" role="group" aria-label="Быстрые пресеты излучателей">
+                                <button type="button" class="pill-btn" data-preset-diam="1.8" data-preset-freq="20" data-preset-spl="100">Смартфон (1,8 см)</button>
+                                <button type="button" class="pill-btn" data-preset-diam="16.7" data-preset-freq="20" data-preset-spl="100">Вуфер 8″ (16,7 см)</button>
+                                <button type="button" class="pill-btn" data-preset-diam="33.0" data-preset-freq="20" data-preset-spl="100">Сабвуфер 15″ (33 см)</button>
+                                <button type="button" class="pill-btn is-active" data-preset-diam="200.0" data-preset-freq="20" data-preset-spl="100" aria-pressed="true">Диск Ø 2 м</button>
+                            </div>
+
+                            <div class="lab__controls">
+                                <div class="control-group">
+                                    <label class="control-group__label" for="input-freq">
+                                        <span>Частота</span>
+                                        <span class="control-group__val tabular" id="out-freq">20 Гц</span>
+                                    </label>
+                                    <input type="range" id="input-freq" min="20" max="120" step="1" value="20">
+                                </div>
+                                <div class="control-group">
+                                    <label class="control-group__label" for="input-spl">
+                                        <span>Целевой SPL (1 м)</span>
+                                        <span class="control-group__val tabular" id="out-spl">100 дБ</span>
+                                    </label>
+                                    <input type="range" id="input-spl" min="85" max="112" step="1" value="100">
+                                </div>
+                                <div class="control-group">
+                                    <label class="control-group__label" for="input-diam">
+                                        <span>Диаметр поршня</span>
+                                        <span class="control-group__val tabular" id="out-diam">200,0 см</span>
+                                    </label>
+                                    <input type="range" id="input-diam" min="1.5" max="200" step="0.1" value="200">
+                                </div>
+                            </div>
+
+                            <div class="lab__metrics">
+                                <div class="metric">
+                                    <span class="metric__name">Площадь Sd</span>
+                                    <span class="metric__val tabular" id="res-sd">3,14 м²</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Нужный объём Vd</span>
+                                    <span class="metric__val tabular" id="res-vd">0,94 л</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Нужный ход Xmax</span>
+                                    <span class="metric__val tabular" id="res-xmax">0,30 мм</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Масса воздуха (1 / 2 ст.)</span>
+                                    <span class="metric__val tabular" id="res-mrad">3,20 / 6,40 кг</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Луч (ka = 1)</span>
+                                    <span class="metric__val tabular" id="res-fka1">55 Гц</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Доплер β @ 3 кГц</span>
+                                    <span class="metric__val tabular" id="res-beta">0,02 рад</span>
+                                </div>
+                            </div>
+
+                            <div class="lab__verdict verdict--info" id="res-verdict" aria-live="polite">
+                                Ход минимальный (0,30 мм), но присоединённый воздух весит 3,20 / 6,40 кг, а луч сужается уже с 55 Гц.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ГЛАВА 4 (ТОНИРОВАННАЯ ПОЛОСА ОТ КРАЯ ДО КРАЯ) -->
+            <section id="ch-4" class="chapter chapter--tinted">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 04</span>
+                    <h2>Мысленный эксперимент: поршень Ø 2&nbsp;м весом 4&nbsp;г против четырёх стен физики</h2>
+                </div>
+
+                <div class="split-grid">
+                    <div class="split-text">
+                        <p>
+                            Доведём инженерную мечту до предела. Представим идеальный плоский излучатель диаметром <strong>2&nbsp;метра</strong> (<span class="mono">Sd = 3,14&nbsp;м²</span>) и общей массой мембраны всего <strong>2–4&nbsp;грамма</strong>. На бумаге конструкция выглядит триумфом здравого смысла:
+                        </p>
+                        <ul>
+                            <li>на частоте 20&nbsp;Гц при 100&nbsp;дБ ей нужен ход всего около <strong>0,3&nbsp;мм</strong> — нелинейности подвеса и доплеровские искажения исчезают;</li>
+                            <li>крошечная масса обещает мгновенный импульсный отклик;</li>
+                            <li>в классической формуле КПД площадь стоит в квадрате в числителе, а подвижная масса — в квадрате в знаменателе (<span class="mono">η ∝ Sd² / Mms²</span>).</li>
+                        </ul>
+                        <p>
+                            Но четыре грамма на площади 3,14&nbsp;м² дают поверхностную плотность <strong>1,27&nbsp;г/м²</strong> — это плёнка толщиной около <strong>1&nbsp;микрометра</strong> (тоньше пищевой плёнки). И при переходе к реальности такой динамик врезается в четыре несокрушимые стены физики.
+                        </p>
+                    </div>
+
+                    <div>
+                        <figure class="figure">
+                            <div class="figure__title">
+                                <span>Рис. 4. Иллюзия невесомости: 4 г плёнки против 6,4 кг воздуха</span>
+                            </div>
+                            <svg viewBox="0 0 720 190" role="img" aria-label="Схематичный разрез мембраны массой 4 г, окружённой двумя воздушными линзами общей массой 6,4 кг">
+                                <path d="M 360 28 C 445 50, 445 140, 360 162 Z" fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="4 3"/>
+                                <path d="M 354 28 C 269 50, 269 140, 354 162 Z" fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="4 3"/>
+                                <line x1="357" y1="24" x2="357" y2="166" stroke="var(--accent-warm)" stroke-width="4" stroke-linecap="round"/>
+                                <text x="200" y="90" text-anchor="end" fill="var(--accent)" font-size="13" font-weight="700">Присоединённый воздух</text>
+                                <text x="200" y="108" text-anchor="end" fill="var(--text-secondary)" font-size="12">m_рад ≈ 3,2 кг (тыл)</text>
+                                <line x1="208" y1="95" x2="295" y2="95" stroke="var(--accent)" stroke-width="1.2"/>
+
+                                <text x="514" y="90" text-anchor="start" fill="var(--accent)" font-size="13" font-weight="700">Присоединённый воздух</text>
+                                <text x="514" y="108" text-anchor="start" fill="var(--text-secondary)" font-size="12">m_рад ≈ 3,2 кг (фронт)</text>
+                                <line x1="419" y1="95" x2="506" y2="95" stroke="var(--accent)" stroke-width="1.2"/>
+
+                                <text x="357" y="16" text-anchor="middle" fill="var(--accent-warm)" font-size="12" font-weight="700">Мембрана Ø 2 м · 4 грамма (0,06% от общей массы!)</text>
+                                <text x="357" y="182" text-anchor="middle" fill="var(--text-muted)" font-size="11">В расчёт входит суммарная масса Mms = m_мембраны + m_воздуха ≈ 6,404 кг</text>
+                            </svg>
+                            <figcaption>Для крупной мембраны её собственная масса не имеет значения: инерцию задаёт воздух.</figcaption>
+                        </figure>
+                    </div>
+                </div>
+
+                <!-- 4 стены физики в панорамной 4-колоночной Bento-сетке -->
+                <div class="bento-grid bento-grid--4 split-gap">
+                    <div class="card">
+                        <span class="card__tag card__tag--danger">Стена № 1 · АКЗ</span>
+                        <h4>Свободный диск — диполь</h4>
+                        <p>
+                            Ниже <span class="mono">f ≈ c/(2L) ≈ 85&nbsp;Гц</span> открытая панель теряет 6&nbsp;дБ/окт. К 20&nbsp;Гц теряется ~12&nbsp;дБ (нужно ×4 по Vd). Зазор 2&nbsp;см от стены ещё хуже: жёсткая полость плюс утечка через щель.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--danger">Стена № 2 · Инерция газа</span>
+                        <h4>Воздух тяжелее в 1600 раз</h4>
+                        <p>
+                            Для поршня радиуса <span class="mono">a = 1&nbsp;м</span> при <span class="mono">ka &lt; 1</span> присоединённая масса <span class="mono">m_рад ≈ (8/3)·ρ₀·a³ ≈ 3,2&nbsp;кг</span> на сторону и до <strong>6,4&nbsp;кг</strong> на две. Мотор толкает килограммы газа, а не 4 грамма.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--danger">Стена № 3 · Изгибные моды</span>
+                        <h4>Алмазу нужно 2,4 м толщины</h4>
+                        <p>
+                            Первая мода: <span class="mono">f₁ ≈ 0,46·h·c_L / a²</span>. Чтобы CVD-алмаз (<span class="mono">c_L ≈ 18&nbsp;км/с</span>) был жёстким до 20&nbsp;кГц, нужна толщина <strong>2,4&nbsp;м</strong>. При 4&nbsp;г толщина 0,36&nbsp;мкм, и мода падает до 0,003&nbsp;Гц.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--danger">Стена № 4 · Направленность</span>
+                        <h4>Луч 1° и зона Френеля 58 м</h4>
+                        <p>
+                            Сужение начинается при <span class="mono">ka = 1</span> (<strong>55&nbsp;Гц</strong>). На 20&nbsp;кГц (<span class="mono">ka ≈ 366</span>) полуугол до нуля равен <strong>0,6°</strong> — узкая игла! А дальняя зона <span class="mono">a²/λ</span> начинается с <strong>58&nbsp;метров</strong>.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Сплит: Интерактивный полярный симулятор + Вывод -->
+                <div class="split-grid split-grid--even split-gap">
+                    <div>
+                        <div class="lab" id="polar-lab">
+                            <div class="lab__header">
+                                <h3 class="lab__title" style="margin:0;">Симулятор направленности: Ø 2&nbsp;м против Ø 25&nbsp;мм</h3>
+                                <div class="lab__presets" style="margin-bottom:0;" role="group" aria-label="Частота для полярной диаграммы">
+                                    <button type="button" class="pill-btn" data-polar-freq="50" aria-pressed="false">50 Гц</button>
+                                    <button type="button" class="pill-btn" data-polar-freq="500" aria-pressed="false">500 Гц</button>
+                                    <button type="button" class="pill-btn" data-polar-freq="2000" aria-pressed="false">2 кГц</button>
+                                    <button type="button" class="pill-btn is-active" data-polar-freq="20000" aria-pressed="true">20 кГц</button>
+                                </div>
+                            </div>
+
+                            <div class="figure" style="margin:1rem 0 0.85rem; padding:0.75rem; box-shadow:none;">
+                                <svg id="polar-svg" viewBox="0 0 320 185" role="img" aria-label="Полярная диаграмма направленности круглого поршня диаметром 2 метра и 25-миллиметрового твитера">
+                                    <path d="M 40 155 A 120 120 0 0 1 280 155" fill="none" stroke="var(--border-strong)" stroke-width="1"/>
+                                    <path d="M 80 155 A 80 80 0 0 1 240 155" fill="none" stroke="var(--grid-line)" stroke-dasharray="3 3"/>
+                                    <path d="M 120 155 A 40 40 0 0 1 200 155" fill="none" stroke="var(--grid-line)" stroke-dasharray="3 3"/>
+                                    <line x1="30" y1="155" x2="290" y2="155" stroke="var(--border-strong)" stroke-width="1"/>
+                                    <line x1="160" y1="25" x2="160" y2="155" stroke="var(--grid-line)"/>
+                                    <line x1="160" y1="155" x2="75.1" y2="70.1" stroke="var(--grid-line)" stroke-dasharray="2 3"/>
+                                    <line x1="160" y1="155" x2="244.9" y2="70.1" stroke="var(--grid-line)" stroke-dasharray="2 3"/>
+
+                                    <g fill="var(--text-muted)" font-size="8.5" font-family="monospace">
+                                        <text x="160" y="21" text-anchor="middle">0° (ось)</text>
+                                        <text x="66" y="66" text-anchor="end">−45°</text>
+                                        <text x="254" y="66" text-anchor="start">+45°</text>
+                                        <text x="27" y="158" text-anchor="end">−90°</text>
+                                        <text x="293" y="158" text-anchor="start">+90°</text>
+                                        <text x="163" y="42">0 дБ</text>
+                                        <text x="163" y="82">−10 дБ</text>
+                                        <text x="163" y="122">−20 дБ</text>
+                                    </g>
+
+                                    <path id="polar-path-tweeter" fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="1.8"
+                                        d="M 160.0 155.0 L 116.7 155.0 L 116.8 153.5 L 117.1 152.0 L 117.6 150.5 L 118.4 149.2 L 119.4 147.8 L 120.6 146.6 L 122.2 145.6 L 124.2 144.7 L 126.6 144.1 L 129.8 143.9 L 133.9 144.3 L 139.8 145.8 L 151.1 150.7 L 159.4 154.6 L 143.4 143.2 L 132.4 132.4 L 122.4 120.7 L 113.5 108.5 L 106.3 95.8 L 101.4 83.2 L 99.3 71.1 L 100.3 59.9 L 104.5 50.1 L 111.7 42.1 L 121.6 36.4 L 133.4 33.1 L 146.5 32.5 L 160.0 35.0 L 173.5 32.5 L 186.6 33.1 L 198.4 36.4 L 208.3 42.1 L 215.5 50.1 L 219.7 59.9 L 220.7 71.1 L 218.6 83.2 L 213.7 95.8 L 206.5 108.5 L 197.6 120.7 L 187.6 132.4 L 176.6 143.2 L 160.6 154.6 L 168.9 150.7 L 180.2 145.8 L 186.1 144.3 L 190.2 143.9 L 193.4 144.1 L 195.8 144.7 L 197.8 145.6 L 199.4 146.6 L 200.6 147.8 L 201.6 149.2 L 202.4 150.5 L 202.9 152.0 L 203.2 153.5 L 203.3 155.0 Z"/>
+                                    <path id="polar-path-big" fill="var(--accent-warm-dim)" stroke="var(--accent-warm)" stroke-width="2"
+                                        d="M 160.0 155.0 L 158.0 35.0 L 160.0 35.0 L 162.0 35.0 Z"/>
+
+                                    <g font-size="9">
+                                        <rect x="20" y="170" width="10" height="6" rx="1" fill="var(--accent-warm)"/>
+                                        <text x="34" y="176" fill="var(--text-primary)">Поршень Ø 2 м</text>
+                                        <rect x="135" y="170" width="10" height="6" rx="1" fill="var(--accent)"/>
+                                        <text x="149" y="176" fill="var(--text-primary)">Твитер Ø 25 мм</text>
+                                    </g>
+                                </svg>
+                            </div>
+
+                            <div class="lab__metrics">
+                                <div class="metric">
+                                    <span class="metric__name">Параметр ka (Ø 2 м)</span>
+                                    <span class="metric__val tabular" id="polar-ka">366,3</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Луч −6 дБ (Ø 2 м)</span>
+                                    <span class="metric__val tabular" id="polar-bw">±0,35°</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Первый ноль (Ø 2 м)</span>
+                                    <span class="metric__val tabular" id="polar-null">±0,60°</span>
+                                </div>
+                                <div class="metric">
+                                    <span class="metric__name">Твитер Ø 25 мм</span>
+                                    <span class="metric__val tabular" id="polar-tw">4,58 (веер)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="split-text" style="align-self:center;">
+                        <h3>Почему один большой поршень — тупик</h3>
+                        <p>
+                            Переключите частоту в симуляторе слева: на 50&nbsp;Гц двухметровый поршень действительно излучает широким куполом во всю комнату. Но уже на 500&nbsp;Гц диаграмма рвётся на боковые лепестки, а на 20&nbsp;кГц схлопывается в невидимую иглу шириной около одного градуса.
+                        </p>
+                        <p>
+                            Достаточно сдвинуть голову в кресле на пару сантиметров — и верхней октавы больше нет. Причём на расстоянии трёх метров слушатель сидит глубоко внутри ближней зоны такого излучателя, где волны от разных участков диска приходят с разными фазами и создают глубокие провалы АЧХ.
+                        </p>
+                        <p>
+                            Отсюда следует важнейший вывод для всего будущего акустики: <strong>нужно не «один огромный поршень», а «много маленьких и умных излучателей»</strong>.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ГЛАВА 5 -->
+            <section id="ch-5" class="chapter">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 05</span>
+                    <h2>Материаловедение будущего: почему идеальная мембрана должна гасить собственный звон</h2>
+                </div>
+
+                <div class="split-grid">
+                    <div class="split-text">
+                        <p>
+                            Вопрос «из чего сделать идеальный диффузор?» в аудио обычно сводят к погоне за <strong>удельной жёсткостью</strong> — отношением модуля Юнга <span class="mono">E</span> к плотности <span class="mono">ρ</span>, которое задаёт продольную скорость звука <span class="mono">c_L = √(E / ρ)</span>. Чем она выше, тем дальше вверх по частоте уходит первый изгибный резонанс.
+                        </p>
+                        <p>
+                            Но у сверхжёстких материалов есть обратная сторона — низкие внутренние потери <span class="mono">η</span>. Металлы, керамика и CVD-алмаз держат форму, однако на частоте излома звенят с высокой добротностью <span class="mono">Q ∝ 1 / η</span>. Бумага гнётся раньше, но гасит собственный резонанс, поэтому бумажные СЧ-динамики до сих пор живы в студийных мониторах.
+                        </p>
+
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Материал</th>
+                                        <th>E/ρ (≈ МДж/кг)</th>
+                                        <th>c_L (≈ км/с)</th>
+                                        <th>Потери η (≈)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>Полипропилен</td>
+                                        <td class="tabular">1,5–2</td>
+                                        <td class="tabular">1,3</td>
+                                        <td class="tabular">0,05–0,1 (гасит отлично)</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Бумага / целлюлоза</td>
+                                        <td class="tabular">3–6</td>
+                                        <td class="tabular">2</td>
+                                        <td class="tabular">0,03–0,05 (хорошо)</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Al / Ti / Mg</td>
+                                        <td class="tabular">≈ 26</td>
+                                        <td class="tabular">5</td>
+                                        <td class="tabular">0,001–0,01 (звенит)</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Углепластик (CFRP)</td>
+                                        <td class="tabular">40–90</td>
+                                        <td class="tabular">6–9</td>
+                                        <td class="tabular">≈ 0,01</td>
+                                    </tr>
+                                    <tr>
+                                        <td>Бериллий</td>
+                                        <td class="tabular">≈ 155</td>
+                                        <td class="tabular">12,5</td>
+                                        <td class="tabular">≈ 0,003</td>
+                                    </tr>
+                                    <tr>
+                                        <td>CVD-алмаз</td>
+                                        <td class="tabular">≈ 300</td>
+                                        <td class="tabular">17–18</td>
+                                        <td class="tabular">&lt; 0,001 (острый пик)</td>
+                                    </tr>
+                                    <tr class="row-highlight">
+                                        <td>Графен (монослой, теор.)</td>
+                                        <td class="tabular">≈ 450</td>
+                                        <td class="tabular">~20</td>
+                                        <td class="tabular">н/д (нанослой/композиты)</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <p>
+                            Будущее принадлежит не одному волшебному элементу, а <strong>архитектуре конструкции</strong>:
+                        </p>
+                        <ul>
+                            <li><strong>Сэндвич-панели (<span class="mono">D ∝ E_f · t · h²</span>):</strong> изгибная жёсткость растёт с квадратом толщины заполнителя почти без прибавки массы.</li>
+                            <li><strong>3D-решётки с растяжением стержней:</strong> при облегчении теряют жёсткость линейно (<span class="mono">E ∝ ρ</span>), а не квадратично (<span class="mono">ρ²</span>), как обычные пены.</li>
+                            <li><strong>Графеновые аэрогели:</strong> идеальный невесомый заполнитель или армирующий слой, хотя сами по себе они слишком мягкие.</li>
+                            <li><strong>Ауксетики (отрицательный коэффициент Пуассона) и вязкоупругие прослойки:</strong> позволяют управлять формой мод и гасить звон внутри стенки.</li>
+                        </ul>
+                    </div>
+
+                    <div class="split-media--sticky">
+                        <figure class="figure">
+                            <div class="figure__title">
+                                <span>Рис. 5. Диаграмма Эшби для мембран (E от ρ) и плата за отсутствие потерь</span>
+                            </div>
+                            <svg viewBox="0 0 720 310" role="img" aria-label="Диаграмма Эшби: модуль Юнга от плотности в логарифмическом масштабе с диагоналями удельной жёсткости">
+                                <g stroke="var(--grid-line)" stroke-dasharray="3 3">
+                                    <line x1="70" y1="227" x2="480" y2="227"/>
+                                    <line x1="70" y1="161" x2="480" y2="161"/>
+                                    <line x1="70" y1="96" x2="480" y2="96"/>
+                                    <line x1="70" y1="30" x2="480" y2="30"/>
+                                    <line x1="207" y1="30" x2="207" y2="260"/>
+                                    <line x1="343" y1="30" x2="343" y2="260"/>
+                                </g>
+                                <line x1="70" y1="30" x2="70" y2="260" stroke="var(--border-strong)" stroke-width="1.5"/>
+                                <line x1="70" y1="260" x2="480" y2="260" stroke="var(--border-strong)" stroke-width="1.5"/>
+
+                                <line x1="70" y1="227.1" x2="480" y2="128.6" stroke="var(--accent-ok)" stroke-opacity="0.4" stroke-dasharray="5 4"/>
+                                <text x="108" y="206" fill="var(--accent-ok)" font-size="9" transform="rotate(-13.5 108 206)">c_L ≈ 2 км/с</text>
+
+                                <line x1="70" y1="201.0" x2="480" y2="102.5" stroke="var(--accent)" stroke-opacity="0.4" stroke-dasharray="5 4"/>
+                                <text x="115" y="177" fill="var(--accent)" font-size="9" transform="rotate(-13.5 115 177)">c_L ≈ 5 км/с (Al, Ti, Mg)</text>
+
+                                <line x1="70" y1="165.4" x2="480" y2="66.9" stroke="var(--accent-warm)" stroke-opacity="0.45" stroke-dasharray="5 4"/>
+                                <text x="115" y="140" fill="var(--accent-warm)" font-size="9" transform="rotate(-13.5 115 140)">c_L ≈ 15 км/с</text>
+
+                                <g fill="var(--text-muted)" font-size="10" font-family="monospace">
+                                    <text x="64" y="231" text-anchor="end">10 МПа</text>
+                                    <text x="64" y="165" text-anchor="end">1 ГПа</text>
+                                    <text x="64" y="100" text-anchor="end">100 ГПа</text>
+                                    <text x="64" y="34" text-anchor="end">10 ТПа</text>
+                                    <text x="70" y="276" text-anchor="middle">10</text>
+                                    <text x="207" y="276" text-anchor="middle">100</text>
+                                    <text x="343" y="276" text-anchor="middle">1 000</text>
+                                    <text x="480" y="276" text-anchor="middle">10 000 кг/м³</text>
+                                </g>
+                                <text x="275" y="296" text-anchor="middle" fill="var(--text-secondary)" font-size="11">Плотность ρ (лог. шкала)</text>
+
+                                <ellipse cx="105" cy="240" rx="28" ry="12" fill="var(--accent-dim)" stroke="var(--accent)" stroke-dasharray="3 2"/>
+                                <text x="105" y="223" text-anchor="middle" fill="var(--accent)" font-size="9.5">Аэрогель графена</text>
+
+                                <circle cx="337" cy="154" r="6" fill="var(--accent-ok)"/>
+                                <text x="328" y="169" text-anchor="end" fill="var(--text-primary)" font-size="10">ПП</text>
+
+                                <circle cx="316" cy="144" r="7" fill="var(--accent-ok)"/>
+                                <text x="304" y="142" text-anchor="end" fill="var(--accent-ok)" font-size="10" font-weight="700">Бумага</text>
+
+                                <ellipse cx="364" cy="100" rx="16" ry="8" fill="var(--accent-warm-dim)" stroke="var(--accent-warm)" stroke-width="1.5"/>
+                                <text x="344" y="95" text-anchor="end" fill="var(--text-primary)" font-size="10">Углепластик</text>
+
+                                <circle cx="376" cy="109" r="5" fill="var(--accent-danger)"/>
+                                <text x="383" y="114" fill="var(--text-muted)" font-size="9">Mg</text>
+                                <circle cx="402" cy="103" r="5.5" fill="var(--accent-danger)"/>
+                                <text x="410" y="106" fill="var(--text-muted)" font-size="9">Al</text>
+                                <circle cx="432" cy="96" r="5" fill="var(--accent-danger)"/>
+                                <text x="440" y="99" fill="var(--text-muted)" font-size="9">Ti</text>
+
+                                <circle cx="380" cy="79" r="6.5" fill="var(--accent-danger)"/>
+                                <text x="371" y="75" text-anchor="end" fill="var(--text-primary)" font-size="10" font-weight="600">Бериллий</text>
+
+                                <circle cx="418" cy="62" r="6.5" fill="var(--accent-danger)"/>
+                                <text x="410" y="55" text-anchor="end" fill="var(--text-primary)" font-size="10" font-weight="600">Алмаз</text>
+
+                                <circle cx="391" cy="63" r="6.5" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="3 2"/>
+                                <text x="381" y="48" text-anchor="end" fill="var(--accent)" font-size="10" font-weight="700">Графен (теор.)</text>
+
+                                <rect x="505" y="30" width="200" height="230" rx="10" fill="var(--bg-surface)" stroke="var(--border-strong)"/>
+                                <text x="605" y="52" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700">Импульс на изломе</text>
+                                <text x="520" y="74" fill="var(--accent-danger)" font-size="10" font-weight="600">Жёсткий, η &lt; 0,001 (звон)</text>
+                                <path d="M 520 105 L 526 82 L 532 128 L 538 84 L 544 126 L 550 86 L 556 124 L 562 88 L 568 122 L 574 90 L 580 120 L 586 92 L 592 118 L 598 94 L 604 116 L 610 96 L 616 114 L 622 98 L 630 112 L 642 100 L 660 107 L 688 105" fill="none" stroke="var(--accent-danger)" stroke-width="1.6"/>
+                                <text x="520" y="160" fill="var(--accent-ok)" font-size="10" font-weight="600">Сэндвич с демпфированием</text>
+                                <path d="M 520 192 L 526 170 L 533 210 L 541 183 L 550 196 L 560 191 L 688 192" fill="none" stroke="var(--accent-ok)" stroke-width="2"/>
+                                <circle cx="525" cy="228" r="4" fill="var(--accent-ok)"/><text x="534" y="232" fill="var(--text-secondary)" font-size="9.5">Высокие потери (тихий)</text>
+                                <circle cx="525" cy="245" r="4" fill="var(--accent-danger)"/><text x="534" y="249" fill="var(--text-secondary)" font-size="9.5">Низкие потери (звенит)</text>
+                            </svg>
+                            <figcaption>Даже идеальный композит не спасёт гигантский одиночный поршень, но сделает безупречным маленький излучатель для звуковой матрицы.</figcaption>
+                        </figure>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ГЛАВА 6 (ТОНИРОВАННАЯ ПОЛОСА ОТ КРАЯ ДО КРАЯ) -->
+            <section id="ch-6" class="chapter chapter--tinted">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 06</span>
+                    <h2>Как повесить звук на стену: три честных обхода</h2>
+                </div>
+                <p style="max-width: 72ch;">
+                    Если корпус решает две задачи — разделяет фронт с тылом и создаёт мягкую воздушную пружину, — то вопрос звучит иначе: кто сможет выполнять эту работу вместо громоздкого ящика в комнате? Сегодня существуют три инженерно честных пути.
+                </p>
+
+                <div class="bento-grid bento-grid--3">
+                    <div class="card">
+                        <span class="card__tag card__tag--ok">Путь 1 · Архитектура</span>
+                        <h4>Бесконечный экран (Infinite Baffle)</h4>
+                        <p>
+                            Сама капитальная стена разделяет фронт и тыл, а упругим объёмом становится межстенная полость или соседнее помещение. Видимая глубина равна нулю — объём никуда не исчез, он стал частью здания. Давно работает в студиях и кинозалах.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--accent">Путь 2 · Метаматериалы</span>
+                        <h4>Лабиринты и резонаторы (2–3 см)</h4>
+                        <p>
+                            Свёрнутые каналы и резонаторы Гельмгольца замедляют эффективную скорость звука и поглощают тыловую волну на НЧ. <strong>Ограничение:</strong> узкая полоса, а широкополосное поглощение упирается в причинный предел по толщине. Плюс поглощение сжигает энергию, не повышая КПД.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--warm">Путь 3 · Алгоритмы DSP</span>
+                        <h4>Управляемая кардиоида</h4>
+                        <p>
+                            Тыловой драйвер с задержкой <span class="mono">d/c</span> и инверсией гасит излучение назад (например, <strong>Dutch &amp; Dutch 8c</strong> выше ~100&nbsp;Гц). Стена сзади почти не возбуждается. <strong>Цена:</strong> на басу сумма спадает как у диполя, нужен дополнительный запас <span class="mono">Vd</span>.
+                        </p>
+                    </div>
+                </div>
+
+                <figure class="figure split-gap">
+                    <div class="figure__title">
+                        <span>Рис. 6. Три инженерных способа убрать корпус из поля зрения слушателя</span>
+                    </div>
+                    <svg viewBox="0 0 720 195" role="img" aria-label="Сравнение бесконечного экрана в стене, тонкой панели метаматериала с лабиринтами и активной кардиоиды">
+                        <text x="115" y="24" text-anchor="middle" fill="var(--accent-ok)" font-size="11.5" font-weight="700">1. Бесконечный экран</text>
+                        <rect x="110" y="42" width="16" height="118" fill="var(--bg-elevated)" stroke="var(--text-muted)"/>
+                        <rect x="40" y="42" width="70" height="118" fill="var(--bg-inset)" stroke="var(--border-subtle)" stroke-dasharray="3 3"/>
+                        <line x1="126" y1="68" x2="126" y2="136" stroke="var(--accent-ok)" stroke-width="5" stroke-linecap="round"/>
+                        <path d="M 138 80 Q 155 102 138 124" fill="none" stroke="var(--accent-ok)" stroke-width="2"/>
+                        <path d="M 102 80 Q 82 102 102 124" fill="none" stroke="var(--text-muted)" stroke-width="1.5" stroke-dasharray="3 2"/>
+                        <text x="75" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="9.5">Соседний</text>
+                        <text x="75" y="114" text-anchor="middle" fill="var(--text-muted)" font-size="9.5">объём</text>
+                        <text x="115" y="182" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Видимая глубина ≈ 0</text>
+
+                        <text x="355" y="24" text-anchor="middle" fill="var(--accent)" font-size="11.5" font-weight="700">2. Метаматериал (2–3 см)</text>
+                        <rect x="305" y="46" width="84" height="112" rx="4" fill="var(--bg-elevated)" stroke="var(--accent)" stroke-width="1.8"/>
+                        <path d="M 389 64 L 320 64 L 320 84 L 372 84 L 372 104 L 320 104 L 320 124 L 372 124 L 372 144 L 320 144" fill="none" stroke="var(--accent-warm)" stroke-width="2.2"/>
+                        <line x1="395" y1="62" x2="395" y2="144" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>
+                        <text x="355" y="182" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Путь волны ≫ толщины (узкая полоса)</text>
+
+                        <text x="595" y="24" text-anchor="middle" fill="var(--accent-warm)" font-size="11.5" font-weight="700">3. Кардиоида (DSP + 2 драйвера)</text>
+                        <path d="M 595 102 C 600 78, 650 54, 672 102 C 650 150, 600 126, 595 102 Z" fill="var(--accent-warm-dim)" stroke="var(--accent-warm)" stroke-width="1.8"/>
+                        <rect x="572" y="90" width="38" height="24" rx="3" fill="var(--bg-elevated)" stroke="var(--text-primary)"/>
+                        <text x="556" y="105" text-anchor="end" fill="var(--accent-danger)" font-size="10" font-weight="700">0 дБ (тыл)</text>
+                        <text x="680" y="105" fill="var(--accent-warm)" font-size="10" font-weight="700">+</text>
+                        <text x="595" y="182" text-anchor="middle" fill="var(--text-secondary)" font-size="10">Инверсия + задержка d/c</text>
+                    </svg>
+                    <figcaption>Вынести объём в конструкцию стены, замедлить волну в метаматериале или погасить тыл цифровым алгоритмом — вот три рабочих инженерных ответа.</figcaption>
+                </figure>
+            </section>
+
+            <!-- ГЛАВА 7 -->
+            <section id="ch-7" class="chapter">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 07</span>
+                    <h2>Новая парадигма: звуковой «OLED», волновой синтез и экзотика</h2>
+                </div>
+
+                <div class="split-grid">
+                    <div class="split-text">
+                        <p>
+                            Вспомним главный урок телевизора: победа пришла, когда один универсальный луч заменили управляемой матрицей из миллионов пикселей. В акустике на смену одному конусу тоже идёт распределённая архитектура.
+                        </p>
+                        <p>
+                            Первыми шагами стали плоские панели с распределёнными модами изгиба (<strong>DML/BMR</strong>) и виброактуаторы на стекле экранов (<em>Sony Acoustic Surface</em>). Но настоящий звуковой аналог OLED — это плотная <strong>фазированная матрица из сотен или тысяч микроизлучателей</strong> с собственными усилителями и DSP, реализующая <strong>beamforming</strong> и <strong>синтез волнового поля (WFS)</strong>.
+                        </p>
+                        <p>
+                            Теория WFS, разработанная в Делфтском техническом университете ещё в конце 1980-х годов, позволяет плоской решётке динамиков «нарисовать» волновой фронт так, чтобы звук ощущался исходящим из виртуального точечного источника в метре <em>позади</em> стены — или фокусировался узким персональным лучом прямо на диван. Долгое время идею сдерживала стоимость тысяч каналов усиления. Сегодня кремний и класс D дешевеют стремительно, и в профессиональном сегменте уже работают системы вроде <strong>HOLOPLOT X1</strong> — 3D-массивы, формирующие до 12 независимых лучей одновременно.
+                        </p>
+                        <p>
+                            Однако честная арифметика показывает границы матрицы: чтобы избежать пространственного алиасинга на 20&nbsp;кГц, шаг сетки не должен превышать <span class="mono">λ/2 ≈ 8,6&nbsp;мм</span>, а в области низких частот даже сотни тысяч миниатюрных кремниевых чипов не заменят литровый поршень.
+                        </p>
+                    </div>
+
+                    <div class="hero-bento" style="align-self:center;">
+                        <div class="hero-stat" style="padding:1.25rem;">
+                            <span class="hero-stat__val hero-stat__val--accent tabular">8,6 мм</span>
+                            <span class="hero-stat__desc">максимальный шаг сетки излучателей (λ/2) без алиасинга на 20 кГц</span>
+                        </div>
+                        <div class="hero-stat" style="padding:1.25rem;">
+                            <span class="hero-stat__val hero-stat__val--warm tabular">~11 300</span>
+                            <span class="hero-stat__desc">каналов нужно для панели 1,2 × 0,7 м (140 × 81 микроизлучатель)</span>
+                        </div>
+                        <div class="hero-stat" style="padding:1.25rem;">
+                            <span class="hero-stat__val hero-stat__val--danger tabular">5 мм³</span>
+                            <span class="hero-stat__desc">вытесняет 1 MEMS-чип (1 см² × 50 мкм хода) за один полупериод</span>
+                        </div>
+                        <div class="hero-stat" style="padding:1.25rem;">
+                            <span class="hero-stat__val hero-stat__val--danger tabular">~190 000</span>
+                            <span class="hero-stat__desc">MEMS-чипов потребуется для 0,94 л смещения (100 дБ @ 20 Гц в комнате)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <h3>Альтернативная физика: звук без классического конуса</h3>
+                <div class="bento-grid bento-grid--4">
+                    <div class="card">
+                        <span class="card__tag card__tag--accent">Графеновая электростатика</span>
+                        <h4>Наноплёнка между электродами</h4>
+                        <p>
+                            В Беркли (Zhou &amp; Zettl, 2013) показали графеновую мембрану толщиной в десятки нанометров с ровной АЧХ и ничтожной массой. Но электростат остаётся диполем: для баса в комнате ему по-прежнему нужна большая площадь.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--warm">Термоакустика УНТ</span>
+                        <h4>Звук от переменного нагрева</h4>
+                        <p>
+                            Плёнка нанотрубок (Xiao et al., 2008) создаёт волну без движущихся частей — гибко и прозрачно. Минусы суровы: КПД на порядки ниже, удвоение частоты без смещения и слабая отдача на низких частотах.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--warm">Параметрический луч</span>
+                        <h4>Демодуляция ультразвука</h4>
+                        <p>
+                            Модулированная ультразвуковая несущая распадается на слышимый звук в самом воздухе — идеальный «звуковой прожектор» для музеев. Но по закону Берктая бас спадает примерно на 12&nbsp;дБ/октаву.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="card__tag card__tag--ok">Ультразвук в чипе</span>
+                        <h4>xMEMS Cypress для наушников</h4>
+                        <p>
+                            Твердотельные MEMS-динамики уже готовы к серии для ANC-наушников и выдают <strong>140&nbsp;дБ на 20&nbsp;Гц</strong>. Но это замкнутый объём ушного канала (~1–2&nbsp;см³), где нужны микролитры, а не литры гостиной.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ГЛАВА 8 (ТОНИРОВАННАЯ ПОЛОСА ОТ КРАЯ ДО КРАЯ) -->
+            <section id="ch-8" class="chapter chapter--tinted">
+                <div class="chapter__head">
+                    <span class="chapter__num">Глава 08</span>
+                    <h2>Портрет идеальной АС будущего и прогноз до 2040 года</h2>
+                </div>
+
+                <div class="split-grid">
+                    <div class="split-text">
+                        <p>
+                            Идеальная акустическая система будущего — это не одна «волшебная картина на стене», а <strong>трёхуровневая архитектура</strong>, где каждый частотный регистр отдан лучшей для него физике:
+                        </p>
+                        <ol>
+                            <li><strong>Плоская панель СЧ/ВЧ (≈150&nbsp;Гц – 20&nbsp;кГц) толщиной 5–15&nbsp;мм:</strong> «акустические обои» — плотная матрица микроизлучателей с шагом порядка 1&nbsp;см, индивидуальным усилением и DSP (beamforming + WFS). Тыл — тонкий метаматериальный поглотитель и активная кардиоида.</li>
+                            <li><strong>Невидимый распределённый бас (&lt;&nbsp;150&nbsp;Гц):</strong> не в панели, а в архитектуре помещения — скрытые сабвуферные модули в стенах, полу или мебели. Несколько разнесённых модулей к тому же гораздо ровнее возбуждают помещение, чем одна пара колонок.</li>
+                            <li><strong>Адаптация к комнате в реальном времени:</strong> микрофоны обратной связи постоянно сканируют поле. Ниже граничной <em>частоты Шрёдера</em> (<span class="mono">f_S ≈ 2000·√(T60/V) ≈ 200&nbsp;Гц</span> для обычной гостиной) система активно гасит стоячие моды; выше — сужает луч матрицы, устраняя ранние отражения от стен. Звук «следует» за слушателем.</li>
+                        </ol>
+                        <p>
+                            Революция пойдёт строго <strong>сверху вниз по частоте</strong>: чем короче длина волны, тем меньше нужен объём и тем раньше приходит «плоскость». Как и в истории телевизоров, переломным моментом станет не физика, а падение цены одного электронного канала усиления и DSP.
+                        </p>
+                    </div>
+
+                    <div class="split-media--sticky">
+                        <figure class="figure">
+                            <div class="figure__title">
+                                <span>Рис. 7. Таймлайн акустической революции (2025–2040): сверху вниз по частотам</span>
+                            </div>
+                            <svg viewBox="0 0 720 230" role="img" aria-label="Временная шкала от 2025 до 2040 года: высокие частоты уже плоские, средние переходят в 2030-х, бас остаётся в объёме архитектуры">
+                                <defs>
+                                    <pattern id="bassHatch" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+                                        <line x1="0" y1="0" x2="0" y2="8" stroke="var(--accent-warm)" stroke-width="2" stroke-opacity="0.4"/>
+                                    </pattern>
+                                </defs>
+
+                                <line x1="85" y1="28" x2="85" y2="180" stroke="var(--border-strong)" stroke-width="1.5"/>
+                                <line x1="85" y1="180" x2="680" y2="180" stroke="var(--border-strong)" stroke-width="1.5"/>
+
+                                <rect x="86" y="30" width="590" height="45" fill="var(--accent-ok-dim)"/>
+                                <text x="380" y="57" text-anchor="middle" fill="var(--accent-ok)" font-size="12" font-weight="700">ВЧ (&gt; 2 кГц): плоские уже сейчас (экраны, MEMS в TWS, планарные ленты)</text>
+
+                                <path d="M 86 75 L 676 75 L 676 135 L 360 135 Q 240 120, 86 75 Z" fill="var(--accent-dim)"/>
+                                <text x="455" y="108" text-anchor="middle" fill="var(--accent)" font-size="12" font-weight="700">СЧ (150 Гц – 2 кГц): массивы WFS + метаматериалы (2030–2040)</text>
+
+                                <path d="M 86 75 Q 240 120, 360 135 L 676 135 L 676 179 L 86 179 Z" fill="url(#bassHatch)"/>
+                                <text x="380" y="162" text-anchor="middle" fill="var(--accent-warm)" font-size="12" font-weight="700">НЧ (&lt; 150 Гц): физический объём в архитектуре и корпусах (не исчезает)</text>
+
+                                <g fill="var(--text-muted)" font-size="10" font-family="monospace" text-anchor="end">
+                                    <text x="78" y="36">20 кГц</text>
+                                    <text x="78" y="78">2 кГц</text>
+                                    <text x="78" y="138">150 Гц</text>
+                                    <text x="78" y="182">20 Гц</text>
+                                </g>
+
+                                <g fill="var(--text-primary)" font-size="11" font-weight="700" text-anchor="middle">
+                                    <line x1="90" y1="180" x2="90" y2="186" stroke="var(--text-muted)"/>
+                                    <text x="110" y="204">2025</text>
+                                    <line x1="380" y1="180" x2="380" y2="186" stroke="var(--text-muted)"/>
+                                    <text x="380" y="204">2032 (перелом цены канала)</text>
+                                    <line x1="665" y1="180" x2="665" y2="186" stroke="var(--text-muted)"/>
+                                    <text x="655" y="204">2040</text>
+                                </g>
+                            </svg>
+                            <figcaption>Авторский прогноз технологического перехода до 2040 года: первыми исчезают твитеры, последним (и не до конца) — сабвуфер.</figcaption>
+                        </figure>
+                    </div>
+                </div>
+
+                <div class="bento-grid bento-grid--3 split-gap">
+                    <div class="card">
+                        <span class="timeline__year">2025–2030 · Профи и премиум</span>
+                        <h4>Массивы в залах и MEMS в ушах</h4>
+                        <p>
+                            WFS-массивы вроде HOLOPLOT покоряют стадионы и шоу, телевизоры используют OLED как СЧ/ВЧ-мембрану, кардиоидные мониторы отвязываются от стен, а твердотельные MEMS-чипы выходят в серию для TWS-наушников.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="timeline__year">2030–2040 · Массовый рынок</span>
+                        <h4>«Звуковой TFT» дешевеет</h4>
+                        <p>
+                            Стоимость одного канала усиления и DSP падает до цены транзистора на подложке дисплея: плотные матрицы для СЧ/ВЧ приходят в саундбары, ТВ и «умные» стены. Метаматериалы становятся строительным продуктом.
+                        </p>
+                    </div>
+
+                    <div class="card">
+                        <span class="timeline__year">Навсегда · Классика</span>
+                        <h4>Почему ящики не умрут</h4>
+                        <p>
+                            Хорошая корпусная колонка останется, как винил и ламповые усилители: из-за физики глубокого баса, минимальной цены за децибел, простоты конструкции и тактильной эстетики.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="callout callout--ok">
+                    <span class="callout__title">Итог для инженеров и инвесторов</span>
+                    <p>
+                        Ставка будущего — не на «чудо-мембрану», отменяющую вес воздуха, а на четыре конкретные технологии: дешёвые многоканальные драйверы, специализированные ASIC для beamforming/WFS, строительные метаматериальные панели и софт адаптации под акустику комнаты. Революция не в том, что колонка исчезнет, а в том, что звук перестанет быть привязанным к коробке и превратится в управляемое поле.
+                    </p>
+                </div>
+            </section>
+
+            <!-- ПРИЛОЖЕНИЕ: ОПОРНЫЕ РАСЧЁТЫ И ИСТОЧНИКИ -->
+            <section id="ch-notes" class="chapter">
+                <div class="chapter__head">
+                    <span class="chapter__num">Приложение</span>
+                    <h2>Опорные расчёты, допущения и источники</h2>
+                </div>
+
+                <div class="split-grid split-grid--even">
+                    <div>
+                        <h3>Опорные расчёты по порядку величины</h3>
+                        <p>Условия: <span class="mono">c = 343&nbsp;м/с</span>, <span class="mono">ρ₀ = 1,2&nbsp;кг/м³</span>, полупространство <span class="mono">2π</span>, без усиления от комнаты.</p>
+                        <ul class="ref-list">
+                            <li><strong>Длины волн (<span class="mono">λ = c/f</span>):</strong> 20&nbsp;кГц → 1,7&nbsp;см; 200&nbsp;Гц → 1,7&nbsp;м; 20&nbsp;Гц → 17,15&nbsp;м.</li>
+                            <li><strong>Объёмное смещение (<span class="mono">Vd</span>) для 100&nbsp;дБ на 1&nbsp;м:</strong> ~0,94&nbsp;л на 20&nbsp;Гц и ~0,42&nbsp;л на 30&nbsp;Гц (односторонний пик).</li>
+                            <li><strong>Присоединённая масса диска радиуса <span class="mono">a = 1&nbsp;м</span>:</strong> <span class="mono">m_рад = (8/3)·ρ₀·a³ ≈ 3,2&nbsp;кг</span> на сторону в экране (до 6,4&nbsp;кг на две стороны).</li>
+                            <li><strong>Начало сужения диаграммы:</strong> <span class="mono">ka = 1</span> при 55&nbsp;Гц для <span class="mono">a = 1&nbsp;м</span>; на 20&nbsp;кГц <span class="mono">ka ≈ 366</span>, полуугол первого нуля ≈ 0,6°.</li>
+                            <li><strong>Резонанс поршня Ø 2&nbsp;м на зазоре 3&nbsp;см:</strong> <span class="mono">k ≈ 1,48·10⁷&nbsp;Н/м</span>, резонанс ≈ 250–350&nbsp;Гц.</li>
+                            <li><strong>Шаг матрицы без алиасинга на 20&nbsp;кГц:</strong> <span class="mono">λ/2 ≈ 8,6&nbsp;мм</span>.</li>
+                        </ul>
+                    </div>
+
+                    <div>
+                        <h3>Реальные исследования и серийные продукты</h3>
+                        <ul class="ref-list">
+                            <li><strong>Активные кардиоидные мониторы Dutch &amp; Dutch 8c:</strong> <a href="https://dutchdutch.com/pages/8c" target="_blank" rel="noopener noreferrer">официальная страница</a> и измерения на <a href="https://www.audiosciencereview.com/forum/index.php?threads/dutch-dutch-8c-review.21016/" target="_blank" rel="noopener noreferrer">Audio Science Review</a>.</li>
+                            <li><strong>Акустические метаматериалы и микрощелевые поглотители:</strong> <a href="https://phys.org/news/2016-09-acoustic-metamaterial-panel-absorbs-low-frequency.html" target="_blank" rel="noopener noreferrer">Phys.org (2016)</a> и <a href="https://www.semanticscholar.org/paper/Low-frequency-sound-absorber-based-on-micro-slit-Chen-Wu/46c11a984fe5779e89e18a9741ec12e4076470bc" target="_blank" rel="noopener noreferrer">Chen &amp; Wu (Semantic Scholar)</a>.</li>
+                            <li><strong>3D-массив волнового синтеза и beamforming:</strong> <a href="https://www.holoplot.com/products/holoplot-x1" target="_blank" rel="noopener noreferrer">HOLOPLOT X1 Matrix Array</a>.</li>
+                            <li><strong>Графеновая электростатическая мембрана:</strong> <a href="https://arxiv.org/abs/1303.2391" target="_blank" rel="noopener noreferrer">Q. Zhou &amp; A. Zettl (arXiv:1303.2391, 2013)</a>.</li>
+                            <li><strong>Термоакустические плёнки УНТ:</strong> <a href="https://pubs.acs.org/doi/abs/10.1021/nl802750z" target="_blank" rel="noopener noreferrer">L. Xiao et al., Nano Letters (2008)</a>.</li>
+                            <li><strong>Ультразвуковая модуляция в MEMS-динамиках:</strong> <a href="https://xmems.com/press-release/xmems-announces-mass-production-readiness-of-cypress-the-worlds-first-full-range-mems-speaker-for-wireless-earbuds/" target="_blank" rel="noopener noreferrer">xMEMS Cypress (пресс-релиз)</a>.</li>
+                        </ul>
+                        <p style="font-size:0.86rem; color:var(--text-muted);">
+                            <em>Примечание о данных:</em> табличные характеристики материалов — справочные порядки величин (зависят от марки и технологии). Сроки 2030–2040&nbsp;гг. — аналитический прогноз автора.
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <span>Идеальная акустическая система будущего · Физика без маркетинга</span>
+        <a href="#top">Наверх ↑</a>
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /* -----------------------------------------------------------------
+               1. Переключатель светлой и тёмной темы (тёмная по умолчанию)
+               ----------------------------------------------------------------- */
+            var themeButtons = document.querySelectorAll('[data-theme-choice]');
+            function applyTheme(theme, persist) {
+                var valid = theme === 'light' ? 'light' : 'dark';
+                document.documentElement.setAttribute('data-theme', valid);
+                themeButtons.forEach(function (btn) {
+                    var isMatch = btn.getAttribute('data-theme-choice') === valid;
+                    btn.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+                });
+                if (persist) {
+                    try {
+                        localStorage.setItem('ideal-acoustics-theme', valid);
+                    } catch (e) { /* Работа без storage */ }
+                }
+            }
+
+            applyTheme(document.documentElement.getAttribute('data-theme') || 'dark', false);
+
+            var themeSwitchGroup = document.querySelector('.theme-switch');
+            if (themeSwitchGroup) {
+                themeSwitchGroup.addEventListener('click', function (evt) {
+                    var btn = evt.target.closest('[data-theme-choice]');
+                    if (!btn) return;
+                    applyTheme(btn.getAttribute('data-theme-choice'), true);
+                });
+            }
+
+            /* -----------------------------------------------------------------
+               2. Скрывающееся боковое содержание (Drawer + доступность с клавиатуры)
+               ----------------------------------------------------------------- */
+            var tocToggle = document.getElementById('toc-toggle');
+            var tocDrawer = document.getElementById('toc-drawer');
+            var tocBackdrop = document.getElementById('toc-backdrop');
+            var tocClose = document.getElementById('toc-close');
+
+            function setDrawerOpen(open) {
+                if (!tocDrawer || !tocBackdrop || !tocToggle) return;
+                tocDrawer.classList.toggle('is-open', open);
+                tocBackdrop.classList.toggle('is-open', open);
+                tocDrawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+                tocToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                if (open) {
+                    if (tocClose) tocClose.focus();
+                } else {
+                    tocToggle.focus();
+                }
+            }
+
+            if (tocToggle && tocDrawer) {
+                tocToggle.addEventListener('click', function () {
+                    var isOpen = tocDrawer.classList.contains('is-open');
+                    setDrawerOpen(!isOpen);
+                });
+
+                if (tocClose) {
+                    tocClose.addEventListener('click', function () {
+                        setDrawerOpen(false);
+                    });
+                }
+
+                if (tocBackdrop) {
+                    tocBackdrop.addEventListener('click', function () {
+                        setDrawerOpen(false);
+                    });
+                }
+
+                tocDrawer.addEventListener('click', function (evt) {
+                    var link = evt.target.closest('a');
+                    if (link) {
+                        tocDrawer.classList.remove('is-open');
+                        if (tocBackdrop) tocBackdrop.classList.remove('is-open');
+                        tocDrawer.setAttribute('aria-hidden', 'true');
+                        tocToggle.setAttribute('aria-expanded', 'false');
+                    }
+                });
+
+                document.addEventListener('keydown', function (evt) {
+                    if (evt.key === 'Escape' && tocDrawer.classList.contains('is-open')) {
+                        setDrawerOpen(false);
+                    }
+                });
+            }
+
+            /* -----------------------------------------------------------------
+               3. Прогресс чтения и отслеживание текущей главы в шапке
+               ----------------------------------------------------------------- */
+            var progressBar = document.getElementById('progress-bar');
+            var ticking = false;
+            function updateProgress() {
+                ticking = false;
+                if (!progressBar) return;
+                var docHeight = document.documentElement.scrollHeight - window.innerHeight;
+                var ratio = docHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / docHeight)) : 0;
+                progressBar.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+            }
+
+            window.addEventListener('scroll', function () {
+                if (!ticking) {
+                    ticking = true;
+                    window.requestAnimationFrame(updateProgress);
+                }
+            }, { passive: true });
+            updateProgress();
+
+            var tocLinks = document.querySelectorAll('#drawer-toc-list a');
+            var currentLabel = document.getElementById('topbar-current');
+            var sections = document.querySelectorAll('article .chapter[id]');
+            if ('IntersectionObserver' in window && tocLinks.length && sections.length) {
+                var linkMap = {};
+                tocLinks.forEach(function (a) {
+                    var href = a.getAttribute('href');
+                    if (href) linkMap[href.slice(1)] = a;
+                });
+
+                var observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            tocLinks.forEach(function (a) { a.classList.remove('is-active'); });
+                            var activeLink = linkMap[entry.target.id];
+                            if (activeLink) {
+                                activeLink.classList.add('is-active');
+                                if (currentLabel) {
+                                    var textSpan = activeLink.querySelector('span:last-child');
+                                    currentLabel.textContent = textSpan ? textSpan.textContent : activeLink.textContent;
+                                }
+                            }
+                        }
+                    });
+                }, { rootMargin: '-22% 0px -65% 0px', threshold: 0 });
+
+                sections.forEach(function (sec) { observer.observe(sec); });
+            }
+
+            /* -----------------------------------------------------------------
+               4. Интерактивная лаборатория баса (Vd = Sd * Xmax)
+               ----------------------------------------------------------------- */
+            var C_SOUND = 343;
+            var RHO0 = 1.2;
+            var P_REF = 2e-5;
+
+            var inpFreq = document.getElementById('input-freq');
+            var inpSpl = document.getElementById('input-spl');
+            var inpDiam = document.getElementById('input-diam');
+            var outFreq = document.getElementById('out-freq');
+            var outSpl = document.getElementById('out-spl');
+            var outDiam = document.getElementById('out-diam');
+
+            var resSd = document.getElementById('res-sd');
+            var resVd = document.getElementById('res-vd');
+            var resXmax = document.getElementById('res-xmax');
+            var resMrad = document.getElementById('res-mrad');
+            var resFka1 = document.getElementById('res-fka1');
+            var resBeta = document.getElementById('res-beta');
+            var resVerdict = document.getElementById('res-verdict');
+            var bassLab = document.getElementById('bass-lab');
+
+            function fmtNum(val, decimals) {
+                return val.toFixed(decimals).replace('.', ',');
+            }
+
+            function updateBassLab() {
+                if (!inpFreq || !inpSpl || !inpDiam) return;
+                var f = parseFloat(inpFreq.value);
+                var spl = parseFloat(inpSpl.value);
+                var dCm = parseFloat(inpDiam.value);
+
+                outFreq.textContent = Math.round(f) + ' Гц';
+                outSpl.textContent = Math.round(spl) + ' дБ';
+                outDiam.textContent = fmtNum(dCm, 1) + ' см';
+
+                var a = (dCm / 100) / 2;
+                var sd = Math.PI * a * a;
+                var pRms = P_REF * Math.pow(10, spl / 20);
+                var pPeak = pRms * Math.SQRT2;
+                var omega = 2 * Math.PI * f;
+
+                var vdM3 = (2 * Math.PI * 1 * pPeak) / (RHO0 * omega * omega);
+                var vdLitres = vdM3 * 1000;
+                var xmaxM = vdM3 / sd;
+                var xmaxMm = xmaxM * 1000;
+
+                var mRad1 = (8 / 3) * RHO0 * Math.pow(a, 3);
+                var mRad2 = 2 * mRad1;
+                var fKa1 = C_SOUND / (2 * Math.PI * a);
+                var beta = (2 * Math.PI * 3000 * xmaxM) / C_SOUND;
+
+                resSd.textContent = sd < 0.1 ? fmtNum(sd * 10000, 1) + ' см²' : fmtNum(sd, 2) + ' м²';
+                resVd.textContent = vdLitres < 0.1 ? fmtNum(vdLitres * 1000, 1) + ' см³' : fmtNum(vdLitres, 2) + ' л';
+
+                if (xmaxMm >= 1000) {
+                    resXmax.textContent = fmtNum(xmaxM, 2) + ' м';
+                } else if (xmaxMm >= 100) {
+                    resXmax.textContent = fmtNum(xmaxMm, 0) + ' мм';
+                } else {
+                    resXmax.textContent = fmtNum(xmaxMm, 2) + ' мм';
+                }
+
+                if (mRad1 < 0.01) {
+                    resMrad.textContent = fmtNum(mRad1 * 1000, 2) + ' / ' + fmtNum(mRad2 * 1000, 2) + ' г';
+                } else {
+                    resMrad.textContent = fmtNum(mRad1, 2) + ' / ' + fmtNum(mRad2, 2) + ' кг';
+                }
+
+                resFka1.textContent = fKa1 >= 1000 ? fmtNum(fKa1 / 1000, 1) + ' кГц' : Math.round(fKa1) + ' Гц';
+                resBeta.textContent = fmtNum(beta, 2) + ' рад';
+
+                resVerdict.className = 'lab__verdict';
+                if (xmaxMm > 50) {
+                    resVerdict.classList.add('verdict--danger');
+                    resVerdict.textContent = 'Физически нереализуемо: поршню требуется ход ' + resXmax.textContent + ' в одну сторону — не поместится ни в один магнитный зазор.';
+                } else if (xmaxMm > 15) {
+                    resVerdict.classList.add('verdict--warn');
+                    resVerdict.textContent = 'Предельный длинноходный режим (' + resXmax.textContent + '): сильные искажения подвеса и доплеровская модуляция (' + fmtNum(beta, 2) + ' рад на 3 кГц).';
+                } else if (fKa1 < 400) {
+                    resVerdict.classList.add('verdict--info');
+                    resVerdict.textContent = 'Ход минимальный (' + resXmax.textContent + '), но присоединённый воздух весит ' + resMrad.textContent + ', а луч сужается уже с ' + resFka1.textContent + '.';
+                } else {
+                    resVerdict.classList.add('verdict--ok');
+                    resVerdict.textContent = 'Сбалансированный поршневой режим: умеренный ход (' + resXmax.textContent + ') при разумной нагрузке воздухом.';
+                }
+            }
+
+            if (bassLab) {
+                bassLab.addEventListener('input', function (evt) {
+                    if (evt.target.matches('input[type="range"]')) {
+                        bassLab.querySelectorAll('[data-preset-diam]').forEach(function (b) {
+                            b.classList.remove('is-active');
+                            b.setAttribute('aria-pressed', 'false');
+                        });
+                        updateBassLab();
+                    }
+                });
+
+                bassLab.addEventListener('click', function (evt) {
+                    var btn = evt.target.closest('[data-preset-diam]');
+                    if (!btn) return;
+                    inpDiam.value = btn.getAttribute('data-preset-diam');
+                    inpFreq.value = btn.getAttribute('data-preset-freq');
+                    inpSpl.value = btn.getAttribute('data-preset-spl');
+                    bassLab.querySelectorAll('[data-preset-diam]').forEach(function (b) {
+                        var active = b === btn;
+                        b.classList.toggle('is-active', active);
+                        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+                    });
+                    updateBassLab();
+                });
+
+                updateBassLab();
+            }
+
+            /* -----------------------------------------------------------------
+               5. Интерактивный полярный симулятор (функция Бесселя J1)
+               ----------------------------------------------------------------- */
+            function besselJ1(x) {
+                var ax = Math.abs(x);
+                var ans;
+                if (ax < 8.0) {
+                    var y = x * x;
+                    var ans1 = x * (72362614232.0 + y * (-7895059235.0 + y * (242396853.1 + y * (-2972611.439 + y * (15704.48260 + y * (-30.16036606))))));
+                    var ans2 = 144725228442.0 + y * (2300535178.0 + y * (18583304.74 + y * (99447.43394 + y * (376.9991397 + y * 1.0))));
+                    ans = ans1 / ans2;
+                } else {
+                    var z = 8.0 / ax;
+                    var y2 = z * z;
+                    var xx = ax - 2.356194491;
+                    var a1 = 1.0 + y2 * (0.183105e-2 + y2 * (-0.3516396496e-4 + y2 * (0.2457520174e-5 + y2 * (-0.240337019e-6))));
+                    var a2 = 0.04687499995 + y2 * (-0.2002690873e-3 + y2 * (0.8449199096e-5 + y2 * (-0.88228987e-6 + y2 * 0.105787412e-6)));
+                    ans = Math.sqrt(0.636619772 / ax) * (Math.cos(xx) * a1 - z * Math.sin(xx) * a2);
+                    if (x < 0.0) ans = -ans;
+                }
+                return ans;
+            }
+
+            function buildPolarPath(ka) {
+                var cx = 160, cy = 155, R = 120;
+                var pts = [cx.toFixed(1) + ' ' + cy.toFixed(1)];
+                var steps = 180;
+                for (var i = 0; i <= steps; i++) {
+                    var deg = -90 + (180 * i) / steps;
+                    var theta = (deg * Math.PI) / 180;
+                    var u = ka * Math.sin(theta);
+                    var dir = Math.abs(u) < 1e-6 ? 1.0 : Math.abs((2 * besselJ1(u)) / u);
+                    var db = 20 * Math.log10(Math.max(dir, 1e-4));
+                    var r = Math.max(0, (30 + Math.max(-30, Math.min(0, db))) / 30 * R);
+                    var x = cx + r * Math.sin(theta);
+                    var y = cy - r * Math.cos(theta);
+                    pts.push(x.toFixed(1) + ' ' + y.toFixed(1));
+                }
+                return 'M ' + pts.join(' L ') + ' Z';
+            }
+
+            var polarLab = document.getElementById('polar-lab');
+            var pathBig = document.getElementById('polar-path-big');
+            var pathTw = document.getElementById('polar-path-tweeter');
+            var polarKa = document.getElementById('polar-ka');
+            var polarBw = document.getElementById('polar-bw');
+            var polarNull = document.getElementById('polar-null');
+            var polarTw = document.getElementById('polar-tw');
+
+            function updatePolar(freq) {
+                if (!pathBig || !pathTw) return;
+                var k = (2 * Math.PI * freq) / C_SOUND;
+                var kaBig = k * 1.0;
+                var kaTw = k * 0.0125;
+
+                pathBig.setAttribute('d', buildPolarPath(kaBig));
+                pathTw.setAttribute('d', buildPolarPath(kaTw));
+
+                polarKa.textContent = kaBig < 10 ? fmtNum(kaBig, 2) : fmtNum(kaBig, 1);
+
+                if (kaBig <= 2.215) {
+                    polarBw.textContent = 'Всенаправл. (±90°)';
+                } else {
+                    var halfBw = (Math.asin(2.215 / kaBig) * 180) / Math.PI;
+                    polarBw.textContent = '±' + fmtNum(halfBw, halfBw < 5 ? 2 : 1) + '°';
+                }
+
+                if (kaBig <= 3.8317) {
+                    polarNull.textContent = 'Нет нуля (широко)';
+                } else {
+                    var nullAng = (Math.asin(3.8317 / kaBig) * 180) / Math.PI;
+                    polarNull.textContent = '±' + fmtNum(nullAng, nullAng < 5 ? 2 : 1) + '°';
+                }
+
+                polarTw.textContent = fmtNum(kaTw, 2) + (kaTw < 1.5 ? ' (круг)' : ' (веер)');
+            }
+
+            if (polarLab) {
+                polarLab.addEventListener('click', function (evt) {
+                    var btn = evt.target.closest('[data-polar-freq]');
+                    if (!btn) return;
+                    var f = parseFloat(btn.getAttribute('data-polar-freq'));
+                    polarLab.querySelectorAll('[data-polar-freq]').forEach(function (b) {
+                        var active = b === btn;
+                        b.classList.toggle('is-active', active);
+                        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+                    });
+                    updatePolar(f);
+                });
+                updatePolar(20000);
+            }
+        })();
+    </script>
+</body>
+</html>
