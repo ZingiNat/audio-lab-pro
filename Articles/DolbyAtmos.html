@@ -1512,7 +1512,7 @@
               </div>
               <div class="slider-item">
                 <div class="slider-header"><span class="slider-title">Длина зала (L)</span><span class="slider-val tabular-nums" id="valLength">6.8 м</span></div>
-                <input type="range" class="spatial-range" id="ctrlLength" min="2.4" max="14.0" step="0.1" value="6.8">
+                <input type="range" class="spatial-range" id="ctrlLength" min="2" max="14.0" step="0.1" value="6.8">
               </div>
               <div class="slider-item">
                 <div class="slider-header"><span class="slider-title">Ширина зала (W)</span><span class="slider-val tabular-nums" id="valWidth">4.8 м</span></div>
@@ -3218,22 +3218,22 @@
       return { init, triggerPulse: () => { pulseTime = animTime; pulseActive = true; } };
     })();
 
-    /* ==========================================================================
-       6. CHART.JS ANALYTICS CONTROLLER
-       ========================================================================== */
-    const ChartsController = (() => {
-      let rt60Chart = null, modalChart = null, etcChart = null;
+/* ==========================================================================
+   6. CHART.JS ANALYTICS CONTROLLER
+   ========================================================================== */
+const ChartsController = (() => {
+  let rt60Chart = null, modalChart = null, etcChart = null;
 
-      function getPal() {
-        const dark = ThemeManager.getCurrentTheme() === 'dark';
-        return dark ? {
-          text: '#9CA3AF', title: '#F3F4F6', grid: 'rgba(255, 255, 255, 0.06)',
-          primary: '#00F0FF', primaryTop: 'rgba(0, 240, 255, 0.34)', primaryBot: 'rgba(0, 240, 255, 0)',
-          danger: '#FF4D6D', dangerFill: 'rgba(255, 77, 109, 0.25)',
-          violet: '#7000FF', violetFill: 'rgba(112, 0, 255, 0.38)',
-          targetFill: 'rgba(16, 185, 129, 0.12)', targetBorder: 'rgba(16, 185, 129, 0.55)',
-          good: '#10B981', warn: '#F59E0B',
-          tooltipBg: 'rgba(9, 11, 20, 0.94)',
+  function getPal() {
+    const dark = ThemeManager.getCurrentTheme() === 'dark';
+    return dark ? {
+      text: '#9CA3AF', title: '#F3F4F6', grid: 'rgba(255, 255, 255, 0.06)',
+      primary: '#00F0FF', primaryTop: 'rgba(0, 240, 255, 0.34)', primaryBot: 'rgba(0, 240, 255, 0)',
+      danger: '#FF4D6D', dangerFill: 'rgba(255, 77, 109, 0.25)',
+      violet: '#7000FF', violetFill: 'rgba(112, 0, 255, 0.38)',
+      targetFill: 'rgba(16, 185, 129, 0.12)', targetBorder: 'rgba(16, 185, 129, 0.55)',
+      good: '#10B981', warn: '#F59E0B',
+      tooltipBg: 'rgba(9, 11, 20, 0.94)',
       tooltipBorder: 'rgba(255, 255, 255, 0.14)'
     } : {
       text: '#4B5563', title: '#111827', grid: 'rgba(17, 24, 39, 0.06)',
@@ -3265,7 +3265,6 @@
       return { backgroundColor: p.tooltipBg, titleColor: p.title, bodyColor: p.text, borderColor: p.tooltipBorder, borderWidth: 1, padding: 11, cornerRadius: 12 };
     };
 
-    // 1. RT60 Chart
     rt60Chart = new Chart(document.getElementById('rt60Chart').getContext('2d'), {
       type: 'line',
       data: {
@@ -3301,7 +3300,6 @@
       }
     });
 
-    // 2. Modal & Subwoofer Coupling at MLP
     modalChart = new Chart(document.getElementById('modalChart').getContext('2d'), {
       type: 'bar',
       data: {
@@ -3325,7 +3323,6 @@
       }
     });
 
-    // 3. Energy-Time Curve (ETC)
     etcChart = new Chart(document.getElementById('etcChart').getContext('2d'), {
       type: 'bar',
       data: {
@@ -3420,6 +3417,137 @@
 
   return { initCharts, updateData, updateTheme };
 })();
+
+/* ==========================================================================
+   6B. LOCALSTORAGE STATE PERSISTENCE
+   ========================================================================== */
+const StateStorage = (() => {
+  const STORAGE_KEY = 'acoustic_atmos_project_state_v1';
+
+  function serializeState() {
+    return {
+      version: 1,
+      activePreset: state.activePreset,
+      atmosLayout: state.atmosLayout,
+      subCount: state.subCount,
+      seatingRows: state.seatingRows,
+      screenDiag: state.screenDiag,
+      atScreen: state.atScreen,
+      L: state.L,
+      W: state.W,
+      H: state.H,
+      wallBase: state.wallBase,
+      floorBase: state.floorBase,
+      wallType: state.wallType,
+      wallPanels: state.wallPanels,
+      clouds: state.clouds,
+      traps: state.traps,
+      diffusers: state.diffusers,
+      selectedNodeId: state.selectedNodeId,
+      layers: { ...state.layers },
+      mlp: { ...state.mlp },
+      speakers: JSON.parse(JSON.stringify(state.speakers))
+    };
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(serializeState()));
+    } catch (e) {}
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object') return false;
+
+      if (saved.atmosLayout && LAYOUT_CHANNELS[saved.atmosLayout]) state.atmosLayout = saved.atmosLayout;
+      if ([1, 2].includes(Number(saved.subCount))) state.subCount = Number(saved.subCount);
+      if ([1, 2].includes(Number(saved.seatingRows))) state.seatingRows = Number(saved.seatingRows);
+      if ([110, 135, 160].includes(Number(saved.screenDiag))) state.screenDiag = Number(saved.screenDiag);
+      if (typeof saved.atScreen === 'boolean') state.atScreen = saved.atScreen;
+
+      if (typeof saved.L === 'number') state.L = Math.max(2, Math.min(14, saved.L));
+      if (typeof saved.W === 'number') state.W = Math.max(3, Math.min(11, saved.W));
+      if (typeof saved.H === 'number') state.H = Math.max(2.5, Math.min(5, saved.H));
+
+      if (WALL_MATERIALS[saved.wallBase]) state.wallBase = saved.wallBase;
+      if (FLOOR_MATERIALS[saved.floorBase]) state.floorBase = saved.floorBase;
+      if (ACOUSTIC_PRODUCTS[saved.wallType]) state.wallType = saved.wallType;
+
+      if (typeof saved.wallPanels === 'number') state.wallPanels = Math.max(0, Math.min(44, Math.round(saved.wallPanels)));
+      if (typeof saved.clouds === 'number') state.clouds = Math.max(0, Math.min(12, Math.round(saved.clouds)));
+      if (typeof saved.traps === 'number') state.traps = Math.max(0, Math.min(8, Math.round(saved.traps)));
+      if (typeof saved.diffusers === 'number') state.diffusers = Math.max(0, Math.min(16, Math.round(saved.diffusers)));
+
+      if (typeof saved.activePreset === 'string') state.activePreset = saved.activePreset;
+      if (saved.layers && typeof saved.layers === 'object') {
+        state.layers = {
+          rays: Boolean(saved.layers.rays),
+          cones: Boolean(saved.layers.cones),
+          modes: Boolean(saved.layers.modes),
+          panels: Boolean(saved.layers.panels)
+        };
+      }
+
+      if (saved.mlp && typeof saved.mlp === 'object') {
+        state.mlp = clampNodeToRoom(
+          {
+            x: Number(saved.mlp.x) || 0,
+            y: Number(saved.mlp.y) || (-state.H / 2 + 1.12),
+            z: Number(saved.mlp.z) || 0
+          },
+          'mlp',
+          state.L,
+          state.W,
+          state.H
+        );
+      }
+
+      if (saved.speakers && typeof saved.speakers === 'object') {
+        const restored = {};
+        Object.keys(saved.speakers).forEach(id => {
+          const sp = saved.speakers[id];
+          if (DOLBY_SPECS[id] && sp && typeof sp === 'object') {
+            restored[id] = {
+              id,
+              ...clampNodeToRoom(
+                { x: Number(sp.x) || 0, y: Number(sp.y) || 0, z: Number(sp.z) || 0 },
+                DOLBY_SPECS[id].role,
+                state.L,
+                state.W,
+                state.H
+              )
+            };
+          }
+        });
+        state.speakers = restored;
+      }
+
+      ensureActiveSpeakersMatchConfig();
+      if (saved.selectedNodeId === 'MLP' || state.speakers[saved.selectedNodeId]) {
+        state.selectedNodeId = saved.selectedNodeId;
+      } else {
+        state.selectedNodeId = 'MLP';
+      }
+
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function clear() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {}
+  }
+
+  return { save, load, clear };
+})();
+
 
 /* ==========================================================================
    7. UI CONTROLLER (TABS, INSPECTOR, DOLBY CALIBRATION TABLE, BOM)
@@ -3701,12 +3829,13 @@ const UIController = (() => {
       `).join('');
   }
 
-  function recalculate() {
+function recalculate() {
     const sim = runAcousticSimulation(state);
     state.simResult = sim;
     updateTelemetryAndTables(sim);
     syncInspector();
     ChartsController.updateData(sim);
+    StateStorage.save();
   }
 
   function autoOptimize() {
@@ -3781,7 +3910,6 @@ const UIController = (() => {
   }
 
   function initBindings() {
-    // Control Deck Tabs
     document.querySelectorAll('.deck-tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const tab = btn.dataset.tab;
@@ -3796,7 +3924,6 @@ const UIController = (() => {
       });
     });
 
-    // Room & Atmos Config
     el('ctrlAtmosLayout').addEventListener('change', e => {
       state.atmosLayout = e.target.value;
       ensureActiveSpeakersMatchConfig();
@@ -3819,7 +3946,6 @@ const UIController = (() => {
     el('ctrlWallBase').addEventListener('change', e => { state.wallBase = e.target.value; recalculate(); });
     el('ctrlFloorBase').addEventListener('change', e => { state.floorBase = e.target.value; recalculate(); });
 
-    // Room Dimension Sliders
     ['ctrlLength', 'ctrlWidth', 'ctrlHeight'].forEach((id, idx) => {
       const key = idx === 0 ? 'L' : (idx === 1 ? 'W' : 'H');
       el(id).addEventListener('input', e => {
@@ -3831,7 +3957,6 @@ const UIController = (() => {
       });
     });
 
-    // Acoustic Materials Sliders
     const bindMatRange = (id, key) => {
       el(id).addEventListener('input', e => {
         state[key] = parseInt(e.target.value, 10);
@@ -3853,7 +3978,6 @@ const UIController = (() => {
       });
     });
 
-    // Selected Speaker / MLP X, Z, Y Sliders
     const bindNodeAxis = (id, axis) => {
       el(id).addEventListener('input', e => {
         const val = parseFloat(e.target.value);
@@ -3869,7 +3993,6 @@ const UIController = (() => {
     bindNodeAxis('ctrlNodeZ', 'z');
     bindNodeAxis('ctrlNodeY', 'y');
 
-    // Quick MLP Presets
     document.querySelectorAll('[data-mlp-preset]').forEach(btn => {
       btn.addEventListener('click', () => {
         const p = btn.dataset.mlpPreset;
@@ -3896,7 +4019,6 @@ const UIController = (() => {
       });
     });
 
-    // Reset speakers to ideal Dolby Atmos coordinates for current MLP
     el('resetDolbyLayoutBtn').addEventListener('click', () => {
       const savedMlp = { ...state.mlp };
       generateStandardDolbyPositions({ ...state, badPositions: false });
@@ -3906,7 +4028,6 @@ const UIController = (() => {
       showToast('Все каналы выровнены по допускам Dolby Atmos для текущего MLP');
     });
 
-    // Scenario Presets
     document.querySelectorAll('.preset-btn[data-preset]').forEach(btn => {
       btn.addEventListener('click', () => {
         const pKey = btn.dataset.preset;
@@ -3923,7 +4044,6 @@ const UIController = (() => {
       });
     });
 
-    // Analytics Table Switcher (Dolby Channels vs Room Modes)
     el('showDolbyTableBtn').addEventListener('click', () => {
       el('showDolbyTableBtn').classList.add('is-active');
       el('showModesTableBtn').classList.remove('is-active');
@@ -3941,7 +4061,6 @@ const UIController = (() => {
       el('tableCardSub').textContent = 'Точные резонансные стоячие волны по длине, ширине и высоте зала';
     });
 
-    // Actions
     el('autoOptimizeBtn').addEventListener('click', autoOptimize);
     el('resetBareBtn').addEventListener('click', () => {
       state.wallPanels = 0; state.clouds = 0; state.traps = 0; state.diffusers = 0;
@@ -3952,7 +4071,6 @@ const UIController = (() => {
     });
     el('copySpecBtn').addEventListener('click', copySpecification);
 
-    // Mobile Menu
     const menuBtn = el('mobileMenuBtn');
     const drawer = el('mobileDrawer');
     menuBtn.addEventListener('click', () => {
@@ -3966,7 +4084,10 @@ const UIController = (() => {
   }
 
   function init() {
-    generateStandardDolbyPositions(PRESETS.atmos714);
+    const restored = StateStorage.load();
+    if (!restored) {
+      generateStandardDolbyPositions(PRESETS.atmos714);
+    }
     syncControlsFromState();
     initBindings();
     initRevealObserver();
@@ -3975,6 +4096,7 @@ const UIController = (() => {
 
   return { init, recalculate, syncInspector };
 })();
+
 
 /* ==========================================================================
    8. BOOTSTRAP
