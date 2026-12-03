@@ -1233,13 +1233,14 @@
     }
 }
 
-/* ===== ФИКСИРОВАННАЯ ШАПКА + АВТОСКРЫТИЕ ===== */
+/* ===== ФИКСИРОВАННАЯ ШАПКА + АВТОСКРЫТИЕ + ПРОКРУТКА ===== */
 .header {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
     z-index: 1000;
+    gap: 0.75rem;
     transition: transform 0.3s ease;
     will-change: transform;
 }
@@ -1249,16 +1250,96 @@
     transform: translateY(-100%);
 }
 
-/* Невидимая полоса 12px у верхнего края — «ловушка» для показа шапки */
+/* Невидимая полоса 14px у верхнего края — «ловушка» для показа шапки */
 .header-hotzone {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: 12px;
-    z-index: 999;        /* было 1001 */
+    height: 14px;
+    z-index: 999;
     background: transparent;
     pointer-events: auto;
+}
+
+.header-left {
+    flex-shrink: 0;
+}
+
+.tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 242, 254, 0.45) transparent;
+    padding-bottom: 2px;
+}
+
+.tabs::-webkit-scrollbar {
+    height: 4px;
+}
+
+.tabs::-webkit-scrollbar-thumb {
+    background: rgba(0, 242, 254, 0.45);
+    border-radius: 4px;
+}
+
+.tab-btn {
+    flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+    .menu-toggle {
+        display: none !important;
+    }
+
+    .header {
+        padding: 0.4rem 0.65rem;
+        gap: 0.5rem;
+    }
+
+    .tabs {
+        position: static;
+        transform: none;
+        opacity: 1;
+        visibility: visible;
+        flex-direction: row;
+        background: transparent;
+        backdrop-filter: none;
+        border: none;
+        box-shadow: none;
+        padding: 0 18px 2px 0;
+        gap: 0.35rem;
+        z-index: auto;
+        mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+        -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+    }
+
+    .tabs.active {
+        transform: none;
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .tab-btn {
+        width: auto;
+        padding: 0.42rem 0.65rem;
+        font-size: 0.78rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .header {
+        padding: 0.35rem 0.5rem;
+        gap: 0.4rem;
+    }
+
+    .tab-btn {
+        padding: 0.38rem 0.55rem;
+        font-size: 0.74rem;
+    }
 }
 
 /* ===== ПАНЕЛЬ С IFRAME ===== */
@@ -1303,6 +1384,7 @@
         <button class="tab-btn" data-tab="calculator">Калькулятор SPL</button>
         <button class="tab-btn" data-tab="centerReplacer">5.1/7.1 FFmpeg</button>
         <button class="tab-btn" data-tab="roomsim">🎧 RoomSim 3D</button>
+        <button class="tab-btn" data-tab="atmos3d">🌐 Dolby Atmos 3D</button>
     </nav>
 </header>
 
@@ -1314,6 +1396,19 @@
         src="about:blank"
         data-src="RoomSim3D.html"
         title="RoomSim 3D"
+        loading="lazy"
+        allow="autoplay; fullscreen; microphone">
+    </iframe>
+</div>
+
+<!-- ПАНЕЛЬ С ВСТРОЕННОЙ СТРАНИЦЕЙ DolbyAtmos3DSim.html -->
+<div class="tab-panel tab-panel--roomsim" id="panel-atmos3d">
+    <iframe
+        id="atmos3dFrame"
+        class="roomsim-iframe"
+        src="about:blank"
+        data-src="DolbyAtmos3DSim.html"
+        title="Dolby Atmos 3D Sim"
         loading="lazy"
         allow="autoplay; fullscreen; microphone">
     </iframe>
@@ -2234,7 +2329,7 @@
 </main>
 <script>
 
-/* ========== АВТОСКРЫТИЕ ШАПКИ: home=видна всегда, остальные=скрывается ========== */
+/* ========== АВТОСКРЫТИЕ ШАПКИ: home=видна всегда, atmos3d=скрыта, остальные=скрывается ========== */
 (function () {
     const header  = document.getElementById('mainHeader');
     const hotzone = document.getElementById('headerHotzone');
@@ -2244,10 +2339,17 @@
     let hideTimer = null;
     let pinned    = false;
 
-    /* Текущая вкладка = 'home'? */
-    function isHomeActive() {
+    function getActiveTab() {
         const activeBtn = document.querySelector('.tab-btn.active');
-        return activeBtn && activeBtn.dataset.tab === 'home';
+        return activeBtn ? activeBtn.dataset.tab : 'home';
+    }
+
+    function isHomeActive() {
+        return getActiveTab() === 'home';
+    }
+
+    function isAtmosActive() {
+        return getActiveTab() === 'atmos3d';
     }
 
     function showHeader() {
@@ -2255,10 +2357,16 @@
         header.classList.remove('header--hidden');
     }
 
-    function scheduleHide(delay = 700) {
-        if (pinned || isHomeActive()) return;   // ← главное правило
+    function hideHeaderNow() {
         clearTimeout(hideTimer);
-        hideTimer = setTimeout(() => header.classList.add('header--hidden'), delay);
+        header.classList.add('header--hidden');
+    }
+
+    function scheduleHide(delay = 700) {
+        if (pinned || isHomeActive()) return;
+        const effectiveDelay = isAtmosActive() ? Math.min(delay, 250) : delay;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => header.classList.add('header--hidden'), effectiveDelay);
     }
 
     window.__headerPin = (state) => {
@@ -2266,17 +2374,17 @@
         pinned ? showHeader() : scheduleHide();
     };
 
-    /* === ХУК НА ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК ===
-       setTimeout(0), чтобы сначала отработал основной обработчик,
-       который переставляет .active, и isHomeActive() увидел новое состояние. */
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             setTimeout(() => {
-                showHeader();
                 if (isHomeActive()) {
-                    clearTimeout(hideTimer);       // на главной — не прячем никогда
+                    showHeader();
+                    clearTimeout(hideTimer);
+                } else if (isAtmosActive()) {
+                    hideHeaderNow();
                 } else {
-                    scheduleHide(1200);            // на других — спрячем через 1.2 сек
+                    showHeader();
+                    scheduleHide(1200);
                 }
             }, 0);
         });
@@ -2290,13 +2398,21 @@
         hotzone.addEventListener('mouseenter', showHeader);
         hotzone.addEventListener('mouseleave', () => scheduleHide());
 
-        showHeader();
-        scheduleHide(2500);        // на home не сработает из-за проверки
+        if (isAtmosActive()) {
+            hideHeaderNow();
+        } else {
+            showHeader();
+            scheduleHide(2500);
+        }
         return;
     }
 
     /* ---------- ТАЧ ---------- */
-    showHeader();
+    if (isAtmosActive()) {
+        hideHeaderNow();
+    } else {
+        showHeader();
+    }
 
     let lastY = window.scrollY;
     let ticking = false;
@@ -2305,9 +2421,15 @@
         const y = window.scrollY;
         const delta = y - lastY;
 
-        // На главной шапка не прячется при скролле
         if (isHomeActive()) {
             header.classList.remove('header--hidden');
+            lastY = y;
+            ticking = false;
+            return;
+        }
+
+        if (isAtmosActive()) {
+            header.classList.add('header--hidden');
             lastY = y;
             ticking = false;
             return;
@@ -2336,7 +2458,6 @@
         showHeader();
     }, { passive: false });
 
-    /* Мобильное меню: пока открыто — шапку не прячем */
     const navTabs    = document.getElementById('navTabs');
     const menuToggle = document.getElementById('menuToggle');
     if (navTabs && menuToggle) {
@@ -2352,121 +2473,108 @@
     }
 })();
 
-/* ========== ЛЕНИВАЯ ЗАГРУЗКА IFRAME ROOMSIM3D ========== */
+/* ========== ЛЕНИВАЯ ЗАГРУЗКА 3D-ВКЛАДОК (ROOMSIM3D / DOLBYATMOS3DSIM) ========== */
 (function () {
-    const frame = document.getElementById('roomsimFrame');
-    if (!frame) return;
-
-    function loadIfNeeded() {
-        // src === 'about:blank' в момент первой активации вкладки
+    function loadIframeById(frameId) {
+        const frame = document.getElementById(frameId);
+        if (!frame) return;
         if (frame.getAttribute('src') === 'about:blank' || !frame.getAttribute('src')) {
             frame.src = frame.dataset.src;
         }
     }
 
-    // Подписка на клик по кнопке «🎧 RoomSim 3D»
     document.querySelectorAll('.tab-btn[data-tab="roomsim"]').forEach(btn => {
-        btn.addEventListener('click', loadIfNeeded);
+        btn.addEventListener('click', () => loadIframeById('roomsimFrame'));
     });
 
-    // На случай, если вкладка открывается программно — экспортируем хелпер
-    window.__loadRoomsim = loadIfNeeded;
+    document.querySelectorAll('.tab-btn[data-tab="atmos3d"]').forEach(btn => {
+        btn.addEventListener('click', () => loadIframeById('atmos3dFrame'));
+    });
+
+    window.__loadRoomsim = () => loadIframeById('roomsimFrame');
+    window.__loadAtmos3d = () => loadIframeById('atmos3dFrame');
 })();
-        // =================== ОБЩИЕ ФУНКЦИИ ===================
 
-        // Переключение мобильного меню
-    const menuToggle = document.getElementById('menuToggle');
+// =================== ОБЩИЕ ФУНКЦИИ ===================
+(function () {
     const navTabs = document.getElementById('navTabs');
+    const roomsimPanel = document.getElementById('panel-roomsim');
+    const atmosPanel   = document.getElementById('panel-atmos3d');
+    const mainContent  = document.querySelector('.main-content');
+    const fullscreenPanels = {
+        roomsim: roomsimPanel,
+        atmos3d: atmosPanel
+    };
 
-    if (menuToggle && navTabs) {
-        menuToggle.addEventListener('click', () => {
-            navTabs.classList.toggle('active');
+    function activateTab(tabId) {
+        if (!tabId) return;
+
+        document.querySelectorAll('.tab-btn').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
         });
 
-        document.querySelectorAll('.tab-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
+        // Центрируем активную кнопку в горизонтально прокручиваемой шапке
+        const activeBtn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+        if (activeBtn && navTabs) {
+            activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        }
 
-                document.querySelectorAll('.tab-section').forEach(section => {
-                    section.classList.remove('active');
-                });
-
-                const tabId = btn.getAttribute('data-tab');
-                const roomsimPanel = document.getElementById('panel-roomsim');
-                const mainContent  = document.querySelector('.main-content');
-
-                // === ОСОБАЯ ВЕТКА ДЛЯ ROOMSIM 3D ===
-                if (tabId === 'roomsim') {
-                    if (roomsimPanel) roomsimPanel.classList.add('active');
-                    if (mainContent)  mainContent.style.display = 'none';
-                    document.body.style.overflow = 'hidden';
-                    return;
-                }
-
-                // Обычные вкладки — убираем iframe-панель и возвращаем контент
-                if (roomsimPanel) roomsimPanel.classList.remove('active');
-                if (mainContent)  mainContent.style.display = '';
-                document.body.style.overflow = '';
-
-                const section = document.getElementById(tabId);
-                if (section) section.classList.add('active');
-
-                if (tabId === 'crossover' && typeof updateCrossoverCalc === 'function') {
-                    setTimeout(updateCrossoverCalc, 100);
-                }
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            });
+        document.querySelectorAll('.tab-section').forEach(section => {
+            section.classList.remove('active');
         });
 
-            // Закрытие меню при клике вне его
-        document.addEventListener('click', (e) => {
-            if (!navTabs.contains(e.target) && !menuToggle.contains(e.target)) {
-                navTabs.classList.remove('active');
+        const targetFullscreenPanel = fullscreenPanels[tabId] || null;
+        Object.values(fullscreenPanels).forEach(panel => {
+            if (panel && panel !== targetFullscreenPanel) {
+                panel.classList.remove('active');
             }
         });
+
+        if (targetFullscreenPanel) {
+            targetFullscreenPanel.classList.add('active');
+            if (mainContent) mainContent.style.display = 'none';
+            document.body.style.overflow = 'hidden';
+            if (tabId === 'roomsim' && typeof window.__loadRoomsim === 'function') window.__loadRoomsim();
+            if (tabId === 'atmos3d' && typeof window.__loadAtmos3d === 'function') window.__loadAtmos3d();
+            return;
+        }
+
+        if (mainContent) mainContent.style.display = '';
+        document.body.style.overflow = '';
+
+        const section = document.getElementById(tabId);
+        if (section) section.classList.add('active');
+
+        if (tabId === 'crossover' && typeof updateCrossoverCalc === 'function') {
+            setTimeout(updateCrossoverCalc, 100);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-        // Проверяем, нужно ли открыть определенную вкладку (при загрузке из localStorage)
-    document.addEventListener('DOMContentLoaded', function() {
+    // Прокрутка шапки колёсиком мыши по вертикали -> горизонтальный скролл
+    if (navTabs) {
+        navTabs.addEventListener('wheel', (e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                navTabs.scrollLeft += e.deltaY;
+                e.preventDefault();
+            }
+        }, { passive: false });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            activateTab(btn.getAttribute('data-tab'));
+        });
+    });
+
+    document.addEventListener('DOMContentLoaded', () => {
         const savedTab = localStorage.getItem('audioLabActiveTab');
         if (savedTab && savedTab !== 'home') {
-                // Находим кнопку для этой вкладки
-            const tabBtn = document.querySelector(`.tab-btn[data-tab="${savedTab}"]`);
-            if (tabBtn) {
-                tabBtn.click();
-            }
-                // Очищаем сохраненное значение
+            activateTab(savedTab);
             localStorage.removeItem('audioLabActiveTab');
         }
     });
-
-        // Переключение вкладок
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-                // Убираем активный класс у всех кнопок
-            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-                // Добавляем активный класс текущей кнопке
-            btn.classList.add('active');
-
-                // Скрываем все секции
-            document.querySelectorAll('.tab-section').forEach(section => {
-                section.classList.remove('active');
-            });
-
-                // Показываем нужную секцию
-            const tabId = btn.getAttribute('data-tab');
-            document.getElementById(tabId).classList.add('active');
-
-                // Если переключаемся на кроссовер, обновляем графики
-            if (tabId === 'crossover' && typeof updateCrossoverCalc === 'function') {
-                setTimeout(updateCrossoverCalc, 100);
-            }
-
-                // Прокручиваем к началу секции
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-    });
+})();
 
         // =================== ГЕНЕРАТОР ЧАСТОТ ===================
 
