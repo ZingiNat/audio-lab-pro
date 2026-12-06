@@ -428,6 +428,23 @@
       flex-shrink: 0;
     }
 
+    .header-slot-select {
+      width: auto;
+      min-width: 168px;
+      max-width: 240px;
+      padding: 0.44rem 1.85rem 0.44rem 0.85rem;
+      font-size: 0.78rem;
+      border-radius: 999px;
+    }
+
+    @media (max-width: 720px) {
+      .header-slot-select {
+        min-width: 120px;
+        max-width: 150px;
+        padding-left: 0.65rem;
+      }
+    }
+
     .theme-segmented {
       display: inline-grid;
       grid-template-columns: repeat(3, minmax(0, auto));
@@ -644,7 +661,7 @@
       display: flex;
       flex-direction: column;
       gap: 1.1rem;
-      justify-content: space-between;
+      justify-content: flex-start;
     }
 
     .deck-tabs {
@@ -859,7 +876,7 @@
       transform: translateX(18px);
     }
 
-    .deck-actions { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; padding-top: 0.3rem; }
+    .deck-actions { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; padding-top: 0.3rem; margin-top: auto; }
 
     /* ==========================================================================
        5. CHARTS & ANALYTICS (.chart-container)
@@ -1483,6 +1500,11 @@
               </div>
 
               <div class="slider-item">
+                <div class="slider-header"><span class="slider-title">Рассеивающие панели (поздние отражения)</span><span class="slider-val tabular-nums" id="valLateDiffusers">4 шт. (1.4 м²)</span></div>
+                <input type="range" class="spatial-range" id="ctrlLateDiffusers" min="0" max="28" step="1" value="4">
+              </div>
+
+              <div class="slider-item">
                 <div class="slider-header"><span class="slider-title">Потолочные «облака» (1.2 × 1.2 м)</span><span class="slider-val tabular-nums" id="valClouds">3 шт. (4.3 м²)</span></div>
                 <input type="range" class="spatial-range" id="ctrlClouds" min="0" max="12" step="1" value="3">
               </div>
@@ -1790,7 +1812,7 @@
     const ACOUSTIC_PRODUCTS = {
       broadband:  { name: 'Панель базальт 100 мм + отступ 50 мм', area: 0.72, dims: '1200 × 600 × 100 мм', weight: 8.4, mount: 'Z-планка + отступ 50 мм', alpha: [0.28, 0.58, 0.88, 0.96, 0.98, 0.96, 0.92, 0.88] },
       perforated: { name: 'Перфорированная панель МДФ + войлок', area: 0.72, dims: '1200 × 600 × 45 мм',  weight: 9.8, mount: 'Каркас с ватой 40 мм', alpha: [0.15, 0.38, 0.74, 0.88, 0.82, 0.65, 0.48, 0.38] },
-      pet:        { name: 'Панель из акустического PET-войлока', area: 0.72, dims: '1200 × 600 × 24 мм',  weight: 3.1, mount: 'Скрытый магнитный крепёж', alpha: [0.06, 0.14, 0.38, 0.68, 0.85, 0.90, 0.88, 0.84] },
+      pet:        { name: 'Панель из акустического PET-войлока', area: 0.72, dims: '1200 × 600 × 24 мм',  weight: 3.1, mount: 'Монтаж вплотную (скрытый крепёж)', alpha: [0.02, 0.05, 0.16, 0.42, 0.68, 0.80, 0.84, 0.86] },
       cloud:      { name: 'Потолочное акустическое «облако»', area: 1.44, dims: '1200 × 1200 × 60 мм', weight: 11.2, mount: 'Тросовый подвес (180 мм)', alpha: [0.32, 0.62, 0.92, 1.02, 1.04, 0.98, 0.94, 0.90] },
       basstrap:   { name: 'Угловая басовая ловушка VPR / Суперчанк', area: 0.85, dims: '1200 × 450 × 450 мм', weight: 14.0, mount: 'Угловой зажим в стык стен', alpha: [0.65, 0.86, 0.78, 0.64, 0.52, 0.46, 0.42, 0.40] },
       diffuser:   { name: 'Диффузор Шрёдера QRD-7 (массив)', area: 0.36, dims: '600 × 600 × 125 мм', weight: 6.5, mount: 'Силовая рейка (тыл)', alpha: [0.08, 0.12, 0.16, 0.20, 0.18, 0.15, 0.14, 0.12] }
@@ -1825,11 +1847,11 @@
     };
 
     const PRESETS = {
-      atmos714:    { atmosLayout: '7.1.4', subCount: 2, seatingRows: 2, screenDiag: 135, atScreen: true,  L: 6.8, W: 4.8, H: 3.1, wallBase: 'drywall',  floorBase: 'carpet',   wallType: 'broadband', wallPanels: 14, clouds: 3, traps: 4, diffusers: 6 },
-      atmos916:    { atmosLayout: '9.1.6', subCount: 2, seatingRows: 2, screenDiag: 160, atScreen: true,  L: 8.4, W: 5.8, H: 3.4, wallBase: 'drywall',  floorBase: 'carpet',   wallType: 'broadband', wallPanels: 20, clouds: 4, traps: 6, diffusers: 8 },
-      atmos512:    { atmosLayout: '5.1.2', subCount: 1, seatingRows: 1, screenDiag: 110, atScreen: false, L: 5.2, W: 3.9, H: 2.8, wallBase: 'brick',    floorBase: 'hardwood', wallType: 'perforated',wallPanels: 10, clouds: 2, traps: 2, diffusers: 4 },
-      atmosStudio: { atmosLayout: '7.1.4', subCount: 2, seatingRows: 1, screenDiag: 110, atScreen: true,  L: 6.0, W: 4.6, H: 3.2, wallBase: 'concrete', floorBase: 'carpet',   wallType: 'broadband', wallPanels: 18, clouds: 4, traps: 6, diffusers: 6 },
-      cubeBad:     { atmosLayout: '7.1.4', subCount: 1, seatingRows: 1, screenDiag: 110, atScreen: false, L: 4.4, W: 4.4, H: 4.4, wallBase: 'concrete', floorBase: 'hardwood', wallType: 'broadband', wallPanels: 0,  clouds: 0, traps: 0, diffusers: 0, badPositions: true }
+      atmos714:    { atmosLayout: '7.1.4', subCount: 2, seatingRows: 2, screenDiag: 135, atScreen: true,  L: 6.8, W: 4.8, H: 3.1, wallBase: 'drywall',  floorBase: 'carpet',   wallType: 'broadband', wallPanels: 14, lateDiffusers: 4, clouds: 3, traps: 4, diffusers: 6 },
+      atmos916:    { atmosLayout: '9.1.6', subCount: 2, seatingRows: 2, screenDiag: 160, atScreen: true,  L: 8.4, W: 5.8, H: 3.4, wallBase: 'drywall',  floorBase: 'carpet',   wallType: 'broadband', wallPanels: 20, lateDiffusers: 6, clouds: 4, traps: 6, diffusers: 8 },
+      atmos512:    { atmosLayout: '5.1.2', subCount: 1, seatingRows: 1, screenDiag: 110, atScreen: false, L: 5.2, W: 3.9, H: 2.8, wallBase: 'brick',    floorBase: 'hardwood', wallType: 'perforated',wallPanels: 10, lateDiffusers: 2, clouds: 2, traps: 2, diffusers: 4 },
+      atmosStudio: { atmosLayout: '7.1.4', subCount: 2, seatingRows: 1, screenDiag: 110, atScreen: true,  L: 6.0, W: 4.6, H: 3.2, wallBase: 'concrete', floorBase: 'carpet',   wallType: 'broadband', wallPanels: 18, lateDiffusers: 4, clouds: 4, traps: 6, diffusers: 6 },
+      cubeBad:     { atmosLayout: '7.1.4', subCount: 1, seatingRows: 1, screenDiag: 110, atScreen: false, L: 4.4, W: 4.4, H: 4.4, wallBase: 'concrete', floorBase: 'hardwood', wallType: 'broadband', wallPanels: 0,  lateDiffusers: 0, clouds: 0, traps: 0, diffusers: 0, badPositions: true }
     };
 
 /* ==========================================================================
@@ -1937,8 +1959,8 @@
         Rss: placeFromMlpHoriz( 96,  surrDist, surrY),
         Lrs: placeFromMlpHoriz(-138, rearDist, surrY + 0.05),
         Rrs: placeFromMlpHoriz( 138, rearDist, surrY + 0.05),
-        TFL: placeHeightFromMlp(-34, 42, ceilY),
-        TFR: placeHeightFromMlp( 34, 42, ceilY),
+        TFL: placeHeightFromMlp(-34, 52, ceilY),
+        TFR: placeHeightFromMlp( 34, 52, ceilY),
         TML: placeHeightFromMlp(-65, 76, ceilY),
         TMR: placeHeightFromMlp( 65, 76, ceilY),
         TRL: placeHeightFromMlp(-142, 42, ceilY),
@@ -2047,25 +2069,15 @@ function ensureActiveSpeakersMatchConfig() {
     function dist(a, b) { return Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]); }
 
 function build3DPanelLayout(cfg) {
-      const { L, W, H, wallType, wallPanels, clouds, traps, diffusers } = cfg;
+      const { L, W, H, wallBase, wallType, wallPanels, lateDiffusers = 0, clouds, traps, diffusers } = cfg;
       const panels = [];
-      const mlpPt = [state.mlp.x, state.mlp.y, state.mlp.z];
-
-      const activeSpks = Object.values(state.speakers).filter(s => DOLBY_SPECS[s.id] && DOLBY_SPECS[s.id].role !== 'sub');
-      let frontSpks = ['L', 'C', 'R'].filter(id => state.speakers[id]).map(id => state.speakers[id]);
-      if (frontSpks.length === 0) frontSpks = activeSpks;
-      if (frontSpks.length === 0) {
-        frontSpks = [{ id: 'L', x: -L * 0.44, y: -H / 2 + 1.15, z: mlpPt[2] }];
-      }
-
-      const getWallBounces = (axis, planeVal, spkList = frontSpks) => {
-        const pts = [];
-        spkList.forEach(s => {
-          const b = computeImageBounce([s.x, s.y, s.z], mlpPt, axis, planeVal);
-          if (b) pts.push(b);
-        });
-        return pts;
-      };
+      const mlpObj = cfg.mlp || state.mlp;
+      const spkMap = cfg.speakers || state.speakers;
+      const spkEntries = Object.values(spkMap);
+      const mlpPt = [mlpObj.x, mlpObj.y, mlpObj.z];
+      const listenerPts = getListenerPoints(cfg, mlpPt);
+      const wAlpha4 = (WALL_MATERIALS[wallBase] || WALL_MATERIALS.drywall).alpha[4];
+      const cAlpha4 = 0.05;
 
       // 1. Угловые НЧ-ловушки
       const corners = [
@@ -2084,122 +2096,227 @@ function build3DPanelLayout(cfg) {
         for (let i = 0; i < panels.length; i++) {
           const p = panels[i];
           if (p.kind !== 'basstrap') continue;
-          const tFront = p.center[0] < 0;
-          const tLeft = p.center[2] < 0;
-          if (tFront === isFront && tLeft === isLeft && Math.abs(yVal - p.center[1]) < (p.h * 0.5 + halfH)) {
+          if ((p.center[0] < 0) === isFront && (p.center[2] < 0) === isLeft && Math.abs(yVal - p.center[1]) < (p.h * 0.5 + halfH)) {
             return true;
           }
         }
         return false;
       };
 
-      // 2. Диффузоры QRD на тыльной стене (с проверкой зазора до тыльных НЧ-ловушек)
+      // Запретные зоны: экран, корпуса АС у стен (D6), потолочные АС Atmos (D1)
+      const scrW = Math.min(W - 0.5, cfg.screenDiag === 160 ? 3.55 : (cfg.screenDiag === 135 ? 2.98 : 2.42));
+      const scrH = Math.min(H - 0.5, scrW / (cfg.screenDiag === 160 ? 2.35 : 1.78));
+      const scrY = -H / 2 + Math.min(H - scrH * 0.5 - 0.15, 0.68 + scrH * 0.5);
+      const spkC = spkMap.C;
+      const desiredScrZ = spkC ? (mlpPt[2] * 0.65 + spkC.z * 0.35) : mlpPt[2];
+      const maxScrOff = Math.max(0, W / 2 - 0.25 - scrW * 0.5);
+      const scrZ = Math.max(-maxScrOff, Math.min(maxScrOff, desiredScrZ));
+
+      const wallToUV = (wall, pt) => (wall === 'left' || wall === 'right') ? [pt[0], pt[1]] : [pt[2], pt[1]];
+      const uvToCenter = (wall, u, v, offset = 0.04) => {
+        if (wall === 'left')  return [u, v, -W / 2 + offset];
+        if (wall === 'right') return [u, v,  W / 2 - offset];
+        if (wall === 'front') return [-L / 2 + offset, v, u];
+        return [L / 2 - offset, v, u];
+      };
+
+      const clampWallUV = (wall, u, v, w = 0.60, h = 1.20) => {
+        const halfW = w * 0.5, halfH = h * 0.5;
+        const cv = Math.max(-H / 2 + halfH + 0.01, Math.min(H / 2 - halfH - 0.01, v));
+        const spanHalf = (wall === 'left' || wall === 'right') ? L / 2 : W / 2;
+        let mNeg, mPos;
+        if (wall === 'left' || wall === 'right') {
+          const isLeft = wall === 'left';
+          mNeg = hasTrapAt(true,  isLeft, cv, halfH) ? (0.46 + halfW) : (halfW + 0.04);
+          mPos = hasTrapAt(false, isLeft, cv, halfH) ? (0.46 + halfW) : (halfW + 0.04);
+        } else {
+          const isFront = wall === 'front';
+          mNeg = hasTrapAt(isFront, true,  cv, halfH) ? (0.46 + halfW) : (halfW + 0.04);
+          mPos = hasTrapAt(isFront, false, cv, halfH) ? (0.46 + halfW) : (halfW + 0.04);
+        }
+        const minU = -spanHalf + mNeg;
+        const maxU =  spanHalf - mPos;
+        return [minU > maxU ? 0 : Math.max(minU, Math.min(maxU, u)), cv];
+      };
+
+      const wallSpeakerConflict = (wall, u, v, w = 0.60, h = 1.20) => {
+        const hw = w * 0.5, hh = h * 0.5;
+        for (let i = 0; i < spkEntries.length; i++) {
+          const s = spkEntries[i];
+          const spec = DOLBY_SPECS[s.id];
+          if (!spec || spec.role === 'height') continue;
+          const dPerp = wall === 'left' ? (s.z + W / 2) : (wall === 'right' ? (W / 2 - s.z) : (wall === 'front' ? (s.x + L / 2) : (L / 2 - s.x)));
+          if (dPerp >= 0.45) continue;
+          const [su, sv] = wallToUV(wall, [s.x, s.y, s.z]);
+          const dx = Math.max(0, Math.abs(su - u) - hw);
+          const dy = Math.max(0, Math.abs(sv - v) - hh);
+          const clearance = spec.role === 'sub' ? 0.36 : 0.28;
+          if (Math.hypot(dx, dy) < clearance) return true;
+        }
+        return false;
+      };
+
+      const collidesWall = (wall, u, v, w = 0.60, h = 1.20) => {
+        if (wall === 'front' && !cfg.atScreen) {
+          if (Math.abs(u - scrZ) < (scrW + w) * 0.5 + 0.02 && Math.abs(v - scrY) < (scrH + h) * 0.5 + 0.02) return true;
+        }
+        if (wallSpeakerConflict(wall, u, v, w, h)) return true;
+        for (let i = 0; i < panels.length; i++) {
+          const p = panels[i];
+          if (p.wall !== wall) continue;
+          const [pu, pv] = wallToUV(wall, p.center);
+          if (Math.abs(pu - u) < (p.w + w) * 0.5 + 0.005 && Math.abs(pv - v) < (p.h + h) * 0.5 + 0.005) return true;
+        }
+        return false;
+      };
+
+      const heightSpks = spkEntries.filter(s => DOLBY_SPECS[s.id] && DOLBY_SPECS[s.id].role === 'height');
+      const violatesHeightSpeaker = (cx, cz, hw, hh) => {
+        for (let i = 0; i < heightSpks.length; i++) {
+          const hs = heightSpks[i];
+          const dx = Math.max(0, Math.abs(hs.x - cx) - hw);
+          const dz = Math.max(0, Math.abs(hs.z - cz) - hh);
+          if (Math.hypot(dx, dz) < 0.45) return true;
+        }
+        return false;
+      };
+
+      const collidesCeiling = (cx, cz, w = 1.20, h = 1.20) => {
+        const hw = w * 0.5, hh = h * 0.5;
+        if (violatesHeightSpeaker(cx, cz, hw, hh)) return true;
+        for (let i = 0; i < panels.length; i++) {
+          const p = panels[i];
+          if (p.wall === 'ceiling') {
+            if (Math.abs(p.center[0] - cx) < (p.w + w) * 0.5 + 0.01 && Math.abs(p.center[2] - cz) < (p.h + h) * 0.5 + 0.01) return true;
+          } else if (p.kind === 'basstrap' && p.center[1] + p.h * 0.5 > H / 2 - 0.25) {
+            const inFront = p.center[0] < 0, inLeft = p.center[2] < 0;
+            const xLim = inFront ? (-L / 2 + 0.48) : (L / 2 - 0.48);
+            const zLim = inLeft ? (-W / 2 + 0.48) : (W / 2 - 0.48);
+            if ((inFront ? (cx - hw < xLim) : (cx + hw > xLim)) && (inLeft ? (cz - hh < zLim) : (cz + hh > zLim))) return true;
+          }
+        }
+        return false;
+      };
+
+      const rearRowX = cfg.seatingRows === 2 ? Math.min(L / 2 - 0.55, mlpPt[0] + 1.25) : mlpPt[0];
+      const rearRowY = cfg.seatingRows === 2 ? Math.min(H / 2 - 0.45, mlpPt[1] + 0.32) : mlpPt[1];
+      const rearTooClose = (L / 2 - rearRowX) < 1.8;
+
+      const WALL_DEFS = {
+        left:    { wall: 'left',    axis: 2, val: -W / 2, baseAlpha: wAlpha4 },
+        right:   { wall: 'right',   axis: 2, val:  W / 2, baseAlpha: wAlpha4 },
+        front:   { wall: 'front',   axis: 0, val: -L / 2, baseAlpha: wAlpha4 },
+        rear:    { wall: 'rear',    axis: 0, val:  L / 2, baseAlpha: wAlpha4 },
+        ceiling: { wall: 'ceiling', axis: 1, val:  H / 2, baseAlpha: cAlpha4 }
+      };
+      const WALL_SYM = { left: 'right', right: 'left', front: 'front', rear: 'rear', ceiling: 'ceiling' };
+
+      const evalChannelWall = (cid, wallName) => {
+        const s = spkMap[cid];
+        if (!s) return [];
+        const src = [s.x, s.y, s.z];
+        const def = WALL_DEFS[wallName];
+        const hits = [];
+        for (let i = 0; i < listenerPts.length; i++) {
+          const ev = evaluateReflection(src, listenerPts[i], def);
+          if (ev && !ev.isNearSpeaker) {
+            hits.push({ cid, wall: wallName, pt: ev.bounce, rawDb: ev.rawDb, delayMs: ev.delayMs, seatIdx: i });
+          }
+        }
+        return hits;
+      };
+
+      // 2. Диффузоры QRD на тыльной стене: при дистанции < 1.8 м поднимаются выше ушей, при >= 1.8 м — в центре
       if (diffusers > 0) {
-        const rearBounces = getWallBounces(0, L / 2);
+        const rearBounces = [];
+        ['L', 'C', 'R'].forEach(cid => evalChannelWall(cid, 'rear').forEach(h => rearBounces.push(h.pt)));
         const rearCenterZ = rearBounces.length ? rearBounces.reduce((s, b) => s + b[2], 0) / rearBounces.length : mlpPt[2];
-        const rearCenterY = rearBounces.length ? rearBounces.reduce((s, b) => s + b[1], 0) / rearBounces.length : mlpPt[1];
+        let rearCenterY = rearBounces.length ? rearBounces.reduce((s, b) => s + b[1], 0) / rearBounces.length : rearRowY;
 
-        const baseMarginL = hasTrapAt(false, true, rearCenterY, 0.30) ? 0.76 : 0.34;
-        const baseMarginR = hasTrapAt(false, false, rearCenterY, 0.30) ? 0.76 : 0.34;
-        const maxColsFit = Math.max(1, Math.floor((W - baseMarginL - baseMarginR) / 0.64) + 1);
-        const cols = Math.min(maxColsFit, diffusers, diffusers >= 4 ? 3 : 2);
-        const rows = Math.ceil(diffusers / cols);
+        let canPlaceQRD = true;
+        if (rearTooClose) {
+          const minQrdY = rearRowY + 0.62, maxQrdY = H / 2 - 0.36;
+          if (minQrdY > maxQrdY) canPlaceQRD = false;
+          else rearCenterY = minQrdY + (maxQrdY - minQrdY) * 0.5;
+        }
 
-        const spanY = (rows - 1) * 0.64;
-        const minBaseY = -H / 2 + 0.36 + spanY * 0.5;
-        const maxBaseY =  H / 2 - 0.36 - spanY * 0.5;
-        const baseY = minBaseY <= maxBaseY ? Math.max(minBaseY, Math.min(maxBaseY, rearCenterY)) : 0;
+        if (canPlaceQRD) {
+          const baseMarginL = hasTrapAt(false, true, rearCenterY, 0.30) ? 0.76 : 0.34;
+          const baseMarginR = hasTrapAt(false, false, rearCenterY, 0.30) ? 0.76 : 0.34;
+          const maxColsFit = Math.max(1, Math.floor((W - baseMarginL - baseMarginR) / 0.64) + 1);
+          const cols = Math.min(maxColsFit, diffusers, diffusers <= 4 ? 2 : 3);
+          const rows = Math.ceil(diffusers / cols);
 
-        let placedDiff = 0;
-        for (let r = 0; r < rows && placedDiff < diffusers; r++) {
-          const dy = Math.max(-H / 2 + 0.36, Math.min(H / 2 - 0.36, baseY + (r - (rows - 1) / 2) * 0.64));
-          const mL = hasTrapAt(false, true, dy, 0.30) ? 0.76 : 0.34;
-          const mR = hasTrapAt(false, false, dy, 0.30) ? 0.76 : 0.34;
-          const rowMaxCols = Math.max(1, Math.floor((W - mL - mR) / 0.64) + 1);
-          const rowCount = Math.min(cols, rowMaxCols, diffusers - placedDiff);
-          const spanZ = (rowCount - 1) * 0.64;
-          const minBaseZ = -W / 2 + mL + spanZ * 0.5;
-          const maxBaseZ =  W / 2 - mR - spanZ * 0.5;
-          const baseZ = minBaseZ <= maxBaseZ ? Math.max(minBaseZ, Math.min(maxBaseZ, rearCenterZ)) : (-W / 2 + mL + W / 2 - mR) * 0.5;
+          const spanY = (rows - 1) * 0.64;
+          const minBaseY = (rearTooClose ? (rearRowY + 0.62) : (-H / 2 + 0.36)) + spanY * 0.5;
+          const maxBaseY = H / 2 - 0.36 - spanY * 0.5;
+          let baseY = minBaseY <= maxBaseY ? Math.max(minBaseY, Math.min(maxBaseY, rearCenterY)) : (minBaseY + maxBaseY) * 0.5;
+          if (!rearTooClose && collidesWall('rear', rearCenterZ, baseY - spanY * 0.5, 0.60, 0.60)) {
+            baseY = Math.min(maxBaseY, baseY + 0.35);
+          }
 
-          for (let c = 0; c < rowCount; c++) {
-            const dz = Math.max(-W / 2 + mL, Math.min(W / 2 - mR, baseZ + (c - (rowCount - 1) / 2) * 0.64));
-            panels.push({ kind: 'diffuser', matType: 'diffuser', wall: 'rear', center: [L / 2 - 0.06, dy, dz], uVec: [0,0,1], vVec: [0,1,0], w: 0.60, h: 0.60 });
-            placedDiff++;
+          let placedDiff = 0;
+          for (let r = 0; r < rows && placedDiff < diffusers; r++) {
+            const dy = Math.max(-H / 2 + 0.36, Math.min(H / 2 - 0.36, baseY + (r - (rows - 1) / 2) * 0.64));
+            if (rearTooClose && Math.abs(dy - rearRowY) < 0.55) continue;
+            const mL = hasTrapAt(false, true, dy, 0.30) ? 0.76 : 0.34;
+            const mR = hasTrapAt(false, false, dy, 0.30) ? 0.76 : 0.34;
+            const rowMaxCols = Math.max(1, Math.floor((W - mL - mR) / 0.64) + 1);
+            const rowCount = Math.min(cols, rowMaxCols, diffusers - placedDiff);
+            const spanZ = (rowCount - 1) * 0.64;
+            const minBaseZ = -W / 2 + mL + spanZ * 0.5;
+            const maxBaseZ =  W / 2 - mR - spanZ * 0.5;
+            const baseZ = minBaseZ <= maxBaseZ ? Math.max(minBaseZ, Math.min(maxBaseZ, rearCenterZ)) : (-W / 2 + mL + W / 2 - mR) * 0.5;
+
+            for (let c = 0; c < rowCount; c++) {
+              const dz = Math.max(-W / 2 + mL, Math.min(W / 2 - mR, baseZ + (c - (rowCount - 1) / 2) * 0.64));
+              if (!collidesWall('rear', dz, dy, 0.60, 0.60)) {
+                panels.push({ kind: 'diffuser', matType: 'diffuser', wall: 'rear', center: [L / 2 - 0.06, dy, dz], uVec: [0, 0, 1], vVec: [0, 1, 0], w: 0.60, h: 0.60 });
+                placedDiff++;
+              }
+            }
           }
         }
       }
 
-      // 3. Стеновые панели: приоритетная расстановка по точкам первых отражений всех каналов
+      const SYM_PAIR_MAP = {
+        L: 'R', R: 'L', Lw: 'Rw', Rw: 'Lw',
+        Ls: 'Rs', Rs: 'Ls', Lss: 'Rss', Rss: 'Lss', Lrs: 'Rrs', Rrs: 'Lrs',
+        TFL: 'TFR', TFR: 'TFL', TML: 'TMR', TMR: 'TML', TRL: 'TRR', TRR: 'TRL'
+      };
+
+      // Диагональный выбор стороны при нечётном остатке (1 шт.): отдаёт приоритет четверти,
+      // диагонально противоположной самой заполненной части зала (FL <-> RR, FR <-> RL)
+      const pickBalancedSideIndex = (ptA, ptB, existingList) => {
+        const counts = { FL: 0, FR: 0, RL: 0, RR: 0 };
+        const qKey = p => (p[0] <= mlpPt[0] ? 'F' : 'R') + (p[2] <= mlpPt[2] ? 'L' : 'R');
+        existingList.forEach(item => {
+          if ((item.kind === 'wall' || item.kind === 'diffuser' || item.kind === 'cloud') && Math.abs(item.center[2] - mlpPt[2]) > 0.08) {
+            counts[qKey(item.center)]++;
+          }
+        });
+        const diagOpp = { FL: 'RR', FR: 'RL', RL: 'FR', RR: 'FL' };
+        const qA = qKey(ptA), qB = qKey(ptB);
+        const sA = counts[qA] * 10 - counts[diagOpp[qA]] * 2;
+        const sB = counts[qB] * 10 - counts[diagOpp[qB]] * 2;
+        return sA <= sB ? 0 : 1;
+      };
+
+      // 3. Стеновые панели: боковые L/R->C->Lw/Rw -> тыл -> сурраунды/высоты -> толстые SBIR за фронтом
       if (wallPanels > 0) {
-        const scrW = Math.min(W - 0.5, cfg.screenDiag === 160 ? 3.55 : (cfg.screenDiag === 135 ? 2.98 : 2.42));
-        const scrH = Math.min(H - 0.5, scrW / (cfg.screenDiag === 160 ? 2.35 : 1.78));
-        const scrY = -H / 2 + Math.min(H - scrH * 0.5 - 0.15, 0.68 + scrH * 0.5);
-        const spkC = state.speakers.C;
-        const desiredScrZ = spkC ? (state.mlp.z * 0.65 + spkC.z * 0.35) : state.mlp.z;
-        const maxScrOff = Math.max(0, W / 2 - 0.25 - scrW * 0.5);
-        const scrZ = Math.max(-maxScrOff, Math.min(maxScrOff, desiredScrZ));
-
-        const wallToUV = (wall, pt) => (wall === 'left' || wall === 'right') ? [pt[0], pt[1]] : [pt[2], pt[1]];
-        const uvToCenter = (wall, u, v) => {
-          if (wall === 'left')  return [u, v, -W / 2 + 0.04];
-          if (wall === 'right') return [u, v,  W / 2 - 0.04];
-          if (wall === 'front') return [-L / 2 + 0.04, v, u];
-          return [L / 2 - 0.04, v, u];
-        };
-
-        const clampWallUV = (wall, u, v) => {
-          const cv = Math.max(-H / 2 + 0.61, Math.min(H / 2 - 0.61, v));
-          const spanHalf = (wall === 'left' || wall === 'right') ? L / 2 : W / 2;
-          let mNeg, mPos;
-          if (wall === 'left' || wall === 'right') {
-            const isLeft = wall === 'left';
-            mNeg = hasTrapAt(true,  isLeft, cv) ? 0.76 : 0.34;
-            mPos = hasTrapAt(false, isLeft, cv) ? 0.76 : 0.34;
-          } else {
-            const isFront = wall === 'front';
-            mNeg = hasTrapAt(isFront, true,  cv) ? 0.76 : 0.34;
-            mPos = hasTrapAt(isFront, false, cv) ? 0.76 : 0.34;
-          }
-          const minU = -spanHalf + mNeg;
-          const maxU =  spanHalf - mPos;
-          const cu = minU > maxU ? 0 : Math.max(minU, Math.min(maxU, u));
-          return [cu, cv];
-        };
-
-        const collidesWall = (wall, u, v, w = 0.60, h = 1.20) => {
-          if (wall === 'front' && !cfg.atScreen) {
-            if (Math.abs(u - scrZ) < (scrW + w) * 0.5 + 0.02 && Math.abs(v - scrY) < (scrH + h) * 0.5 + 0.02) {
-              return true;
-            }
-          }
-          for (let i = 0; i < panels.length; i++) {
-            const p = panels[i];
-            if (p.wall !== wall) continue;
-            const [pu, pv] = wallToUV(wall, p.center);
-            if (Math.abs(pu - u) < (p.w + w) * 0.5 + 0.005 && Math.abs(pv - v) < (p.h + h) * 0.5 + 0.005) {
-              return true;
-            }
-          }
-          return false;
-        };
-
         const placedWallSet = [];
         const addWallPanel = (wall, u, v) => {
           const uVec = (wall === 'left' || wall === 'right') ? [1, 0, 0] : [0, 0, 1];
           const obj = { kind: 'wall', matType: wallType, wall, center: uvToCenter(wall, u, v), uVec, vVec: [0, 1, 0], w: 0.60, h: 1.20 };
           panels.push(obj);
           placedWallSet.push(obj);
+          return obj;
         };
 
-        const tryPlaceWallAtBounce = (wall, targetPt) => {
-          if (placedWallSet.length >= wallPanels) return false;
-          if (checkPanelHit(targetPt, wall, panels)) return false;
+        const resolveWallPlacement = (wall, targetPt) => {
+          if (checkPanelHit(targetPt, wall, panels, 0.04)) return null;
           const [tu, tv] = wallToUV(wall, targetPt);
           const [cu, cv] = clampWallUV(wall, tu, tv);
-
-          // Если панель в нижнем поясе и высота зала >= 2.72 м, при необходимости слегка опускаем,
-          // чтобы над ней поместился верхний ряд для отражений потолочных Atmos-каналов
           let preferV = cv;
           if (tv < 0.02 && H >= 2.72) {
             const roomForTop = H / 2 - 1.82;
@@ -2207,201 +2324,373 @@ function build3DPanelLayout(cfg) {
               preferV = Math.max(-H / 2 + 0.61, roomForTop);
             }
           }
-
+          const dirToCenter = (wall === 'front' || wall === 'rear') ? (tu <= mlpPt[2] ? 1 : -1) : (tu <= mlpPt[0] ? 1 : -1);
           const candidates = [[cu, preferV]];
           if (preferV !== cv) candidates.push([cu, cv]);
-          [0.18, -0.18, 0.32, -0.32, 0.44, -0.44].forEach(du => {
-            const [nu, nv] = clampWallUV(wall, tu + du, preferV);
-            if (Math.abs(nu - tu) <= 0.45) candidates.push([nu, nv]);
-          });
-          [0.30, -0.30, 0.58, -0.58].forEach(dv => {
+          [0.14, 0.28, -0.14, -0.28, 0.52, -0.52].forEach(dv => {
             const [nu, nv] = clampWallUV(wall, tu, tv + dv);
-            if (Math.abs(nv - tv) <= 0.72) candidates.push([nu, nv]);
+            if (Math.abs(nv - tv) <= 0.58) candidates.push([nu, nv]);
           });
-
+          [0.16, -0.16, 0.30, -0.30, 0.44, -0.44].forEach(d => {
+            const [nu, nv] = clampWallUV(wall, tu + d * dirToCenter, preferV);
+            if (Math.abs(nu - tu) <= 0.48) candidates.push([nu, nv]);
+          });
           for (let i = 0; i < candidates.length; i++) {
-            const [u, v] = candidates[i];
-            if (!collidesWall(wall, u, v)) {
-              addWallPanel(wall, u, v);
-              return true;
+            if (!collidesWall(wall, candidates[i][0], candidates[i][1])) return { wall, u: candidates[i][0], v: candidates[i][1] };
+          }
+          return null;
+        };
+
+        const buildWallGroups = (channelItems, allowedWalls) => {
+          const groups = [];
+          channelItems.forEach(item => {
+            if (Array.isArray(item)) {
+              const [cA, cB] = item;
+              allowedWalls.forEach(wA => {
+                const wB = WALL_SYM[wA];
+                if (!allowedWalls.includes(wB)) return;
+                const hA_list = evalChannelWall(cA, wA), hB_list = evalChannelWall(cB, wB);
+                const len = Math.min(hA_list.length, hB_list.length);
+                for (let k = 0; k < len; k++) {
+                  const hA = hA_list[k], hB = hB_list[k];
+                  if (wA === wB && Math.abs(hA.pt[2] - hB.pt[2]) < 0.64 && Math.abs(hA.pt[1] - hB.pt[1]) < 0.35) {
+                    groups.push({ type: 'single', seatIdx: k, rawDb: Math.max(hA.rawDb, hB.rawDb), items: [{ wall: wA, pt: [(hA.pt[0] + hB.pt[0]) * 0.5, (hA.pt[1] + hB.pt[1]) * 0.5, (hA.pt[2] + hB.pt[2]) * 0.5] }] });
+                  } else {
+                    groups.push({ type: 'pair', seatIdx: k, rawDb: (hA.rawDb + hB.rawDb) * 0.5, items: [hA, hB] });
+                  }
+                }
+              });
+            } else {
+              allowedWalls.forEach(w => {
+                evalChannelWall(item, w).forEach((h, k) => groups.push({ type: 'single', seatIdx: k, rawDb: h.rawDb, items: [h] }));
+              });
+            }
+          });
+          groups.sort((a, b) => (a.seatIdx - b.seatIdx) || (b.rawDb - a.rawDb));
+          return groups;
+        };
+
+        const deferredPairs = [];
+        const executeWallGroups = groups => {
+          for (let i = 0; i < groups.length && placedWallSet.length < wallPanels; i++) {
+            const g = groups[i];
+            const rem = wallPanels - placedWallSet.length;
+            if (g.type === 'pair') {
+              if (rem < 2) { deferredPairs.push(g); continue; }
+              const rA = resolveWallPlacement(g.items[0].wall, g.items[0].pt);
+              if (!rA) {
+                if (Math.abs(mlpPt[2]) >= 0.12) {
+                  const rBOnly = resolveWallPlacement(g.items[1].wall, g.items[1].pt);
+                  if (rBOnly) addWallPanel(rBOnly.wall, rBOnly.u, rBOnly.v);
+                }
+                continue;
+              }
+              addWallPanel(rA.wall, rA.u, rA.v);
+              const rB = resolveWallPlacement(g.items[1].wall, g.items[1].pt);
+              if (rB) addWallPanel(rB.wall, rB.u, rB.v);
+              else if (Math.abs(mlpPt[2]) < 0.12) { panels.pop(); placedWallSet.pop(); deferredPairs.push(g); }
+            } else {
+              const r = resolveWallPlacement(g.items[0].wall, g.items[0].pt);
+              if (r) addWallPanel(r.wall, r.u, r.v);
             }
           }
-          return false;
         };
 
-        const wallBounceDefs = [
-          { wall: 'left',  axis: 2, val: -W / 2 },
-          { wall: 'right', axis: 2, val:  W / 2 },
-          { wall: 'front', axis: 0, val: -L / 2 },
-          { wall: 'rear',  axis: 0, val:  L / 2 }
-        ];
+        // Шаг А: Боковые стены L/R -> C -> Lw/Rw
+        executeWallGroups(buildWallGroups([['L', 'R']], ['left', 'right']));
+        executeWallGroups(buildWallGroups(['C'], ['left', 'right']));
+        executeWallGroups(buildWallGroups([['Lw', 'Rw']], ['left', 'right']));
 
-        const gatherTierBounces = chOrder => {
-          const pts = [];
-          chOrder.forEach((cid, rank) => {
-            const spk = state.speakers[cid];
-            if (!spk) return;
-            const src = [spk.x, spk.y, spk.z];
-            const d0 = Math.max(0.2, dist(src, mlpPt));
-            wallBounceDefs.forEach(def => {
-              const b = computeImageBounce(src, mlpPt, def.axis, def.val);
-              if (!b) return;
-              const pathLen = dist(src, b) + dist(b, mlpPt);
-              const loss = 20 * Math.log10(d0 / pathLen);
-              pts.push({ cid, rank, wall: def.wall, pt: b, loss });
+        // Шаг Б: Тыльные поглотители (при <1.8 м на уровне ушей, при >=1.8 м — по бокам от QRD)
+        executeWallGroups(buildWallGroups(['C'], ['rear']));
+        executeWallGroups(buildWallGroups([['L', 'R'], ['Lw', 'Rw']], ['rear']));
+
+        // Шаг В: Сурраунды и отражения верхних Atmos на боках/тылу
+        executeWallGroups(buildWallGroups([['Lss', 'Rss'], ['Ls', 'Rs'], ['Lrs', 'Rrs']], ['left', 'right', 'rear']));
+        executeWallGroups(buildWallGroups([['TFL', 'TFR'], ['TRL', 'TRR'], ['TML', 'TMR']], ['left', 'right', 'rear']));
+
+        // Шаг Г: Толстые панели SBIR за фронтальными АС (только для минваты 100 мм)
+        if (wallType === 'broadband' && placedWallSet.length < wallPanels) {
+          executeWallGroups(buildWallGroups([['TRL', 'TRR'], ['Lrs', 'Rrs'], ['Lss', 'Rss'], ['TFL', 'TFR']], ['front']));
+          ['L', 'R', 'C'].forEach(cid => {
+            const s = spkMap[cid];
+            if (!s) return;
+            [-0.64, 0.64].forEach(off => {
+              if (placedWallSet.length >= wallPanels) return;
+              const [u, v] = clampWallUV('front', s.z + off, s.y);
+              if (!collidesWall('front', u, v)) addWallPanel('front', u, v);
             });
           });
-          return pts;
-        };
-
-        // Уровень 1: Фронтальные каналы (сначала боковые для L/R, затем C/Lw/Rw, затем фронт, затем незакрытый тыл)
-        const t1Pts = gatherTierBounces(['L', 'R', 'C', 'Lw', 'Rw']);
-        t1Pts.filter(p => p.wall === 'left' || p.wall === 'right')
-          .sort((a, b) => (Math.floor(a.rank / 2) - Math.floor(b.rank / 2)) || (b.loss - a.loss))
-          .forEach(p => tryPlaceWallAtBounce(p.wall, p.pt));
-
-        if (wallPanels > 3) {
-          t1Pts.filter(p => p.wall === 'front')
-            .sort((a, b) => (Math.floor(a.rank / 2) - Math.floor(b.rank / 2)) || (b.loss - a.loss))
-            .forEach(p => tryPlaceWallAtBounce(p.wall, p.pt));
         }
 
-        t1Pts.filter(p => p.wall === 'rear')
-          .sort((a, b) => (Math.floor(a.rank / 2) - Math.floor(b.rank / 2)) || (b.loss - a.loss))
-          .forEach(p => tryPlaceWallAtBounce(p.wall, p.pt));
-
-        // Уровень 2: Тыловые и сурраунд каналы окружения
-        const t2Pts = gatherTierBounces(['Lss', 'Rss', 'Ls', 'Rs', 'Lrs', 'Rrs']);
-        t2Pts.sort((a, b) => {
-          const penA = (a.wall === 'front' ? 4.0 : 0) + Math.floor(a.rank / 2) * 0.4;
-          const penB = (b.wall === 'front' ? 4.0 : 0) + Math.floor(b.rank / 2) * 0.4;
-          return (-a.loss + penA) - (-b.loss + penB);
-        }).forEach(p => tryPlaceWallAtBounce(p.wall, p.pt));
-
-        // Уровень 3: Потолочные Atmos каналы (в конце)
-        const t3Pts = gatherTierBounces(['TFL', 'TFR', 'TRL', 'TRR', 'TML', 'TMR']);
-        t3Pts.sort((a, b) => (-a.loss + Math.floor(a.rank / 2) * 0.3) - (-b.loss + Math.floor(b.rank / 2) * 0.3))
-          .forEach(p => tryPlaceWallAtBounce(p.wall, p.pt));
-
-        // Уровень 4: Если запрошено больше панелей, чем уникальных точек отражений — заполняем свободные зоны стен
+        // Остаточный симметричный добор (бока/тыл; фронт — только для минваты 100 мм)
         if (placedWallSet.length < wallPanels) {
           const stepU = 0.64;
-          const fillWalls = ['left', 'right', 'front', 'rear'];
-          const wallMaxCols = Math.ceil(Math.max(L, W) / stepU) + 2;
-          const perWallState = fillWalls.map(wName => {
-            const spanHalf = (wName === 'left' || wName === 'right') ? L / 2 : W / 2;
-            const existing = placedWallSet.filter(p => p.wall === wName).map(p => wallToUV(wName, p.center));
-            const baseV = existing.length ? existing[0][1] : Math.max(-H / 2 + 0.61, mlpPt[1]);
-            const vLevels = [baseV, H / 2 - 0.61, -H / 2 + 0.61];
-            const uCands = [];
-            for (let k = 0; k < wallMaxCols; k++) {
-              const u = -spanHalf + 0.78 + k * stepU;
-              if (u <= spanHalf - 0.34) uCands.push(u);
+          const symAxisZ = Math.abs(mlpPt[2]) < 0.12 ? 0 : mlpPt[2];
+          const existingSide = placedWallSet.filter(p => p.wall === 'left' || p.wall === 'right').map(p => wallToUV(p.wall, p.center));
+          const baseV = existingSide.length ? existingSide[0][1] : Math.max(-H / 2 + 0.61, mlpPt[1]);
+          const vLevels = [baseV, H / 2 - 0.61, -H / 2 + 0.61];
+          const maxCols = Math.ceil(Math.max(L, W) / stepU) + 2;
+          const singlePool = [], pairPool = [];
+          const resWalls = wallType === 'broadband' ? ['rear', 'front'] : ['rear'];
+
+          vLevels.forEach(v => {
+            for (let k = 0; k < maxCols; k++) {
+              const xList = k === 0 ? [mlpPt[0]] : [mlpPt[0] + k * stepU, mlpPt[0] - k * stepU];
+              xList.forEach(x => {
+                const [cuL, cvL] = clampWallUV('left', x, v);
+                const [cuR, cvR] = clampWallUV('right', x, v);
+                if (Math.abs(cuL - x) <= 0.18 && Math.abs(cuR - x) <= 0.18) {
+                  pairPool.push({ cells: [{ wall: 'left', u: cuL, v: cvL }, { wall: 'right', u: cuR, v: cvR }] });
+                }
+              });
+              resWalls.forEach(wName => {
+                if (k === 0) {
+                  const [cu, cv] = clampWallUV(wName, symAxisZ, v);
+                  if (Math.abs(cu - symAxisZ) <= 0.15) singlePool.push({ wall: wName, u: cu, v: cv });
+                } else {
+                  const uL = symAxisZ - k * stepU, uR = symAxisZ + k * stepU;
+                  const [cuL, cvL] = clampWallUV(wName, uL, v);
+                  const [cuR, cvR] = clampWallUV(wName, uR, v);
+                  if (Math.abs(cuL - uL) <= 0.15 && Math.abs(cuR - uR) <= 0.15) {
+                    pairPool.push({ cells: [{ wall: wName, u: cuL, v: cvL }, { wall: wName, u: cuR, v: cvR }] });
+                  }
+                }
+              });
             }
-            return { wName, vLevels, uCands };
           });
 
-          for (let vIdx = 0; vIdx < 3 && placedWallSet.length < wallPanels; vIdx++) {
-            for (let uIdx = 0; uIdx < wallMaxCols && placedWallSet.length < wallPanels; uIdx++) {
-              for (let wIdx = 0; wIdx < perWallState.length && placedWallSet.length < wallPanels; wIdx++) {
-                const ws = perWallState[wIdx];
-                if (uIdx >= ws.uCands.length) continue;
-                const [cu, cv] = clampWallUV(ws.wName, ws.uCands[uIdx], ws.vLevels[vIdx]);
-                if (!collidesWall(ws.wName, cu, cv)) {
-                  addWallPanel(ws.wName, cu, cv);
-                }
-              }
+          if ((wallPanels - placedWallSet.length) % 2 === 1) {
+            for (let i = 0; i < singlePool.length && placedWallSet.length < wallPanels; i++) {
+              if (!collidesWall(singlePool[i].wall, singlePool[i].u, singlePool[i].v)) { addWallPanel(singlePool[i].wall, singlePool[i].u, singlePool[i].v); break; }
             }
+          }
+          for (let i = 0; i < pairPool.length && (wallPanels - placedWallSet.length) >= 2; i++) {
+            const [c0, c1] = pairPool[i].cells;
+            if (!collidesWall(c0.wall, c0.u, c0.v) && !collidesWall(c1.wall, c1.u, c1.v)) { addWallPanel(c0.wall, c0.u, c0.v); addWallPanel(c1.wall, c1.u, c1.v); }
+          }
+          for (let i = 0; i < singlePool.length && placedWallSet.length < wallPanels; i++) {
+            if (!collidesWall(singlePool[i].wall, singlePool[i].u, singlePool[i].v)) addWallPanel(singlePool[i].wall, singlePool[i].u, singlePool[i].v);
+          }
+          for (let i = 0; i < deferredPairs.length && placedWallSet.length < wallPanels; i++) {
+            const g = deferredPairs[i];
+            const idx = pickBalancedSideIndex(g.items[0].pt, g.items[1].pt, panels);
+            [g.items[idx], g.items[1 - idx]].forEach(it => {
+              if (placedWallSet.length < wallPanels) { const r = resolveWallPlacement(it.wall, it.pt); if (r) addWallPanel(r.wall, r.u, r.v); }
+            });
           }
         }
       }
 
-      // 4. Потолочные «облака» (Tier 1 фронт -> Tier 2 тыл/сурраунд -> Tier 3 потолочные Atmos -> Tier 4 добор)
+      // 4. Потолочные «облака» (ТОЛЬКО для АС уровня ушей; отступ 0.78 м от стен; >= 0.45 м от Atmos)
       if (clouds > 0) {
         const placedClouds = [];
-        const collidesCloud = (cx, cz) => placedClouds.some(p => Math.abs(p.center[0] - cx) < 1.22 && Math.abs(p.center[2] - cz) < 1.22);
-        const clampCloud = (cx, cz) => [
-          Math.max(-L / 2 + 0.64, Math.min(L / 2 - 0.64, cx)),
-          Math.max(-W / 2 + 0.64, Math.min(W / 2 - 0.64, cz))
-        ];
+        const clampCloud = (cx, cz) => {
+          const minX = -L / 2 + 0.78, maxX = L / 2 - 0.78;
+          const minZ = -W / 2 + 0.78, maxZ = W / 2 - 0.78;
+          return [minX > maxX ? 0 : Math.max(minX, Math.min(maxX, cx)), minZ > maxZ ? 0 : Math.max(minZ, Math.min(maxZ, cz))];
+        };
         const addCloud = (cx, cz) => {
-          const obj = { kind: 'cloud', matType: 'cloud', wall: 'ceiling', center: [cx, H / 2 - 0.18, cz], uVec: [1,0,0], vVec: [0,0,1], w: 1.20, h: 1.20 };
+          const obj = { kind: 'cloud', matType: 'cloud', wall: 'ceiling', center: [cx, H / 2 - 0.18, cz], uVec: [1, 0, 0], vVec: [0, 0, 1], w: 1.20, h: 1.20 };
           panels.push(obj);
           placedClouds.push(obj);
         };
         const tryPlaceCloud = (tx, tz, force = false) => {
           if (placedClouds.length >= clouds) return false;
-          if (!force && checkPanelHit([tx, H / 2, tz], 'ceiling', placedClouds)) return false;
+          if (!force && checkPanelHit([tx, H / 2, tz], 'ceiling', placedClouds, 0.04)) return false;
           const [cx, cz] = clampCloud(tx, tz);
-          const offsets = [[0,0], [0.35,0], [-0.35,0], [0,0.35], [0,-0.35], [0.55,0], [-0.55,0], [0,0.55], [0,-0.55]];
-          for (let i = 0; i < offsets.length; i++) {
-            const [nx, nz] = clampCloud(cx + offsets[i][0], cz + offsets[i][1]);
-            if (Math.abs(nx - tx) <= 0.72 && Math.abs(nz - tz) <= 0.72 && !collidesCloud(nx, nz)) {
-              addCloud(nx, nz);
-              return true;
-            }
-          }
+          const cands = [[cx, cz]];
+          [0.15, 0.30, 0.45, 0.56, 0.68, 0.80].forEach(d => {
+            cands.push(clampCloud(cx, cz + d), clampCloud(cx, cz - d), clampCloud(cx + d, cz), clampCloud(cx - d, cz));
+          });
+          heightSpks.forEach(hs => {
+            [hs.x - 1.055, hs.x + 1.055].forEach(txH => { if (Math.abs(txH - tx) <= 0.64) cands.push(clampCloud(txH, cz)); });
+            [hs.z - 1.055, hs.z + 1.055].forEach(tzH => { if (Math.abs(tzH - tz) <= 0.64) cands.push(clampCloud(cx, tzH)); });
+          });
+
+          const covering = [], nearby = [];
+          cands.forEach(([nx, nz]) => {
+            if (collidesCeiling(nx, nz, 1.20, 1.20)) return;
+            const dShift = Math.hypot(nx - tx, nz - tz);
+            if (Math.abs(nx - tx) <= 0.64 && Math.abs(nz - tz) <= 0.64) covering.push({ d: dShift, nx, nz });
+            else if (dShift <= 0.90) nearby.push({ d: dShift, nx, nz });
+          });
+          covering.sort((a, b) => a.d - b.d);
+          nearby.sort((a, b) => a.d - b.d);
+          const best = covering[0] || nearby[0];
+          if (best) { addCloud(best.nx, best.nz); return true; }
           return false;
         };
 
-        const getCeilBounce = cid => {
-          const s = state.speakers[cid];
-          return s ? computeImageBounce([s.x, s.y, s.z], mlpPt, 1, H / 2) : null;
-        };
-
-        // Tier 1 потолок: L, R, C, затем Lw, Rw
-        const bL = getCeilBounce('L');
-        const bR = getCeilBounce('R');
-        const bC = getCeilBounce('C');
-        if (bL && bR) {
-          const midX = (bL[0] + bR[0]) * 0.5;
-          const midZ = (bL[2] + bR[2]) * 0.5;
-          const rem = clouds - placedClouds.length;
-          if (rem === 1) {
-            tryPlaceCloud(midX, midZ, true);
-          } else if (Math.abs(bL[2] - bR[2]) <= 2.3 && W >= 2.8) {
-            tryPlaceCloud(midX, midZ - 0.64, true);
-            tryPlaceCloud(midX, midZ + 0.64, true);
-          } else {
-            tryPlaceCloud(bL[0], bL[2]);
-            tryPlaceCloud(bR[0], bR[2]);
+        const ceilOrder = [['L', 'R'], 'C', ['Lw', 'Rw'], ['Lss', 'Rss'], ['Ls', 'Rs'], ['Lrs', 'Rrs']];
+        for (let sIdx = 0; sIdx < listenerPts.length && placedClouds.length < clouds; sIdx++) {
+          for (let ci = 0; ci < ceilOrder.length && placedClouds.length < clouds; ci++) {
+            const item = ceilOrder[ci];
+            if (Array.isArray(item)) {
+              const hA = evalChannelWall(item[0], 'ceiling'), hB = evalChannelWall(item[1], 'ceiling');
+              if (sIdx >= Math.min(hA.length, hB.length)) continue;
+              const bA = hA[sIdx].pt, bB = hB[sIdx].pt;
+              const needA = !checkPanelHit(bA, 'ceiling', placedClouds, 0.04);
+              const needB = !checkPanelHit(bB, 'ceiling', placedClouds, 0.04);
+              const rem = clouds - placedClouds.length;
+              if (needA && needB) {
+                const midX = (bA[0] + bB[0]) * 0.5, midZ = (bA[2] + bB[2]) * 0.5;
+                if (rem === 1 || Math.abs(bA[2] - bB[2]) < 0.75) tryPlaceCloud(midX, midZ, true);
+                else if (Math.abs(bA[2] - bB[2]) <= 2.35 && W >= 2.8 && rem >= 2) {
+                  if (!(tryPlaceCloud(midX, midZ - 0.62, true) && tryPlaceCloud(midX, midZ + 0.62, true))) tryPlaceCloud(midX, midZ, true);
+                } else if (rem >= 2) { tryPlaceCloud(bA[0], bA[2]); tryPlaceCloud(bB[0], bB[2]); }
+                else tryPlaceCloud(midX, midZ, true);
+              } else {
+                if (needA) tryPlaceCloud(bA[0], bA[2]);
+                if (needB) tryPlaceCloud(bB[0], bB[2]);
+              }
+            } else {
+              const hList = evalChannelWall(item, 'ceiling');
+              if (sIdx < hList.length) tryPlaceCloud(hList[sIdx].pt[0], hList[sIdx].pt[2]);
+            }
           }
         }
-        if (bC) tryPlaceCloud(bC[0], bC[2]);
-        ['Lw', 'Rw'].forEach(cid => {
-          const bc = getCeilBounce(cid);
-          if (bc) tryPlaceCloud(bc[0], bc[2]);
-        });
 
-        // Tier 2 (сурраунд/тыл) и Tier 3 (потолочные Atmos)
-        [['Lss', 'Rss'], ['Ls', 'Rs'], ['Lrs', 'Rrs'], ['TFL', 'TFR'], ['TRL', 'TRR'], ['TML', 'TMR']].forEach(([a, b]) => {
-          if (placedClouds.length >= clouds) return;
-          const ba = getCeilBounce(a);
-          const bb = getCeilBounce(b);
-          const needA = ba && !checkPanelHit(ba, 'ceiling', placedClouds);
-          const needB = bb && !checkPanelHit(bb, 'ceiling', placedClouds);
-          const rem = clouds - placedClouds.length;
-          if (needA && needB && rem === 1) {
-            tryPlaceCloud((ba[0] + bb[0]) * 0.5, (ba[2] + bb[2]) * 0.5, true);
-          } else {
-            if (needA) tryPlaceCloud(ba[0], ba[2]);
-            if (needB) tryPlaceCloud(bb[0], bb[2]);
-          }
-        });
-
-        // Tier 4 добор потолочных облаков (от центра к краям, от фронта к тылу)
         if (placedClouds.length < clouds) {
-          const zSteps = [0];
-          for (let k = 1; k <= 6; k++) {
-            zSteps.push(-k * 0.64, k * 0.64);
-          }
-          const xSteps = [];
-          for (let x = -L / 2 + 0.68; x <= L / 2 - 0.64; x += 1.24) xSteps.push(x);
-          for (let xi = 0; xi < xSteps.length && placedClouds.length < clouds; xi++) {
-            for (let zi = 0; zi < zSteps.length && placedClouds.length < clouds; zi++) {
-              const [cx, cz] = clampCloud(xSteps[xi], mlpPt[2] + zSteps[zi]);
-              if (!collidesCloud(cx, cz)) addCloud(cx, cz);
+          const symZ = Math.abs(mlpPt[2]) < 0.12 ? 0 : mlpPt[2];
+          for (let x = -L / 2 + 0.78; x <= L / 2 - 0.78 + 1e-6 && placedClouds.length < clouds; x += 1.24) {
+            const [c0x, c0z] = clampCloud(x, symZ);
+            if (!collidesCeiling(c0x, c0z, 1.20, 1.20) && (clouds - placedClouds.length) % 2 === 1) { addCloud(c0x, c0z); continue; }
+            for (let k = 1; k <= 6 && placedClouds.length < clouds; k++) {
+              const [cLx, cLz] = clampCloud(x, symZ - k * 0.64);
+              const [cRx, cRz] = clampCloud(x, symZ + k * 0.64);
+              if (clouds - placedClouds.length >= 2 && Math.abs(cLz - cRz) >= 1.20 && !collidesCeiling(cLx, cLz, 1.20, 1.20) && !collidesCeiling(cRx, cRz, 1.20, 1.20)) {
+                addCloud(cLx, cLz); addCloud(cRx, cRz);
+              }
             }
+            if (placedClouds.length < clouds && !collidesCeiling(c0x, c0z, 1.20, 1.20)) addCloud(c0x, c0z);
+          }
+        }
+      }
+
+      // 5. Рассеиватели поздних отражений: строго задняя половина (x>=0), не фронт, >=1.5 м от всех ушей,
+      //    задержка 12–40 мс, заполнение от тыла к середине с соблюдением запретных зон
+      if (lateDiffusers > 0) {
+        let placedLate = 0;
+        const isFarFromEars = pt => listenerPts.every(lp => dist(pt, lp) >= 1.5);
+        const addLateObj = pl => {
+          panels.push({ kind: 'diffuser', matType: 'diffuser', lateRole: true, wall: pl.wall, center: pl.center, uVec: pl.uVec, vVec: pl.vVec, w: 0.60, h: 0.60 });
+          placedLate++;
+        };
+
+        const resolveLatePlacement = hit => {
+          if (hit.wall === 'front' || hit.pt[0] < 0) return null;
+          if (checkPanelHit(hit.pt, hit.wall, panels, 0.04)) return null;
+          if (hit.wall === 'ceiling') {
+            const clampC = (x, z) => [Math.max(0.30, Math.min(L / 2 - 0.34, x)), Math.max(-W / 2 + 0.34, Math.min(W / 2 - 0.34, z))];
+            const [cx, cz] = clampC(hit.pt[0], hit.pt[2]);
+            const offs = [[0,0], [0,0.26], [0,-0.26], [0.26,0], [-0.26,0], [0,0.48], [0,-0.48]];
+            for (let i = 0; i < offs.length; i++) {
+              const [nx, nz] = clampC(cx + offs[i][0], cz + offs[i][1]);
+              const cpt = [nx, H / 2 - 0.08, nz];
+              if (isFarFromEars(cpt) && !collidesCeiling(nx, nz, 0.60, 0.60)) return { wall: 'ceiling', x: nx, z: nz, center: cpt, uVec: [1, 0, 0], vVec: [0, 0, 1] };
+            }
+            return null;
+          }
+          const [tu, tv] = wallToUV(hit.wall, hit.pt);
+          const [cu, cv] = clampWallUV(hit.wall, tu, tv, 0.60, 0.60);
+          const uVec = (hit.wall === 'left' || hit.wall === 'right') ? [1, 0, 0] : [0, 0, 1];
+          const offs = [[0,0], [0.24,0], [-0.24,0], [0,0.24], [0,-0.24], [0.44,0], [-0.44,0]];
+          for (let i = 0; i < offs.length; i++) {
+            const [nu, nv] = clampWallUV(hit.wall, cu + offs[i][0], cv + offs[i][1], 0.60, 0.60);
+            if ((hit.wall === 'left' || hit.wall === 'right') && nu < 0.30) continue;
+            if (hit.wall === 'rear' && rearTooClose && Math.abs(nv - rearRowY) < 0.55) continue;
+            const cpt = uvToCenter(hit.wall, nu, nv, 0.06);
+            if (isFarFromEars(cpt) && !collidesWall(hit.wall, nu, nv, 0.60, 0.60)) return { wall: hit.wall, u: nu, v: nv, center: cpt, uVec, vVec: [0, 1, 0] };
+          }
+          return null;
+        };
+
+        const rawLateHits = [];
+        spkEntries.forEach(spk => {
+          if (!DOLBY_SPECS[spk.id] || DOLBY_SPECS[spk.id].role === 'sub') return;
+          ['left', 'right', 'rear', 'ceiling'].forEach(wName => {
+            evalChannelWall(spk.id, wName).forEach(h => {
+              if (h.pt[0] >= 0 && h.delayMs >= 12 && h.delayMs <= 40 && isFarFromEars(h.pt) && !checkPanelHit(h.pt, wName, panels, 0.04)) rawLateHits.push(h);
+            });
+          });
+        });
+
+        const lateGroups = [];
+        const usedHitIdx = new Set();
+        for (let i = 0; i < rawLateHits.length; i++) {
+          if (usedHitIdx.has(i)) continue;
+          const hA = rawLateHits[i];
+          const mateId = SYM_PAIR_MAP[hA.cid];
+          const mateIdx = mateId ? rawLateHits.findIndex((hB, j) => j > i && !usedHitIdx.has(j) && hB.cid === mateId && hB.wall === WALL_SYM[hA.wall] && hB.seatIdx === hA.seatIdx) : -1;
+          if (mateIdx !== -1) {
+            const hB = rawLateHits[mateIdx];
+            usedHitIdx.add(i); usedHitIdx.add(mateIdx);
+            if (hA.wall === hB.wall && ((hA.wall === 'ceiling' && Math.hypot(hA.pt[0] - hB.pt[0], hA.pt[2] - hB.pt[2]) < 0.64) || (hA.wall !== 'ceiling' && Math.abs(hA.pt[2] - hB.pt[2]) < 0.64 && Math.abs(hA.pt[1] - hB.pt[1]) < 0.35))) {
+              lateGroups.push({ type: 'single', xAvg: (hA.pt[0] + hB.pt[0]) * 0.5, items: [{ wall: hA.wall, pt: [(hA.pt[0] + hB.pt[0]) * 0.5, (hA.pt[1] + hB.pt[1]) * 0.5, (hA.pt[2] + hB.pt[2]) * 0.5] }] });
+            } else {
+              lateGroups.push({ type: 'pair', xAvg: (hA.pt[0] + hB.pt[0]) * 0.5, items: [hA, hB] });
+            }
+          } else {
+            usedHitIdx.add(i);
+            lateGroups.push({ type: 'single', xAvg: hA.pt[0], items: [hA] });
+          }
+        }
+        lateGroups.sort((a, b) => b.xAvg - a.xAvg);
+
+        const deferredLate = [];
+        for (let i = 0; i < lateGroups.length && placedLate < lateDiffusers; i++) {
+          const g = lateGroups[i];
+          if (g.type === 'pair') {
+            if ((lateDiffusers - placedLate) < 2) { deferredLate.push(g); continue; }
+            const plA = resolveLatePlacement(g.items[0]);
+            if (!plA) continue;
+            const tmp = { kind: 'diffuser', matType: 'diffuser', lateRole: true, wall: plA.wall, center: plA.center, uVec: plA.uVec, vVec: plA.vVec, w: 0.60, h: 0.60 };
+            panels.push(tmp);
+            const plB = resolveLatePlacement(g.items[1]);
+            panels.pop();
+            if (plB) { addLateObj(plA); addLateObj(plB); } else deferredLate.push(g);
+          } else {
+            const pl = resolveLatePlacement(g.items[0]);
+            if (pl) addLateObj(pl);
+          }
+        }
+
+        if (placedLate < lateDiffusers) {
+          const step = 0.64;
+          const symZ = Math.abs(mlpPt[2]) < 0.12 ? 0 : mlpPt[2];
+          const gridGroups = [];
+          for (let x = L / 2 - 0.34; x >= 0.30; x -= step) {
+            [H / 2 - 0.34, 0, -H / 2 + 0.34].forEach(v => {
+              const [cuL, cvL] = clampWallUV('left', x, v, 0.60, 0.60), [cuR, cvR] = clampWallUV('right', x, v, 0.60, 0.60);
+              const cL = uvToCenter('left', cuL, cvL, 0.06), cR = uvToCenter('right', cuR, cvR, 0.06);
+              if (cuL >= 0.30 && cuR >= 0.30 && isFarFromEars(cL) && isFarFromEars(cR)) {
+                gridGroups.push({ type: 'pair', xAvg: (cL[0] + cR[0]) * 0.5, cells: [{ wall: 'left', u: cuL, v: cvL, center: cL, uVec: [1, 0, 0], vVec: [0, 1, 0] }, { wall: 'right', u: cuR, v: cvR, center: cR, uVec: [1, 0, 0], vVec: [0, 1, 0] }] });
+              }
+            });
+            const c0 = [x, H / 2 - 0.08, symZ];
+            if (isFarFromEars(c0)) gridGroups.push({ type: 'single', xAvg: x, cells: [{ wall: 'ceiling', x, z: symZ, center: c0, uVec: [1, 0, 0], vVec: [0, 0, 1] }] });
+            for (let kz = 1; kz <= 5; kz++) {
+              const zL = symZ - kz * step, zR = symZ + kz * step;
+              if (zL < -W / 2 + 0.34 || zR > W / 2 - 0.34) continue;
+              const cL = [x, H / 2 - 0.08, zL], cR = [x, H / 2 - 0.08, zR];
+              if (isFarFromEars(cL) && isFarFromEars(cR)) gridGroups.push({ type: 'pair', xAvg: x, cells: [{ wall: 'ceiling', x, z: zL, center: cL, uVec: [1, 0, 0], vVec: [0, 0, 1] }, { wall: 'ceiling', x, z: zR, center: cR, uVec: [1, 0, 0], vVec: [0, 0, 1] }] });
+            }
+          }
+          gridGroups.sort((a, b) => b.xAvg - a.xAvg);
+          const isFree = cell => cell.wall === 'ceiling' ? !collidesCeiling(cell.x, cell.z, 0.60, 0.60) : !collidesWall(cell.wall, cell.u, cell.v, 0.60, 0.60);
+          for (let i = 0; i < gridGroups.length && placedLate < lateDiffusers; i++) {
+            const g = gridGroups[i];
+            if (g.type === 'pair') { if ((lateDiffusers - placedLate) >= 2 && isFree(g.cells[0]) && isFree(g.cells[1])) { addLateObj(g.cells[0]); addLateObj(g.cells[1]); } }
+            else if (isFree(g.cells[0])) addLateObj(g.cells[0]);
+          }
+          for (let i = 0; i < deferredLate.length && placedLate < lateDiffusers; i++) {
+            const items = deferredLate[i].items, idx = items.length === 2 ? pickBalancedSideIndex(items[0].pt, items[1].pt, panels) : 0;
+            [items[idx], ...(items.length === 2 ? [items[1 - idx]] : [])].forEach(it => { if (placedLate < lateDiffusers) { const pl = resolveLatePlacement(it); if (pl) addLateObj(pl); } });
+          }
+          for (let i = 0; i < gridGroups.length && placedLate < lateDiffusers; i++) {
+            const cells = gridGroups[i].cells, idx = cells.length === 2 ? pickBalancedSideIndex(cells[0].center, cells[1].center, panels) : 0;
+            [cells[idx], ...(cells.length === 2 ? [cells[1 - idx]] : [])].forEach(c => { if (placedLate < lateDiffusers && isFree(c)) addLateObj(c); });
           }
         }
       }
@@ -2423,12 +2712,51 @@ function build3DPanelLayout(cfg) {
       ];
     }
 
-    function checkPanelHit(point, wallName, panels) {
+    function evaluateReflection(src, dst, def) {
+      const bounce = computeImageBounce(src, dst, def.axis, def.val);
+      if (!bounce) return null;
+      const dDirect = Math.max(0.2, dist(src, dst));
+      const pathLen = dist(src, bounce) + dist(bounce, dst);
+      const delayMs = ((pathLen - dDirect) / C_SOUND) * 1000;
+      const distLossDb = 20 * Math.log10(dDirect / pathLen);
+      const dBounce = dist(src, bounce);
+      const isNearSpeaker = dBounce < 0.35;
+
+      const axisVec = [(dst[0] - src[0]) / dDirect, (dst[1] - src[1]) / dDirect, (dst[2] - src[2]) / dDirect];
+      const dSafe = Math.max(0.05, dBounce);
+      const rayVec = [(bounce[0] - src[0]) / dSafe, (bounce[1] - src[1]) / dSafe, (bounce[2] - src[2]) / dSafe];
+      const cosTheta = Math.max(-1, Math.min(1, dot(axisVec, rayVec)));
+      const dirLossDb = 20 * Math.log10(Math.max(0.25, 0.62 + 0.38 * cosTheta));
+      const wallLossDb = 10 * Math.log10(Math.max(0.03, 1 - def.baseAlpha));
+      const rawDb = Number(Math.max(-34, distLossDb + dirLossDb + wallLossDb).toFixed(1));
+
+      return { bounce, dDirect, pathLen, delayMs, distLossDb, dirLossDb, rawDb, dBounce, isNearSpeaker };
+    }
+
+    function getListenerPoints(cfg, mlpPt) {
+      const { L, W, H } = cfg;
+      const pts = [[mlpPt[0], mlpPt[1], mlpPt[2]]];
+      [-0.55, 0.55].forEach(dz => {
+        const z = mlpPt[2] + dz;
+        if (Math.abs(z) <= W / 2 - 0.28) pts.push([mlpPt[0], mlpPt[1], z]);
+      });
+      if (cfg.seatingRows === 2) {
+        const r2x = Math.min(L / 2 - 0.55, mlpPt[0] + 1.25);
+        const r2y = Math.min(H / 2 - 0.45, mlpPt[1] + 0.32);
+        [0, -0.55, 0.55].forEach(dz => {
+          const z = mlpPt[2] + dz;
+          if (Math.abs(z) <= W / 2 - 0.28) pts.push([r2x, r2y, z]);
+        });
+      }
+      return pts;
+    }
+
+    function checkPanelHit(point, wallName, panels, tol = 0.04) {
       for (let i = 0; i < panels.length; i++) {
         const p = panels[i];
         if (p.wall !== wallName || !p.uVec) continue;
         const delta = sub(point, p.center);
-        if (Math.abs(dot(delta, p.uVec)) <= p.w * 0.5 + 0.16 && Math.abs(dot(delta, p.vVec)) <= p.h * 0.5 + 0.16) {
+        if (Math.abs(dot(delta, p.uVec)) <= p.w * 0.5 + tol && Math.abs(dot(delta, p.vVec)) <= p.h * 0.5 + tol) {
           return p;
         }
       }
@@ -2475,12 +2803,14 @@ function build3DPanelLayout(cfg) {
     }
 
     function runAcousticSimulation(cfg) {
-      const { L, W, H, wallBase, floorBase, wallType, wallPanels, clouds, traps, diffusers, seatingRows } = cfg;
+      const { L, W, H, wallBase, floorBase, wallType, wallPanels, lateDiffusers = 0, clouds, traps, diffusers, seatingRows } = cfg;
       const V = L * W * H;
       const S_floor = L * W;
       const S_ceil = L * W;
       const S_walls = 2 * (L + W) * H;
       const S_total = 2 * (L * W + L * H + W * H);
+
+      const panels3D = build3DPanelLayout(cfg);
 
       const wMat = WALL_MATERIALS[wallBase];
       const fMat = FLOOR_MATERIALS[floorBase];
@@ -2491,16 +2821,21 @@ function build3DPanelLayout(cfg) {
 
       const maxWallArea = S_walls * 0.90;
       const maxCeilArea = S_ceil * 0.88;
+      const ceilLateCount = panels3D.filter(p => p.kind === 'diffuser' && p.wall === 'ceiling').length;
+      const wallDiffuserCount = diffusers + Math.max(0, lateDiffusers - ceilLateCount);
+
       const reqWallPanelArea = wallPanels * ACOUSTIC_PRODUCTS[wallType].area;
-      const reqDiffuserArea = diffusers * ACOUSTIC_PRODUCTS.diffuser.area;
+      const reqWallDiffuserArea = wallDiffuserCount * ACOUSTIC_PRODUCTS.diffuser.area;
       const reqTrapArea = traps * ACOUSTIC_PRODUCTS.basstrap.area;
-      const wallScale = (reqWallPanelArea + reqDiffuserArea + reqTrapArea) > maxWallArea
-        ? maxWallArea / (reqWallPanelArea + reqDiffuserArea + reqTrapArea) : 1;
+      const wallScale = (reqWallPanelArea + reqWallDiffuserArea + reqTrapArea) > maxWallArea
+        ? maxWallArea / (reqWallPanelArea + reqWallDiffuserArea + reqTrapArea) : 1;
 
       const effWallPanelArea = reqWallPanelArea * wallScale;
-      const effDiffuserArea = reqDiffuserArea * wallScale;
+      const effWallDiffuserArea = reqWallDiffuserArea * wallScale;
       const effTrapArea = reqTrapArea * wallScale;
       const effCloudArea = Math.min(maxCeilArea, clouds * ACOUSTIC_PRODUCTS.cloud.area);
+      const effCeilDiffuserArea = Math.min(Math.max(0, maxCeilArea - effCloudArea), ceilLateCount * ACOUSTIC_PRODUCTS.diffuser.area);
+      const effDiffuserArea = effWallDiffuserArea + effCeilDiffuserArea;
 
       const rt60Raw = [];
       const rt60Treated = [];
@@ -2509,8 +2844,8 @@ function build3DPanelLayout(cfg) {
         const alphaRaw = Math.max(0.015, Math.min(0.95, A_raw / S_total));
         rt60Raw.push(Number(((0.161 * V) / (-S_total * Math.log(1 - alphaRaw) + 4 * AIR_M[b] * V)).toFixed(3)));
 
-        const uncovWalls = Math.max(0, S_walls - effWallPanelArea - effDiffuserArea - effTrapArea * 0.55);
-        const uncovCeil = Math.max(0, S_ceil - effCloudArea * 0.65);
+        const uncovWalls = Math.max(0, S_walls - effWallPanelArea - effWallDiffuserArea - effTrapArea * 0.55);
+        const uncovCeil = Math.max(0, S_ceil - effCloudArea * 0.65 - effCeilDiffuserArea);
         const A_trt =
           uncovWalls * wMat.alpha[b] +
           S_floor * fMat.alpha[b] +
@@ -2620,7 +2955,6 @@ function build3DPanelLayout(cfg) {
       const okCount = bedHeightEvals.filter(e => e.status === 'ok').length;
       const atmosCompliancePct = Math.round((okCount / Math.max(1, bedHeightEvals.length)) * 100);
 
-      const panels3D = build3DPanelLayout(cfg);
       const dst = [mlp.x, mlp.y, mlp.z];
       const primaryTraceIds = new Set(
         (state.selectedNodeId !== 'MLP' && state.speakers[state.selectedNodeId] && DOLBY_SPECS[state.selectedNodeId].role !== 'sub')
@@ -3751,6 +4085,7 @@ const StateStorage = (() => {
       floorBase: state.floorBase,
       wallType: state.wallType,
       wallPanels: state.wallPanels,
+      lateDiffusers: state.lateDiffusers,
       clouds: state.clouds,
       traps: state.traps,
       diffusers: state.diffusers,
@@ -3779,6 +4114,7 @@ const StateStorage = (() => {
     if (ACOUSTIC_PRODUCTS[saved.wallType]) state.wallType = saved.wallType;
 
     if (typeof saved.wallPanels === 'number') state.wallPanels = Math.max(0, Math.min(44, Math.round(saved.wallPanels)));
+    if (typeof saved.lateDiffusers === 'number') state.lateDiffusers = Math.max(0, Math.min(28, Math.round(saved.lateDiffusers)));
     if (typeof saved.clouds === 'number') state.clouds = Math.max(0, Math.min(12, Math.round(saved.clouds)));
     if (typeof saved.traps === 'number') state.traps = Math.max(0, Math.min(8, Math.round(saved.traps)));
     if (typeof saved.diffusers === 'number') state.diffusers = Math.max(0, Math.min(16, Math.round(saved.diffusers)));
@@ -4009,6 +4345,7 @@ const UIController = (() => {
     el('ctrlWidth').value = state.W;
     el('ctrlHeight').value = state.H;
     el('ctrlWallPanels').value = state.wallPanels;
+    el('ctrlLateDiffusers').value = state.lateDiffusers;
     el('ctrlClouds').value = state.clouds;
     el('ctrlTraps').value = state.traps;
     el('ctrlDiffusers').value = state.diffusers;
@@ -4017,7 +4354,7 @@ const UIController = (() => {
       btn.classList.toggle('is-active', btn.dataset.mat === state.wallType);
     });
 
-    ['ctrlLength', 'ctrlWidth', 'ctrlHeight', 'ctrlWallPanels', 'ctrlClouds', 'ctrlTraps', 'ctrlDiffusers'].forEach(id => {
+    ['ctrlLength', 'ctrlWidth', 'ctrlHeight', 'ctrlWallPanels', 'ctrlLateDiffusers', 'ctrlClouds', 'ctrlTraps', 'ctrlDiffusers'].forEach(id => {
       syncSliderFill(el(id));
     });
 
@@ -4041,6 +4378,7 @@ const UIController = (() => {
     el('coverageBadge').textContent = `Покрытие: ${sim.coveragePct}%`;
 
     el('valWallPanels').textContent = `${state.wallPanels} шт. (${(state.wallPanels * 0.72).toFixed(1)} м²)`;
+    el('valLateDiffusers').textContent = `${state.lateDiffusers} шт. (${(state.lateDiffusers * 0.36).toFixed(1)} м²)`;
     el('valClouds').textContent = `${state.clouds} шт. (${(state.clouds * 1.44).toFixed(1)} м²)`;
     el('valTraps').textContent = `${state.traps} шт.`;
     el('valDiffusers').textContent = `${state.diffusers} шт. (${(state.diffusers * 0.36).toFixed(1)} м²)`;
@@ -4143,6 +4481,10 @@ const UIController = (() => {
       const p = ACOUSTIC_PRODUCTS[state.wallType];
       rows.push({ name: p.name, zone: 'Боковые ранние и фальш-стена', dims: p.dims, qty: state.wallPanels, area: state.wallPanels * p.area, weight: state.wallPanels * p.weight, mount: p.mount });
     }
+    if (state.lateDiffusers > 0) {
+      const p = ACOUSTIC_PRODUCTS.diffuser;
+      rows.push({ name: 'Рассеиватель QRD-7 (поздние отражения)', zone: 'Незанятые зоны стен и потолка (по лучам)', dims: p.dims, qty: state.lateDiffusers, area: state.lateDiffusers * p.area, weight: state.lateDiffusers * p.weight, mount: 'Силовая рейка / потолочный подвес' });
+    }
     if (state.clouds > 0) {
       const p = ACOUSTIC_PRODUCTS.cloud;
       rows.push({ name: p.name, zone: 'Потолок над MLP и LCR', dims: p.dims, qty: state.clouds, area: state.clouds * p.area, weight: state.clouds * p.weight, mount: p.mount });
@@ -4241,21 +4583,24 @@ const UIController = (() => {
       const hMm = Math.round(p.h * 1000);
 
       if (p.wall === 'left' || p.wall === 'right') {
+        const isDiffuser = p.kind === 'diffuser';
         const halfW = wMm / 2, halfH = hMm / 2;
         const bot = fromFloor - halfH, top = fromFloor + halfH;
-        const anchors = [
-          { h: fromFront - 180, v: top - 150 },
-          { h: fromFront + 180, v: top - 150 },
-          { h: fromFront - 180, v: bot + 150 },
-          { h: fromFront + 180, v: bot + 150 }
-        ];
+        const anchors = isDiffuser
+          ? [{ h: fromFront - 200, v: top - 100 }, { h: fromFront + 200, v: top - 100 }]
+          : [
+              { h: fromFront - 180, v: top - 150 },
+              { h: fromFront + 180, v: top - 150 },
+              { h: fromFront - 180, v: bot + 150 },
+              { h: fromFront + 180, v: bot + 150 }
+            ];
         return {
           surface: p.wall,
           surfaceName: p.wall === 'left' ? 'Левая стена' : 'Правая стена',
           sortA: fromFront,
           sortB: fromFloor,
           kind: p.kind,
-          productName: `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`,
+          productName: isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`,
           wMm, hMm,
           hCenter: fromFront,
           hMin: fromFront - halfW,
@@ -4266,27 +4611,32 @@ const UIController = (() => {
           vMax: top,
           horizText: `От фронта: ${fromFront} мм (края ${fromFront - halfW}–${fromFront + halfW})`,
           vertText: `От пола: низ ${bot} / центр ${fromFloor} / верх ${top}`,
-          mountText: `4 анкера (Z-планки): X = ${fromFront - 180} / ${fromFront + 180} мм; H = ${bot + 150} / ${top - 150} мм`,
+          mountText: isDiffuser
+            ? `Силовая рейка (2 дюбеля): X = ${fromFront - 200} / ${fromFront + 200} мм; H = ${top - 100} мм`
+            : `4 анкера (Z-планки): X = ${fromFront - 180} / ${fromFront + 180} мм; H = ${bot + 150} / ${top - 150} мм`,
           anchors
         };
       }
 
       if (p.wall === 'front') {
+        const isDiffuser = p.kind === 'diffuser';
         const halfW = wMm / 2, halfH = hMm / 2;
         const bot = fromFloor - halfH, top = fromFloor + halfH;
-        const anchors = [
-          { h: fromLeft - 180, v: top - 150 },
-          { h: fromLeft + 180, v: top - 150 },
-          { h: fromLeft - 180, v: bot + 150 },
-          { h: fromLeft + 180, v: bot + 150 }
-        ];
+        const anchors = isDiffuser
+          ? [{ h: fromLeft - 200, v: top - 100 }, { h: fromLeft + 200, v: top - 100 }]
+          : [
+              { h: fromLeft - 180, v: top - 150 },
+              { h: fromLeft + 180, v: top - 150 },
+              { h: fromLeft - 180, v: bot + 150 },
+              { h: fromLeft + 180, v: bot + 150 }
+            ];
         return {
           surface: 'front',
           surfaceName: 'Передняя стена',
           sortA: fromLeft,
           sortB: fromFloor,
           kind: p.kind,
-          productName: `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`,
+          productName: isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`,
           wMm, hMm,
           hCenter: fromLeft,
           hMin: fromLeft - halfW,
@@ -4297,7 +4647,9 @@ const UIController = (() => {
           vMax: top,
           horizText: `От лев. стены: ${fromLeft} мм (края ${fromLeft - halfW}–${fromLeft + halfW})`,
           vertText: `От пола: низ ${bot} / центр ${fromFloor} / верх ${top}`,
-          mountText: `4 анкера (Z-планки): Z = ${fromLeft - 180} / ${fromLeft + 180} мм; H = ${bot + 150} / ${top - 150} мм`,
+          mountText: isDiffuser
+            ? `Силовая рейка (2 дюбеля): Z = ${fromLeft - 200} / ${fromLeft + 200} мм; H = ${top - 100} мм`
+            : `4 анкера (Z-планки): Z = ${fromLeft - 180} / ${fromLeft + 180} мм; H = ${bot + 150} / ${top - 150} мм`,
           anchors
         };
       }
@@ -4339,13 +4691,15 @@ const UIController = (() => {
       }
 
       if (p.wall === 'ceiling') {
+        const isDiffuser = p.kind === 'diffuser';
         const halfW = wMm / 2, halfH = hMm / 2;
         const dropMm = Math.round((hy - p.center[1]) * 1000);
+        const off = isDiffuser ? 200 : 480;
         const anchors = [
-          { h: fromLeft - 480, v: fromFront - 480 },
-          { h: fromLeft + 480, v: fromFront - 480 },
-          { h: fromLeft - 480, v: fromFront + 480 },
-          { h: fromLeft + 480, v: fromFront + 480 }
+          { h: fromLeft - off, v: fromFront - off },
+          { h: fromLeft + off, v: fromFront - off },
+          { h: fromLeft - off, v: fromFront + off },
+          { h: fromLeft + off, v: fromFront + off }
         ];
         return {
           surface: 'ceiling',
@@ -4353,7 +4707,7 @@ const UIController = (() => {
           sortA: fromFront,
           sortB: fromLeft,
           kind: p.kind,
-          productName: `Облако ${wMm}×${hMm}`,
+          productName: isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `Облако ${wMm}×${hMm}`,
           wMm, hMm,
           xCenter: fromFront,
           xMin: fromFront - halfW,
@@ -4363,8 +4717,12 @@ const UIController = (() => {
           zMax: fromLeft + halfH,
           dropMm,
           horizText: `От фронта: ${fromFront} мм | От лев. стены: ${fromLeft} мм`,
-          vertText: `Подвес: −${dropMm} мм от потолка (H = ${Hmm - dropMm} мм)`,
-          mountText: `4 троса M6 в перекрытие: X = ${fromFront - 480}/${fromFront + 480} мм; Z = ${fromLeft - 480}/${fromLeft + 480} мм`,
+          vertText: isDiffuser
+            ? `В перекрытие потолка (H = ${Hmm - 80} мм)`
+            : `Подвес: −${dropMm} мм от потолка (H = ${Hmm - dropMm} мм)`,
+          mountText: isDiffuser
+            ? `4 анкера в потолок: X = ${fromFront - off}/${fromFront + off} мм; Z = ${fromLeft - off}/${fromLeft + off} мм`
+            : `4 троса M6 в перекрытие: X = ${fromFront - off}/${fromFront + off} мм; Z = ${fromLeft - off}/${fromLeft + off} мм`,
           anchors
         };
       }
@@ -4397,11 +4755,10 @@ const UIController = (() => {
     raw.sort((a, b) => (wallOrder[a.surface] - wallOrder[b.surface]) || (a.sortA - b.sortA) || (a.sortB - b.sortB));
 
     const prefixCounters = {};
-    const prefixMap = { left: 'W-L', right: 'W-R', front: 'W-F', ceiling: 'C-', corner: 'BT-' };
+    const prefixMap = { left: 'W-L', right: 'W-R', front: 'W-F', rear: 'W-B', ceiling: 'C-', corner: 'BT-' };
+    const diffPrefixMap = { left: 'D-L', right: 'D-R', front: 'D-F', rear: 'D-B', ceiling: 'D-C' };
     raw.forEach(item => {
-      const prefix = item.surface === 'rear'
-        ? (item.kind === 'diffuser' ? 'D-B' : 'W-B')
-        : prefixMap[item.surface];
+      const prefix = item.kind === 'diffuser' ? (diffPrefixMap[item.surface] || 'D-') : prefixMap[item.surface];
       prefixCounters[prefix] = (prefixCounters[prefix] || 0) + 1;
       item.id = `${prefix}${prefixCounters[prefix]}`;
     });
@@ -4513,15 +4870,18 @@ const UIController = (() => {
         inner += `<polygon points="${cx},${cy} ${cx + dx},${cy} ${cx},${cy + dy}" fill="var(--bp-trap-fill)" stroke="var(--bp-trap-stroke)" stroke-width="1.3"/>`;
       });
 
-      // Потолочные облака + 4 точки тросов
+      // Потолочные облака и потолочные QRD + точки крепежа
       const uniqZ = [...new Set(clouds.map(c => c.zCenter))].sort((a, b) => a - b);
       const uniqX = [...new Set(clouds.map(c => c.xCenter))].sort((a, b) => a - b);
 
       clouds.forEach(c => {
-        const x = tx(c.zMin), y = ty(c.xMin), w = c.wMm * sc, h = c.wMm * sc;
-        inner += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--bp-cloud-fill)" stroke="var(--bp-cloud-stroke)" stroke-width="1.5"/>`;
-        inner += `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 - 2).toFixed(1)}" fill="var(--bp-text)" font-size="10.5" font-weight="800" text-anchor="middle">${c.id}</text>`;
-        inner += `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="8.5" font-weight="600" text-anchor="middle">${c.zCenter}×${c.xCenter}</text>`;
+        const isDiff = c.kind === 'diffuser';
+        const fillVar = isDiff ? 'var(--bp-diff-fill)' : 'var(--bp-cloud-fill)';
+        const strokeVar = isDiff ? 'var(--bp-diff-stroke)' : 'var(--bp-cloud-stroke)';
+        const x = tx(c.zMin), y = ty(c.xMin), w = c.wMm * sc, h = c.hMm * sc;
+        inner += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.5"/>`;
+        inner += `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 - 2).toFixed(1)}" fill="var(--bp-text)" font-size="${isDiff ? '9.5' : '10.5'}" font-weight="800" text-anchor="middle">${c.id}</text>`;
+        inner += `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="${isDiff ? '7.5' : '8.5'}" font-weight="600" text-anchor="middle">${c.zCenter}×${c.xCenter}</text>`;
         c.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v)); });
       });
 
@@ -4550,11 +4910,13 @@ const UIController = (() => {
       inner += `<circle cx="${tx(mlpMm.zMm).toFixed(1)}" cy="${ty(mlpMm.xMm).toFixed(1)}" r="6" fill="none" stroke="var(--bp-cloud-stroke)" stroke-width="1.6" stroke-dasharray="2,2"/>`;
       inner += `<text x="${tx(mlpMm.zMm).toFixed(1)}" y="${(ty(mlpMm.xMm) + 16).toFixed(1)}" fill="var(--bp-cloud-stroke)" font-size="8.5" font-weight="800" text-anchor="middle">MLP</text>`;
 
+      const cloudCount = clouds.filter(c => c.kind === 'cloud').length;
+      const ceilQrdCount = clouds.filter(c => c.kind === 'diffuser').length;
       return `
         <article class="blueprint-card blueprint-card--wide">
           <div class="blueprint-title-row">
-            <strong>Лист 1. План потолка (вид сверху) — потолочные облака и каналы Atmos</strong>
-            <span>${clouds.length} облак(а) 1200×1200 мм • Отступ от потолка −180 мм • Отсчёт X от экрана (сверху), Z от левой стены</span>
+            <strong>Лист 1. План потолка (вид сверху) — облака, QRD и каналы Atmos</strong>
+            <span>${cloudCount} облак(а) 1200×1200 мм${ceilQrdCount ? ` + ${ceilQrdCount} QRD 600×600 мм` : ''} • Отступ облаков −180 мм • X от экрана, Z от левой стены</span>
           </div>
           <svg class="blueprint-svg" viewBox="0 0 ${VW} ${VH}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>
         </article>`;
@@ -4753,22 +5115,24 @@ const UIController = (() => {
   }
 
   function autoOptimize() {
-    const baseSim = runAcousticSimulation({ ...state, wallPanels: 0, clouds: 0, traps: 0, diffusers: 0 });
+    const baseSim = runAcousticSimulation({ ...state, wallPanels: 0, lateDiffusers: 0, clouds: 0, traps: 0, diffusers: 0 });
     const V = state.L * state.W * state.H;
     const targetMid = (baseSim.targetMidMin + baseSim.targetMidMax) * 0.5;
 
     const optTraps = (baseSim.hasDimMatch || V > 110 || Math.abs(state.mlp.z) > state.W * 0.22) ? 6 : 4;
     const optClouds = Math.max(2, Math.min(8, Math.round((state.L * state.W) / 10)));
     const optDiffusers = state.L >= 4.5 ? (state.W >= 4.6 ? 6 : 4) : 0;
+    const optLateDiffusers = V > 110 ? 6 : (V > 65 ? 4 : 2);
 
     let bestWP = 10, bestErr = 999;
     for (let wp = 4; wp <= 44; wp += 2) {
-      const test = runAcousticSimulation({ ...state, wallPanels: wp, clouds: optClouds, traps: optTraps, diffusers: optDiffusers, compareRaw: false });
+      const test = runAcousticSimulation({ ...state, wallPanels: wp, lateDiffusers: optLateDiffusers, clouds: optClouds, traps: optTraps, diffusers: optDiffusers, compareRaw: false });
       const err = Math.abs(test.rtMidTreated - targetMid);
       if (err < bestErr) { bestErr = err; bestWP = wp; }
     }
 
     state.wallPanels = bestWP;
+    state.lateDiffusers = optLateDiffusers;
     state.clouds = optClouds;
     state.traps = optTraps;
     state.diffusers = optDiffusers;
@@ -4778,7 +5142,7 @@ const UIController = (() => {
     syncControlsFromState();
     recalculate();
     Viewport3D.triggerPulse();
-    showToast(`Оптимизировано под Dolby Atmos: ${bestWP} панелей, ${optClouds} облака, ${optTraps} НЧ-ловушки`);
+    showToast(`Оптимизировано под Dolby Atmos: ${bestWP} панелей, ${optLateDiffusers} QRD поздних, ${optClouds} облака, ${optTraps} НЧ-ловушки`);
   }
 
   function copySpecification() {
@@ -4801,6 +5165,7 @@ const UIController = (() => {
       `--------------------------------------------------`,
       `ВЕДОМОСТЬ МАТЕРИАЛОВ:`,
       state.wallPanels > 0 ? `  • ${ACOUSTIC_PRODUCTS[state.wallType].name}: ${state.wallPanels} шт. (${(state.wallPanels * 0.72).toFixed(2)} м²)` : null,
+      state.lateDiffusers > 0 ? `  • Рассеиватель QRD-7 (поздние отражения): ${state.lateDiffusers} шт. (${(state.lateDiffusers * 0.36).toFixed(2)} м²)` : null,
       state.clouds > 0 ? `  • ${ACOUSTIC_PRODUCTS.cloud.name}: ${state.clouds} шт. (${(state.clouds * 1.44).toFixed(2)} м²)` : null,
       state.traps > 0 ? `  • ${ACOUSTIC_PRODUCTS.basstrap.name}: ${state.traps} шт.` : null,
       state.diffusers > 0 ? `  • ${ACOUSTIC_PRODUCTS.diffuser.name}: ${state.diffusers} шт. (${(state.diffusers * 0.36).toFixed(2)} м²)` : null,
@@ -4888,6 +5253,7 @@ const UIController = (() => {
       });
     };
     bindMatRange('ctrlWallPanels', 'wallPanels');
+    bindMatRange('ctrlLateDiffusers', 'lateDiffusers');
     bindMatRange('ctrlClouds', 'clouds');
     bindMatRange('ctrlTraps', 'traps');
     bindMatRange('ctrlDiffusers', 'diffusers');
@@ -4947,21 +5313,23 @@ const UIController = (() => {
       state.screenDiag = getOptimalScreenDiagForMlp(state.mlp.x, state.L, state.W, state.H);
       alignSpeakersToCurrentMlp(state);
 
-      const baseSim = runAcousticSimulation({ ...state, wallPanels: 0, clouds: 0, traps: 0, diffusers: 0 });
+      const baseSim = runAcousticSimulation({ ...state, wallPanels: 0, lateDiffusers: 0, clouds: 0, traps: 0, diffusers: 0 });
       const V = state.L * state.W * state.H;
       const targetMid = (baseSim.targetMidMin + baseSim.targetMidMax) * 0.5;
       const optTraps = (baseSim.hasDimMatch || V > 110 || Math.abs(state.mlp.z) > state.W * 0.22) ? 6 : 4;
       const optClouds = Math.max(2, Math.min(8, Math.round((state.L * state.W) / 10)));
       const optDiffusers = state.L >= 4.5 ? (state.W >= 4.6 ? 6 : 4) : 0;
+      const optLateDiffusers = V > 110 ? 6 : (V > 65 ? 4 : 2);
 
       let bestWP = 10, bestErr = Infinity;
       for (let wp = 4; wp <= 44; wp += 2) {
-        const test = runAcousticSimulation({ ...state, wallPanels: wp, clouds: optClouds, traps: optTraps, diffusers: optDiffusers, compareRaw: false });
+        const test = runAcousticSimulation({ ...state, wallPanels: wp, lateDiffusers: optLateDiffusers, clouds: optClouds, traps: optTraps, diffusers: optDiffusers, compareRaw: false });
         const err = Math.abs(test.rtMidTreated - targetMid);
         if (err < bestErr) { bestErr = err; bestWP = wp; }
       }
 
       state.wallPanels = bestWP;
+      state.lateDiffusers = optLateDiffusers;
       state.clouds = optClouds;
       state.traps = optTraps;
       state.diffusers = optDiffusers;
@@ -5010,7 +5378,7 @@ const UIController = (() => {
 
     el('autoOptimizeBtn').addEventListener('click', autoOptimize);
     el('resetBareBtn').addEventListener('click', () => {
-      state.wallPanels = 0; state.clouds = 0; state.traps = 0; state.diffusers = 0;
+      state.wallPanels = 0; state.lateDiffusers = 0; state.clouds = 0; state.traps = 0; state.diffusers = 0;
       syncControlsFromState();
       recalculate();
       Viewport3D.triggerPulse();
