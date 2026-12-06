@@ -1,0 +1,3332 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark" data-theme-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Проектирование домашнего кинозала Dolby Atmos — Инженерное руководство (RP22)</title>
+  <meta name="description" content="Полное инженерное руководство по проектированию домашнего кинозала Dolby Atmos: углы расстановки АС, зонирование, бас-ловушки, потолочные облака, выбор минваты, войлока и калькулятор мод комнаты." />
+
+  <!-- Pre-paint Theme Initialization (Zero FOUC) -->
+  <script>
+    (function () {
+      try {
+        var savedMode = localStorage.getItem('atmos-guide-theme') || 'dark';
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolved = savedMode === 'system' ? (prefersDark ? 'dark' : 'light') : savedMode;
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.documentElement.setAttribute('data-theme-mode', savedMode);
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.documentElement.setAttribute('data-theme-mode', 'dark');
+      }
+    })();
+  </script>
+
+  <!-- Modern Cyrillic Typography: Unbounded, Inter, Playfair Display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,400;1,600&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & THREE-MODE THEME SYSTEM
+       ========================================================================== */
+    :root {
+      --font-display: 'Unbounded', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: 'Playfair Display', Georgia, serif;
+
+      --edge-pad: clamp(1.25rem, 6vw, 8%);
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 10px;
+      --transition-theme: background-color 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+                          color 0.35s ease,
+                          border-color 0.35s ease,
+                          box-shadow 0.45s ease;
+      --header-height: 74px;
+    }
+
+    /* PREMIUM DARK THEME (Default — Spatial & Glassmorphism 2.0) */
+    [data-theme="dark"] {
+      --bg-primary: #050507;
+      --bg-secondary: #090A14;
+      --bg-card: rgba(255, 255, 255, 0.032);
+      --bg-card-elevated: rgba(255, 255, 255, 0.052);
+      --bg-glass-header: rgba(5, 5, 7, 0.72);
+      --bg-pill: rgba(255, 255, 255, 0.06);
+      --bg-pill-active: rgba(0, 240, 255, 0.14);
+      --bg-table-head: rgba(255, 255, 255, 0.045);
+      --bg-table-row-hover: rgba(255, 255, 255, 0.035);
+
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --border-accent: rgba(0, 240, 255, 0.35);
+
+      --text-primary: #F3F4F6;
+      --text-secondary: #A1A9B8;
+      --text-muted: #6E7687;
+
+      --accent-1: #00F0FF;
+      --accent-2: #7000FF;
+      --accent-1-soft: rgba(0, 240, 255, 0.12);
+      --accent-2-soft: rgba(112, 0, 255, 0.16);
+
+      --status-ok: #10B981;
+      --status-ok-bg: rgba(16, 185, 129, 0.12);
+      --status-warn: #F59E0B;
+      --status-warn-bg: rgba(245, 158, 11, 0.12);
+      --status-bad: #FF4D6D;
+      --status-bad-bg: rgba(255, 77, 109, 0.12);
+
+      --heading-gradient: linear-gradient(135deg, #FFFFFF 0%, #E2E8F0 48%, #00F0FF 100%);
+      --card-shadow: 0 24px 50px -12px rgba(0, 0, 0, 0.65);
+      --card-blur: blur(18px);
+      --mesh-opacity: 0.55;
+      --svg-grid-stroke: rgba(255, 255, 255, 0.07);
+      --svg-wall-fill: rgba(255, 255, 255, 0.03);
+      --svg-wall-stroke: rgba(255, 255, 255, 0.25);
+    }
+
+    /* PREMIUM LIGHT THEME (Clean Neo-Minimalism & Editorial) */
+    [data-theme="light"] {
+      --bg-primary: #F6F7F9;
+      --bg-secondary: #EFECE6;
+      --bg-card: #FFFFFF;
+      --bg-card-elevated: #FAFBFD;
+      --bg-glass-header: rgba(246, 247, 249, 0.84);
+      --bg-pill: rgba(17, 24, 39, 0.05);
+      --bg-pill-active: #FFFFFF;
+      --bg-table-head: #F1F3F6;
+      --bg-table-row-hover: #F8FAFC;
+
+      --border-subtle: rgba(16, 24, 40, 0.07);
+      --border-strong: rgba(16, 24, 40, 0.14);
+      --border-accent: rgba(37, 99, 235, 0.35);
+
+      --text-primary: #111827;
+      --text-secondary: #4B5563;
+      --text-muted: #6B7280;
+
+      --accent-1: #2563EB;
+      --accent-2: #4F46E5;
+      --accent-1-soft: rgba(37, 99, 235, 0.09);
+      --accent-2-soft: rgba(79, 70, 229, 0.09);
+
+      --status-ok: #059669;
+      --status-ok-bg: rgba(5, 150, 105, 0.10);
+      --status-warn: #D97706;
+      --status-warn-bg: rgba(217, 119, 6, 0.10);
+      --status-bad: #E11D48;
+      --status-bad-bg: rgba(225, 29, 72, 0.09);
+
+      --heading-gradient: linear-gradient(135deg, #111827 0%, #1F2937 100%);
+      --card-shadow: 0 24px 48px -12px rgba(16, 24, 40, 0.07);
+      --card-blur: blur(0px);
+      --mesh-opacity: 0.35;
+      --svg-grid-stroke: rgba(17, 24, 39, 0.07);
+      --svg-wall-fill: rgba(17, 24, 39, 0.025);
+      --svg-wall-stroke: rgba(17, 24, 39, 0.28);
+    }
+
+    /* ==========================================================================
+       2. GLOBAL RESET & EDGE-TO-EDGE ARCHITECTURE
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: calc(var(--header-height) + 1.5rem);
+      font-size: 16px;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      font-family: var(--font-body);
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: var(--transition-theme);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button, input, select {
+      font-family: inherit;
+    }
+
+    /* Ambient Mesh Gradient Layer */
+    .ambient-mesh {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: var(--mesh-opacity);
+      transition: opacity 0.6s ease;
+    }
+
+    .mesh-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(110px);
+      will-change: transform;
+      animation: orbFloat 18s ease-in-out infinite alternate;
+    }
+
+    .mesh-orb-1 {
+      width: 52vw;
+      height: 52vw;
+      top: -16vw;
+      right: -10vw;
+      background: radial-gradient(circle, var(--accent-2) 0%, transparent 70%);
+    }
+
+    .mesh-orb-2 {
+      width: 44vw;
+      height: 44vw;
+      bottom: -14vw;
+      left: -12vw;
+      background: radial-gradient(circle, var(--accent-1) 0%, transparent 70%);
+      animation-delay: -9s;
+    }
+
+    [data-theme="light"] .mesh-orb-1 {
+      background: radial-gradient(circle, rgba(37, 99, 235, 0.22) 0%, transparent 70%);
+    }
+
+    [data-theme="light"] .mesh-orb-2 {
+      background: radial-gradient(circle, rgba(255, 113, 98, 0.18) 0%, transparent 70%);
+    }
+
+    @keyframes orbFloat {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(3vw, 4vh, 0) scale(1.08); }
+    }
+
+    /* Typography Helpers */
+    h1, h2, h3, h4, .font-display {
+      font-family: var(--font-display);
+      letter-spacing: -0.03em;
+      margin-top: 0;
+      line-height: 1.15;
+    }
+
+    .gradient-heading {
+      background: var(--heading-gradient);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    [data-theme="light"] .gradient-heading {
+      background: none;
+      -webkit-background-clip: border-box;
+      background-clip: border-box;
+      color: var(--text-primary);
+    }
+
+    .accent-serif {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-weight: 500;
+      letter-spacing: 0;
+      color: var(--accent-1);
+      -webkit-text-fill-color: var(--accent-1);
+    }
+
+    /* Edge-to-Edge Sections */
+    .edge-section {
+      width: 100%;
+      max-width: 100vw;
+      padding: clamp(3.5rem, 6.5vw, 6.5rem) var(--edge-pad);
+      border-top: 1px solid var(--border-subtle);
+      transition: var(--transition-theme);
+      position: relative;
+    }
+
+    .edge-section.bg-primary {
+      background-color: var(--bg-primary);
+    }
+
+    .edge-section.bg-secondary {
+      background-color: var(--bg-secondary);
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1.5rem;
+      margin-bottom: clamp(2rem, 4vw, 3.5rem);
+    }
+
+    .section-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent-1);
+      margin-bottom: 0.75rem;
+    }
+
+    .section-eyebrow::before {
+      content: '';
+      width: 20px;
+      height: 2px;
+      background: var(--accent-1);
+      border-radius: 2px;
+    }
+
+    .section-title {
+      font-size: clamp(1.65rem, 3.2vw, 2.85rem);
+      margin-bottom: 0;
+      max-width: 24ch;
+    }
+
+    .section-subtitle {
+      max-width: 48ch;
+      color: var(--text-secondary);
+      font-size: 1rem;
+      margin: 0;
+    }
+
+    /* Cards & Glassmorphism 2.0 */
+    .glass-card {
+      background: var(--bg-card);
+      backdrop-filter: var(--card-blur);
+      -webkit-backdrop-filter: var(--card-blur);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: clamp(1.35rem, 2.5vw, 2.25rem);
+      box-shadow: var(--card-shadow);
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 0.35s ease,
+                  background-color 0.35s ease,
+                  box-shadow 0.35s ease;
+    }
+
+    .glass-card:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-card-elevated);
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.28rem 0.68rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .badge-ok { background: var(--status-ok-bg); color: var(--status-ok); }
+    .badge-warn { background: var(--status-warn-bg); color: var(--status-warn); }
+    .badge-bad { background: var(--status-bad-bg); color: var(--status-bad); }
+    .badge-accent { background: var(--accent-1-soft); color: var(--accent-1); }
+
+    /* Reveal Animations */
+    .reveal {
+      opacity: 0;
+      transform: translateY(26px);
+      transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .reveal { opacity: 1; transform: none; transition: none; }
+      .mesh-orb { animation: none; }
+      html { scroll-behavior: auto; }
+    }
+
+    /* ==========================================================================
+       3. STICKY GLASS HEADER & THEME SEGMENTED CONTROL
+       ========================================================================== */
+    .site-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--header-height);
+      z-index: 1000;
+      padding: 0 var(--edge-pad);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      background: var(--bg-glass-header);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-subtle);
+      transition: var(--transition-theme);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-shrink: 0;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--accent-1-soft), var(--accent-2-soft));
+      border: 1px solid var(--border-accent);
+      color: var(--accent-1);
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-size: 0.88rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-sub {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .header-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .header-nav::-webkit-scrollbar { display: none; }
+
+    .nav-link {
+      padding: 0.45rem 0.8rem;
+      border-radius: 999px;
+      font-size: 0.83rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .nav-link:hover, .nav-link.active {
+      color: var(--text-primary);
+      background: var(--bg-pill);
+    }
+
+    /* Segmented Control (Dark | Light | System) */
+    .theme-segmented {
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .theme-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 0.38rem 0.72rem;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      cursor: pointer;
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      white-space: nowrap;
+    }
+
+    .theme-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .theme-btn[aria-pressed="true"] {
+      background: var(--bg-pill-active);
+      color: var(--text-primary);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    }
+
+    [data-theme="dark"] .theme-btn[aria-pressed="true"] {
+      color: var(--accent-1);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+    }
+
+    .theme-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 1120px) {
+      .header-nav { display: none; }
+    }
+
+    @media (max-width: 600px) {
+      .brand-sub { display: none; }
+      .theme-btn span { display: none; }
+      .theme-btn { padding: 0.42rem 0.6rem; }
+    }
+
+    /* ==========================================================================
+       4. HERO SECTION (.hero-fullscreen)
+       ========================================================================== */
+    .hero-fullscreen {
+      min-height: 98vh;
+      width: 100%;
+      max-width: 100vw;
+      padding: calc(var(--header-height) + clamp(2rem, 5vw, 4.5rem)) var(--edge-pad) clamp(3rem, 5vw, 4.5rem);
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr);
+      align-items: center;
+      gap: clamp(2rem, 5vw, 5rem);
+      position: relative;
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.45rem 0.95rem;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.76rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-bottom: 1.5rem;
+    }
+
+    .hero-pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-1);
+      box-shadow: 0 0 12px var(--accent-1);
+    }
+
+    .hero-title {
+      font-size: clamp(2.15rem, 4.6vw, 4.35rem);
+      font-weight: 700;
+      line-height: 1.07;
+      margin-bottom: 1.5rem;
+    }
+
+    .hero-lead {
+      font-size: clamp(1.02rem, 1.35vw, 1.22rem);
+      color: var(--text-secondary);
+      max-width: 58ch;
+      margin-bottom: 2.25rem;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem;
+      margin-bottom: 2.75rem;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.9rem 1.55rem;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      background: var(--accent-1);
+      color: #050507;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    [data-theme="light"] .btn-primary {
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px -6px var(--accent-1-soft);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.9rem 1.55rem;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      transition: transform 0.25s ease, border-color 0.25s ease;
+    }
+
+    .btn-secondary:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-1);
+    }
+
+    .hero-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1rem;
+      padding-top: 1.75rem;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .hero-kpi-val {
+      font-family: var(--font-display);
+      font-size: clamp(1.1rem, 1.8vw, 1.5rem);
+      font-weight: 700;
+      color: var(--text-primary);
+      display: block;
+    }
+
+    .hero-kpi-lbl {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: block;
+      margin-top: 0.2rem;
+    }
+
+    /* Hero 3D Spatial SVG Sculpture */
+    .hero-visual-wrap {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      aspect-ratio: 1 / 1;
+      max-height: 600px;
+      width: 100%;
+    }
+
+    .spatial-stage {
+      width: 100%;
+      height: 100%;
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--card-shadow);
+      backdrop-filter: var(--card-blur);
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .spatial-stage-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      z-index: 2;
+    }
+
+    .spatial-svg {
+      width: 100%;
+      height: auto;
+      flex: 1;
+      overflow: visible;
+    }
+
+    .pulse-ring {
+      transform-origin: 220px 200px;
+      animation: pulseWave 4.5s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+    }
+
+    .pulse-ring-2 {
+      animation-delay: 1.5s;
+    }
+
+    @keyframes pulseWave {
+      0% { transform: scale(0.7); opacity: 0.75; }
+      100% { transform: scale(1.28); opacity: 0; }
+    }
+
+    @media (max-width: 980px) {
+      .hero-fullscreen {
+        grid-template-columns: 1fr;
+        min-height: auto;
+        padding-top: calc(var(--header-height) + 2.5rem);
+      }
+      .hero-kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .hero-visual-wrap {
+        max-width: 520px;
+        margin: 0 auto;
+      }
+    }
+
+    /* ==========================================================================
+       5. BENTO BOX GRID (.bento-grid)
+       ========================================================================== */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .bento-span-7 { grid-column: span 7; }
+    .bento-span-5 { grid-column: span 5; }
+    .bento-span-4 { grid-column: span 4; }
+    .bento-span-6 { grid-column: span 6; }
+    .bento-span-12 { grid-column: span 12; }
+
+    .metric-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .metric-big {
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 3vw, 2.75rem);
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--accent-1);
+    }
+
+    .metric-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .contrast-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    .split-box {
+      padding: 1rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .split-box h4 {
+      font-size: 0.9rem;
+      margin-bottom: 0.45rem;
+    }
+
+    .split-box p {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .callout-alert {
+      margin-top: 1rem;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--status-bad-bg);
+      border-left: 3px solid var(--status-bad);
+      font-size: 0.88rem;
+      color: var(--text-primary);
+    }
+
+    .callout-info {
+      margin-top: 1rem;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius-md);
+      background: var(--accent-1-soft);
+      border-left: 3px solid var(--accent-1);
+      font-size: 0.88rem;
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 1024px) {
+      .bento-span-7, .bento-span-5, .bento-span-4, .bento-span-6 {
+        grid-column: span 12;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .contrast-split { grid-template-columns: 1fr; }
+    }
+
+    /* ==========================================================================
+       6. INTERACTIVE DOLBY ATMOS ROOM BLUEPRINT & PLACEMENT TABLE
+       ========================================================================== */
+    .blueprint-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .blueprint-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.85rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .control-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      background: var(--bg-pill);
+      padding: 0.3rem;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .ctrl-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 0.45rem 0.85rem;
+      border-radius: 9px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .ctrl-btn:hover { color: var(--text-primary); }
+
+    .ctrl-btn.active {
+      background: var(--bg-card);
+      color: var(--accent-1);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+    }
+
+    .blueprint-canvas-wrap {
+      width: 100%;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 1rem;
+      position: relative;
+    }
+
+    .room-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .spk-node {
+      cursor: pointer;
+      transition: transform 0.2s ease, opacity 0.25s ease;
+    }
+
+    .spk-node:hover {
+      filter: drop-shadow(0 0 8px var(--accent-1));
+    }
+
+    .inspector-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.25rem;
+    }
+
+    .inspector-meta {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .meta-box {
+      padding: 0.85rem;
+      border-radius: var(--radius-sm);
+      background: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .meta-box span {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .meta-box strong {
+      display: block;
+      font-family: var(--font-display);
+      font-size: 1rem;
+      margin-top: 0.25rem;
+      color: var(--accent-1);
+    }
+
+    .rule-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .rule-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    .rule-icon {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* Data Table */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      backdrop-filter: var(--card-blur);
+      box-shadow: var(--card-shadow);
+    }
+
+    .atmos-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      min-width: 760px;
+    }
+
+    .atmos-table th {
+      background: var(--bg-table-head);
+      padding: 1rem 1.25rem;
+      font-family: var(--font-display);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .atmos-table td {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      vertical-align: top;
+    }
+
+    .atmos-table tr:last-child td { border-bottom: none; }
+    .atmos-table tbody tr:hover { background: var(--bg-table-row-hover); }
+    .atmos-table td:first-child { color: var(--text-primary); font-weight: 600; }
+    .angle-code {
+      font-family: var(--font-display);
+      font-size: 0.85rem;
+      color: var(--accent-1);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.5rem;
+      margin-top: 2rem;
+    }
+
+    @media (max-width: 1024px) {
+      .blueprint-shell { grid-template-columns: 1fr; }
+      .two-col-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ==========================================================================
+       7. ZONING MAP CARDS
+       ========================================================================== */
+    .filter-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .filter-tab {
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      padding: 0.55rem 1.05rem;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .filter-tab:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .filter-tab.active {
+      background: var(--accent-1);
+      color: #050507;
+      border-color: var(--accent-1);
+    }
+
+    [data-theme="light"] .filter-tab.active {
+      color: #FFFFFF;
+    }
+
+    .zones-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+      gap: 1.25rem;
+    }
+
+    .zone-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .zone-card.hidden-zone {
+      display: none;
+    }
+
+    .zone-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+    }
+
+    .zone-num {
+      font-family: var(--font-display);
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--accent-1);
+      background: var(--accent-1-soft);
+      padding: 0.3rem 0.65rem;
+      border-radius: 8px;
+    }
+
+    .zone-do-dont {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.85rem;
+    }
+
+    .do-row { color: var(--text-primary); }
+    .dont-row { color: var(--status-bad); }
+
+    /* ==========================================================================
+       8. CHARTS (.chart-container) & MATERIALS
+       ========================================================================== */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .chart-card {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .chart-container {
+      position: relative;
+      width: 100%;
+      height: 340px;
+    }
+
+    .chart-note {
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius-sm);
+      background: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .materials-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    .material-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    .material-card.span-wide {
+      grid-column: span 2;
+    }
+
+    .spec-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .spec-chip {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      background: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    @media (max-width: 1080px) {
+      .charts-grid { grid-template-columns: 1fr; }
+      .materials-grid { grid-template-columns: 1fr; }
+      .material-card.span-wide { grid-column: span 1; }
+    }
+
+    /* ==========================================================================
+       9. INTERACTIVE ROOM SIMULATOR (.interactive-widget)
+       ========================================================================== */
+    .interactive-widget {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      gap: 1.5rem;
+      padding: clamp(1.35rem, 3vw, 2.5rem);
+      border-radius: var(--radius-lg);
+      background: var(--bg-card);
+      backdrop-filter: var(--card-blur);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--card-shadow);
+    }
+
+    .sim-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .slider-block {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 0.88rem;
+    }
+
+    .slider-val {
+      font-family: var(--font-display);
+      font-weight: 700;
+      color: var(--accent-1);
+      font-size: 0.95rem;
+    }
+
+    /* Custom macOS / VisionOS Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-pill);
+      border: 1px solid var(--border-subtle);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-1);
+      border: 2px solid var(--bg-primary);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-1);
+      border: 2px solid var(--bg-primary);
+      cursor: pointer;
+    }
+
+    .sim-results {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .sim-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    .sim-kpi {
+      padding: 1rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .sim-kpi-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .sim-kpi-num {
+      font-family: var(--font-display);
+      font-size: clamp(1.1rem, 1.8vw, 1.45rem);
+      font-weight: 700;
+      color: var(--text-primary);
+      display: block;
+      margin-top: 0.3rem;
+    }
+
+    .sim-kpi-sub {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      display: block;
+      margin-top: 0.2rem;
+    }
+
+    .sim-modes-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    .sim-verdict {
+      padding: 1.1rem 1.25rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-primary);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    @media (max-width: 1024px) {
+      .interactive-widget { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .sim-metrics-grid, .sim-modes-bar { grid-template-columns: 1fr; }
+    }
+
+    /* ==========================================================================
+       10. EDITORIAL TIMELINE & TOP-5 ERRORS
+       ========================================================================== */
+    .timeline-errors-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      gap: 2rem;
+      align-items: start;
+    }
+
+    .editorial-timeline {
+      position: relative;
+      padding-left: 2.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .editorial-timeline::before {
+      content: '';
+      position: absolute;
+      left: 11px;
+      top: 10px;
+      bottom: 10px;
+      width: 2px;
+      background: linear-gradient(180deg, var(--accent-1) 0%, var(--accent-2) 100%);
+      opacity: 0.4;
+    }
+
+    .timeline-step {
+      position: relative;
+      padding: 1.2rem 1.35rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .timeline-node {
+      position: absolute;
+      left: -2.2rem;
+      top: 1.25rem;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--bg-primary);
+      border: 2px solid var(--accent-1);
+      display: grid;
+      place-items: center;
+      color: var(--accent-1);
+      box-shadow: 0 0 12px var(--accent-1-soft);
+    }
+
+    .errors-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .error-card {
+      display: flex;
+      gap: 1.15rem;
+      align-items: flex-start;
+      padding: 1.25rem 1.4rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      transition: border-color 0.25s ease;
+    }
+
+    .error-card:hover {
+      border-color: var(--status-bad);
+    }
+
+    .error-num {
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--status-bad);
+      line-height: 1;
+      flex-shrink: 0;
+      padding-top: 0.15rem;
+    }
+
+    .error-card h4 {
+      font-size: 0.98rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .error-card p {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    @media (max-width: 1024px) {
+      .timeline-errors-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ==========================================================================
+       11. FOOTER
+       ========================================================================== */
+    .site-footer {
+      width: 100%;
+      max-width: 100vw;
+      padding: 2.5rem var(--edge-pad);
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-primary);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Ambient Animated Mesh Gradients -->
+  <div class="ambient-mesh" aria-hidden="true">
+    <div class="mesh-orb mesh-orb-1"></div>
+    <div class="mesh-orb mesh-orb-2"></div>
+  </div>
+
+  <!-- ========================================================================
+       STICKY GLASS HEADER
+       ======================================================================== -->
+  <header class="site-header">
+    <a href="https://zinginat.github.io/audio-lab-pro/" class="brand" title="Перейти на главную страницу Audio Lab Pro">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="19" y1="12" x2="5" y2="12" />
+          <polyline points="12 19 5 12 12 5" />
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-title">AUDIO LAB PRO</span>
+        <span class="brand-sub">НА ГЛАВНУЮ • RP22 GUIDE</span>
+      </div>
+    </a>
+
+    <nav class="header-nav" aria-label="Навигация по разделам">
+      <a href="#fundamentals" class="nav-link">Геометрия</a>
+      <a href="#placement" class="nav-link">Расстановка АС</a>
+      <a href="#zoning" class="nav-link">Зонирование</a>
+      <a href="#materials" class="nav-link">Материалы</a>
+      <a href="#calculator" class="nav-link">Калькулятор</a>
+      <a href="#errors" class="nav-link">Ошибки</a>
+    </nav>
+
+    <!-- 3-Way Theme Segmented Control -->
+    <div class="theme-segmented" role="radiogroup" aria-label="Выбор темы оформления">
+      <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="true" title="Тёмная тема">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span>Тёмная</span>
+      </button>
+      <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false" title="Светлая тема">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        <span>Светлая</span>
+      </button>
+      <button type="button" class="theme-btn" data-theme-choice="system" aria-pressed="false" title="Как в системе">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        <span>Системная</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ======================================================================
+         HERO FULLSCREEN
+         ====================================================================== -->
+    <section class="hero-fullscreen">
+      <div class="hero-content reveal is-visible">
+        <div class="hero-pill">
+          <span class="hero-pill-dot"></span>
+          <span>Инженерный стандарт • CEDIA/CTA-RP22 &amp; Dolby Guidelines</span>
+        </div>
+
+        <h1 class="hero-title gradient-heading">
+          Проектирование домашнего кинозала <span class="accent-serif">Dolby Atmos</span>
+        </h1>
+
+        <p class="hero-lead">
+          Системный разбор физики малых помещений: куда можно и нельзя ставить колонки, как рассчитать зону первых отражений, где работают бас-ловушки, чем отличается минвата от PET-войлока и как настроить равномерный бас без провалов.
+        </p>
+
+        <div class="hero-actions">
+          <a href="#calculator" class="btn-primary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="10" x2="10" y2="10"/><line x1="14" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="10" y2="14"/><line x1="14" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
+            Калькулятор комнаты
+          </a>
+          <a href="#placement" class="btn-secondary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            Схема углов 5.1.2 / 9.4.6
+          </a>
+        </div>
+
+        <div class="hero-kpi-strip">
+          <div>
+            <span class="hero-kpi-val">105 / 115 дБ</span>
+            <span class="hero-kpi-lbl">Пиковый запас SPL (LCR / LFE)</span>
+          </div>
+          <div>
+            <span class="hero-kpi-val">0.20–0.35 с</span>
+            <span class="hero-kpi-lbl">Целевой RT₆₀ в СЧ/ВЧ</span>
+          </div>
+          <div>
+            <span class="hero-kpi-val">≤ NC-20</span>
+            <span class="hero-kpi-lbl">Порог шума вентиляции</span>
+          </div>
+          <div>
+            <span class="hero-kpi-val">25%–45%</span>
+            <span class="hero-kpi-lbl">Активная отделка стен</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Abstract Spatial Acoustic SVG Sculpture -->
+      <div class="hero-visual-wrap reveal is-visible">
+        <div class="spatial-stage">
+          <div class="spatial-stage-header">
+            <span>SPATIAL ACOUSTIC HEMISPHERE // RLP</span>
+            <span class="badge badge-accent">3D OBJECT FIELD</span>
+          </div>
+          <svg class="spatial-svg" viewBox="0 0 440 400" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="3D полусфера звукового поля Dolby Atmos">
+            <defs>
+              <radialGradient id="heroGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="var(--accent-1)" stop-opacity="0.28"/>
+                <stop offset="60%" stop-color="var(--accent-2)" stop-opacity="0.1"/>
+                <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0"/>
+              </radialGradient>
+              <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--accent-1)" stop-opacity="0.9"/>
+                <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0.7"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Ambient Center Halo -->
+            <circle cx="220" cy="200" r="165" fill="url(#heroGlow)" />
+
+            <!-- Wave Propagation Rings -->
+            <circle class="pulse-ring" cx="220" cy="200" r="95" stroke="var(--accent-1)" stroke-width="1" stroke-dasharray="4 6" />
+            <circle class="pulse-ring pulse-ring-2" cx="220" cy="200" r="95" stroke="var(--accent-2)" stroke-width="1" />
+
+            <!-- Ear-Level Horizontal Plane (Perspective Ellipse) -->
+            <ellipse cx="220" cy="225" rx="175" ry="72" stroke="var(--svg-wall-stroke)" stroke-width="1.2" stroke-dasharray="6 4" />
+            <ellipse cx="220" cy="225" rx="115" ry="47" stroke="var(--svg-grid-stroke)" stroke-width="1" />
+
+            <!-- Overhead Atmos Hemisphere Ribs -->
+            <path d="M 45 225 C 45 85, 395 85, 395 225" stroke="url(#arcGrad)" stroke-width="1.5" fill="none" />
+            <path d="M 105 258 C 115 98, 325 98, 335 258" stroke="var(--accent-1)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="5 4" fill="none" />
+            <path d="M 105 192 C 115 72, 325 72, 335 192" stroke="var(--accent-2)" stroke-opacity="0.55" stroke-width="1.2" fill="none" />
+
+            <!-- Overhead Ring (+45 deg elevation) -->
+            <ellipse cx="220" cy="128" rx="95" ry="34" stroke="var(--accent-1)" stroke-opacity="0.65" stroke-width="1.2" />
+
+            <!-- Ray-tracing Vectors to RLP -->
+            <line x1="220" y1="153" x2="220" y2="225" stroke="var(--accent-1)" stroke-opacity="0.35" stroke-dasharray="3 3" />
+            <line x1="92" y1="185" x2="220" y2="225" stroke="var(--accent-1)" stroke-opacity="0.4" />
+            <line x1="348" y1="185" x2="220" y2="225" stroke="var(--accent-1)" stroke-opacity="0.4" />
+            <line x1="152" y1="108" x2="220" y2="225" stroke="var(--accent-2)" stroke-opacity="0.55" />
+            <line x1="288" y1="108" x2="220" y2="225" stroke="var(--accent-2)" stroke-opacity="0.55" />
+
+            <!-- Speaker Nodes: Ear Level -->
+            <g fill="var(--bg-primary)" stroke="var(--accent-1)" stroke-width="2">
+              <circle cx="220" cy="153" r="7" /> <!-- C -->
+              <circle cx="92" cy="185" r="7" />  <!-- L -->
+              <circle cx="348" cy="185" r="7" /> <!-- R -->
+              <circle cx="48" cy="232" r="6" />  <!-- Ls -->
+              <circle cx="392" cy="232" r="6" /> <!-- Rs -->
+              <circle cx="130" cy="285" r="6" /> <!-- Lrs -->
+              <circle cx="310" cy="285" r="6" /> <!-- Rrs -->
+            </g>
+
+            <!-- Speaker Nodes: Overheads -->
+            <g fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="1.5">
+              <circle cx="152" cy="108" r="7" /> <!-- Top Front L -->
+              <circle cx="288" cy="108" r="7" /> <!-- Top Front R -->
+              <circle cx="145" cy="146" r="7" /> <!-- Top Rear L -->
+              <circle cx="295" cy="146" r="7" /> <!-- Top Rear R -->
+            </g>
+
+            <!-- RLP Center Listener -->
+            <circle cx="220" cy="225" r="14" fill="var(--accent-1-soft)" stroke="var(--accent-1)" stroke-width="1.5" />
+            <circle cx="220" cy="225" r="5" fill="var(--accent-1)" />
+            <text x="220" y="253" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-weight="700" font-family="Unbounded, sans-serif">RLP (1.15 м)</text>
+
+            <!-- Labels -->
+            <text x="220" y="140" text-anchor="middle" fill="var(--text-secondary)" font-size="10" font-weight="600">L / C / R (±25°)</text>
+            <text x="220" y="84" text-anchor="middle" fill="var(--accent-1)" font-size="10" font-weight="600">OVERHEADS (+45° / +135°)</text>
+            <text x="220" y="322" text-anchor="middle" fill="var(--text-muted)" font-size="10">Минимальное вертикальное разделение слоев ≥ 15°–25°</text>
+          </svg>
+          <div class="spatial-stage-header" style="border-top: 1px solid var(--border-subtle); padding-top: 0.85rem;">
+            <span>ШРЁДЕР fₛ ≈ 120–180 Гц</span>
+            <span>МОНОПОЛИ • БЕЗ ДИПОЛЕЙ</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 1: GEOMETRY & FUNDAMENTALS (BENTO GRID)
+         ====================================================================== -->
+    <section id="fundamentals" class="edge-section bg-secondary">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-eyebrow">01 / Физика до отделки</div>
+          <h2 class="section-title gradient-heading">Геометрия, посадка и базовые метрики</h2>
+        </div>
+        <p class="section-subtitle">
+          Прежде чем крепить панели и вешать акустику, фиксируется точка отсчета <strong>RLP (Reference Listening Position)</strong> — положение ушей центрального зрителя на высоте <strong>1.1–1.2 м</strong>.
+        </p>
+      </div>
+
+      <div class="bento-grid">
+        <!-- Bento Card 1: Seating & Longitudinal Pressure -->
+        <article class="glass-card bento-span-7 reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+            <span class="metric-label">Пропорции зала и посадка зрителей</span>
+            <span class="badge badge-ok">Оптимум: 60%–68% длины комнаты</span>
+          </div>
+          <h3 style="font-size: 1.3rem; margin-bottom: 0.75rem;">Почему нельзя садиться у стены или ровно в центре</h3>
+          <p style="color: var(--text-secondary); margin-bottom: 1.25rem;">
+            Вдоль границ помещения звуковое давление всех осевых мод максимально — на кресле у стены бас становится гулким и раздутым. Ровно на <strong>50% длины комнаты</strong> возникает узел первой продольной моды — глубокий провал баса, который невозможно исправить эквалайзером. По стандарту <strong>CEDIA RP22</strong> минимальный отступ ушей от любой стены составляет <strong>0.8 м</strong> (Level 2) и <strong>1.2 м</strong> (Level 3).
+          </p>
+
+          <!-- Mini Longitudinal Wave SVG Diagram -->
+          <div style="background: var(--bg-primary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1rem;">
+            <svg viewBox="0 0 600 120" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" aria-label="Распределение давления первой осевой моды вдоль комнаты">
+              <line x1="30" y1="88" x2="570" y2="88" stroke="var(--svg-wall-stroke)" stroke-width="1.5" />
+              <!-- Danger zones -->
+              <rect x="30" y="16" width="54" height="72" fill="var(--status-bad-bg)" />
+              <rect x="275" y="16" width="50" height="72" fill="var(--status-bad-bg)" />
+              <rect x="516" y="16" width="54" height="72" fill="var(--status-bad-bg)" />
+              <!-- Sweet spot zone 60-68% -->
+              <rect x="354" y="16" width="44" height="72" fill="var(--status-ok-bg)" stroke="var(--status-ok)" stroke-dasharray="3 3" />
+
+              <!-- Pressure curve of 1st axial mode (Cosine) -->
+              <path d="M 30 24 C 150 24, 210 88, 300 88 C 390 88, 450 24, 570 24" fill="none" stroke="var(--accent-1)" stroke-width="2.5" />
+              <!-- 2nd mode dashed -->
+              <path d="M 30 24 C 95 24, 115 88, 165 88 C 215 88, 240 24, 300 24 C 360 24, 385 88, 435 88 C 485 88, 505 24, 570 24" fill="none" stroke="var(--accent-2)" stroke-opacity="0.5" stroke-width="1.5" stroke-dasharray="4 4" />
+
+              <text x="35" y="106" fill="var(--text-muted)" font-size="10">Экран (0%)</text>
+              <text x="300" y="106" text-anchor="middle" fill="var(--status-bad)" font-size="10" font-weight="600">50% Провал (Узел)</text>
+              <text x="376" y="106" text-anchor="middle" fill="var(--status-ok)" font-size="10" font-weight="700">62% RLP</text>
+              <text x="565" y="106" text-anchor="end" fill="var(--status-bad)" font-size="10" font-weight="600">Тыл 100% (Гул)</text>
+            </svg>
+          </div>
+        </article>
+
+        <!-- Bento Card 2: Soundproofing vs Acoustic Treatment -->
+        <article class="glass-card bento-span-5 reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <span class="metric-label">Критическое разграничение</span>
+            <span class="badge badge-bad">Не путать!</span>
+          </div>
+          <h3 style="font-size: 1.25rem; margin-bottom: 0.5rem;">Звукоизоляция ≠ Акустическая коррекция</h3>
+          <div class="contrast-split">
+            <div class="split-box">
+              <h4 style="color: var(--accent-1);">Звукоизоляция</h4>
+              <p>Не пустить звук к соседям и внутрь зала. Работают только <strong>масса, герметичность и виброразвязка</strong> (бетон, ГВЛ+ГКЛ на виброподвесах, плавающий пол «комната в комнате»).</p>
+            </div>
+            <div class="split-box">
+              <h4 style="color: var(--status-ok);">Коррекция звука</h4>
+              <p>Сделать звук четким внутри зала. Работают <strong>поглощение и рассеивание</strong> (минвата, бас-ловушки, потолочные облака, QRD-диффузоры).</p>
+            </div>
+          </div>
+          <div class="callout-alert">
+            <strong>Строительный миф:</strong> тонкие материалы (войлок, поролон, пробка, пенофол) <strong>НЕ являются звукоизоляцией</strong>. Они не останавливают бас и не снижают передачу звука через стены.
+          </div>
+        </article>
+
+        <!-- Bento Card 3: RT60 -->
+        <article class="glass-card metric-card bento-span-4 reveal">
+          <div>
+            <span class="metric-label">Время затухания (RT₆₀ / RdT)</span>
+            <div class="metric-big" style="margin-top: 0.5rem;">0.20–0.35 с</div>
+          </div>
+          <p style="color: var(--text-secondary); font-size: 0.92rem; margin: 0;">
+            Оптимальный диапазон для залов объемом 40–120 м³ в СЧ/ВЧ, с плавным подъемом на НЧ до <strong>0.45 с</strong> ниже 100 Гц. Активными материалами покрывают <strong>25%–45%</strong> поверхностей: переглушенная «мертвая комната» лишает кино масштаба.
+          </p>
+        </article>
+
+        <!-- Bento Card 4: Noise Criteria -->
+        <article class="glass-card metric-card bento-span-4 reveal">
+          <div>
+            <span class="metric-label">Фоновый шум (HVAC / Проектор)</span>
+            <div class="metric-big" style="margin-top: 0.5rem;">≤ NC-20</div>
+          </div>
+          <p style="color: var(--text-secondary); font-size: 0.92rem; margin: 0;">
+            Шум вентиляции и охлаждения выше NC-30 съедает тихие сцены и микродинамику. Используйте низкоскоростные воздуховоды с шумоглушителями, а проектор выносите в смежное помещение за оптическое стекло.
+          </p>
+        </article>
+
+        <!-- Bento Card 5: Headroom -->
+        <article class="glass-card metric-card bento-span-4 reveal">
+          <div>
+            <span class="metric-label">Референсный запас SPL</span>
+            <div class="metric-big" style="margin-top: 0.5rem;">105 / 115 дБ</div>
+          </div>
+          <p style="color: var(--text-secondary); font-size: 0.92rem; margin: 0;">
+            Акустика и усиление рассчитываются на чистые пики в точке RLP без компрессии: <strong>105 дБ SPL</strong> для сателлитов (L/C/R/Surrounds) и <strong>115 дБ SPL</strong> для канала низкочастотных эффектов LFE.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 2: SPEAKER PLACEMENT & INTERACTIVE ROOM BLUEPRINT
+         ====================================================================== -->
+    <section id="placement" class="edge-section bg-primary">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-eyebrow">02 / Геометрия звукового поля</div>
+          <h2 class="section-title gradient-heading">Куда можно и нельзя ставить колонки</h2>
+        </div>
+        <p class="section-subtitle">
+          Все углы задаются от ушей слушателя в RLP. Кликните по любому элементу схемы ниже или переключите конфигурацию зала.
+        </p>
+      </div>
+
+      <!-- Interactive Dolby Atmos Spatial Blueprint -->
+      <div class="glass-card reveal" style="margin-bottom: 2.5rem;">
+        <div class="blueprint-toolbar">
+          <div class="control-group" role="group" aria-label="Конфигурация Dolby Atmos">
+            <button type="button" class="ctrl-btn" data-layout="5.1.2">5.1.2</button>
+            <button type="button" class="ctrl-btn active" data-layout="7.2.4">7.2.4 (Референс)</button>
+            <button type="button" class="ctrl-btn" data-layout="9.4.6">9.4.6 (2 ряда)</button>
+          </div>
+          <div class="control-group" role="group" aria-label="Слои схемы">
+            <button type="button" class="ctrl-btn active" data-overlay="angles">Углы и оси</button>
+            <button type="button" class="ctrl-btn active" data-overlay="treatment">Отражения и облако</button>
+            <button type="button" class="ctrl-btn active" data-overlay="bass">Бас-ловушки и тыл</button>
+          </div>
+        </div>
+
+        <div class="blueprint-shell" style="margin-bottom: 0;">
+          <!-- Interactive SVG Plan -->
+          <div class="blueprint-canvas-wrap">
+            <svg id="atmosRoomSvg" class="room-svg" viewBox="0 0 760 520" xmlns="http://www.w3.org/2000/svg" aria-label="Интерактивная планировка кинозала Dolby Atmos">
+              <!-- Room Shell -->
+              <rect x="55" y="35" width="650" height="450" rx="8" fill="var(--svg-wall-fill)" stroke="var(--svg-wall-stroke)" stroke-width="2.5" />
+
+              <!-- Baffle Wall & AT Screen (Top wall) -->
+              <g id="node-baffle" class="spk-node" data-inspect="baffle">
+                <rect x="65" y="42" width="630" height="36" fill="var(--accent-1-soft)" stroke="var(--accent-1)" stroke-opacity="0.4" stroke-width="1.2" />
+                <line x1="150" y1="84" x2="610" y2="84" stroke="var(--text-primary)" stroke-width="4" stroke-linecap="round" />
+                <text x="380" y="64" text-anchor="middle" fill="var(--accent-1)" font-size="11" font-weight="700" font-family="Unbounded, sans-serif">BAFFLE WALL + АТ-ЭКРАН (Зазор 5–10 / 20–30 см)</text>
+              </g>
+
+              <!-- Bass Traps & Rear Wall Overlay -->
+              <g id="layer-bass">
+                <!-- Corner Superchunks -->
+                <g class="spk-node" data-inspect="basstrap">
+                  <polygon points="57,37 115,37 57,95" fill="var(--accent-2)" fill-opacity="0.35" stroke="var(--accent-2)" stroke-width="1.5" />
+                  <polygon points="703,37 645,37 703,95" fill="var(--accent-2)" fill-opacity="0.35" stroke="var(--accent-2)" stroke-width="1.5" />
+                  <polygon points="57,483 115,483 57,425" fill="var(--accent-2)" fill-opacity="0.35" stroke="var(--accent-2)" stroke-width="1.5" />
+                  <polygon points="703,483 645,483 703,425" fill="var(--accent-2)" fill-opacity="0.35" stroke="var(--accent-2)" stroke-width="1.5" />
+                </g>
+                <!-- Rear Diffusion / Absorption Zone -->
+                <g class="spk-node" data-inspect="rear">
+                  <rect x="155" y="468" width="450" height="14" rx="3" fill="var(--status-warn-bg)" stroke="var(--status-warn)" stroke-width="1.5" />
+                  <text x="380" y="460" text-anchor="middle" fill="var(--status-warn)" font-size="10" font-weight="600">Тыловая зона: &lt;1.2 м поглотитель 200+ мм | &gt;1.5 м 2D-диффузор Skyline</text>
+                </g>
+              </g>
+
+              <!-- Treatment Overlay (First Reflections & Ceiling Cloud) -->
+              <g id="layer-treatment">
+                <!-- Left/Right Side First Reflections -->
+                <g class="spk-node" data-inspect="reflections">
+                  <rect x="50" y="160" width="12" height="110" rx="3" fill="var(--status-ok)" fill-opacity="0.7" />
+                  <rect x="698" y="160" width="12" height="110" rx="3" fill="var(--status-ok)" fill-opacity="0.7" />
+                  <!-- Mirror Rays -->
+                  <polyline points="205,64 58,215 380,320" fill="none" stroke="var(--status-ok)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="4 4" />
+                  <polyline points="555,64 702,215 380,320" fill="none" stroke="var(--status-ok)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="4 4" />
+                </g>
+
+                <!-- Surround Zone Diffusers -->
+                <g class="spk-node" data-inspect="surrounds-zone">
+                  <rect x="50" y="290" width="10" height="90" rx="2" fill="var(--accent-1)" fill-opacity="0.45" stroke="var(--accent-1)" />
+                  <rect x="700" y="290" width="10" height="90" rx="2" fill="var(--accent-1)" fill-opacity="0.45" stroke="var(--accent-1)" />
+                </g>
+
+                <!-- Ceiling Cloud -->
+                <g class="spk-node" data-inspect="cloud">
+                  <rect x="235" y="140" width="290" height="120" rx="10" fill="var(--status-ok-bg)" stroke="var(--status-ok)" stroke-dasharray="6 4" stroke-width="1.5" />
+                  <text x="380" y="198" text-anchor="middle" fill="var(--status-ok)" font-size="11" font-weight="700">ПОТОЛОЧНОЕ ОБЛАКО</text>
+                  <text x="380" y="214" text-anchor="middle" fill="var(--text-secondary)" font-size="10">50–100 мм на относе 50–150 мм</text>
+                </g>
+              </g>
+
+              <!-- Angles & Axis Overlay -->
+              <g id="layer-angles" stroke="var(--svg-grid-stroke)" stroke-width="1">
+                <line x1="380" y1="70" x2="380" y2="450" stroke-dasharray="4 4" />
+                <line x1="65" y1="320" x2="695" y2="320" stroke-dasharray="4 4" />
+                <circle cx="380" cy="320" r="195" fill="none" stroke-dasharray="5 5" />
+                <!-- L/R Angles -->
+                <line x1="380" y1="320" x2="205" y2="64" stroke="var(--accent-1)" stroke-opacity="0.45" />
+                <line x1="380" y1="320" x2="555" y2="64" stroke="var(--accent-1)" stroke-opacity="0.45" />
+                <text x="380" y="275" text-anchor="middle" fill="var(--accent-1)" font-size="10" font-weight="600">±22°–30°</text>
+              </g>
+
+              <!-- Seating (Row 1 RLP + Optional Row 2) -->
+              <g id="seating-row-1">
+                <rect x="280" y="302" width="200" height="44" rx="10" fill="var(--bg-card-elevated)" stroke="var(--border-strong)" stroke-width="1.5" />
+                <circle cx="380" cy="320" r="9" fill="var(--accent-1-soft)" stroke="var(--accent-1)" stroke-width="1.5" />
+                <circle cx="380" cy="320" r="3.5" fill="var(--accent-1)" />
+                <text x="380" y="362" text-anchor="middle" fill="var(--text-primary)" font-size="10" font-weight="700" font-family="Unbounded, sans-serif">RLP • 1-й ряд (62%)</text>
+              </g>
+              <g id="seating-row-2" style="display: none;">
+                <rect x="290" y="388" width="180" height="40" rx="10" fill="var(--bg-card-elevated)" stroke="var(--border-subtle)" stroke-width="1.5" />
+                <text x="380" y="412" text-anchor="middle" fill="var(--text-muted)" font-size="10" font-weight="600">2-й ряд (подиум)</text>
+              </g>
+
+              <!-- SPEAKERS: FRONT LCR -->
+              <g class="spk-node" data-inspect="lcr">
+                <rect x="190" y="50" width="30" height="22" rx="4" fill="var(--accent-1)" />
+                <text x="205" y="65" text-anchor="middle" fill="#050507" font-size="10" font-weight="800">L</text>
+
+                <rect x="365" y="50" width="30" height="22" rx="4" fill="var(--accent-1)" />
+                <text x="380" y="65" text-anchor="middle" fill="#050507" font-size="10" font-weight="800">C</text>
+
+                <rect x="540" y="50" width="30" height="22" rx="4" fill="var(--accent-1)" />
+                <text x="555" y="65" text-anchor="middle" fill="#050507" font-size="10" font-weight="800">R</text>
+              </g>
+
+              <!-- SPEAKERS: FRONT WIDES (9.4.6) -->
+              <g id="spk-wides" class="spk-node" data-inspect="wides" style="display: none;">
+                <rect x="64" y="128" width="22" height="28" rx="4" fill="var(--accent-1)" />
+                <text x="75" y="146" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">Lw</text>
+                <rect x="674" y="128" width="22" height="28" rx="4" fill="var(--accent-1)" />
+                <text x="685" y="146" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">Rw</text>
+              </g>
+
+              <!-- SPEAKERS: SIDE SURROUNDS -->
+              <g class="spk-node" data-inspect="surrounds">
+                <rect x="64" y="315" width="22" height="28" rx="4" fill="var(--accent-1)" />
+                <text x="75" y="333" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">Ls</text>
+                <rect x="674" y="315" width="22" height="28" rx="4" fill="var(--accent-1)" />
+                <text x="685" y="333" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">Rs</text>
+              </g>
+
+              <!-- SPEAKERS: REAR SURROUNDS (7.2.4 / 9.4.6) -->
+              <g id="spk-rears" class="spk-node" data-inspect="rears">
+                <rect x="245" y="454" width="28" height="22" rx="4" fill="var(--accent-1)" />
+                <text x="259" y="469" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">Lrs</text>
+                <rect x="487" y="454" width="28" height="22" rx="4" fill="var(--accent-1)" />
+                <text x="501" y="469" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">Rrs</text>
+              </g>
+
+              <!-- SPEAKERS: OVERHEAD .2 (Top Middle for 5.1.2) -->
+              <g id="spk-top-2" class="spk-node" data-inspect="overheads" style="display: none;">
+                <circle cx="245" cy="285" r="14" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="245" y="289" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TM</text>
+                <circle cx="515" cy="285" r="14" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="515" y="289" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TM</text>
+              </g>
+
+              <!-- SPEAKERS: OVERHEAD .4 (TF / TR) -->
+              <g id="spk-top-4" class="spk-node" data-inspect="overheads">
+                <circle cx="245" cy="225" r="14" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="245" y="229" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TF</text>
+                <circle cx="515" cy="225" r="14" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="515" y="229" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TF</text>
+
+                <circle cx="245" cy="395" r="14" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="245" y="399" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TR</text>
+                <circle cx="515" cy="395" r="14" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="515" y="399" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TR</text>
+              </g>
+
+              <!-- SPEAKERS: OVERHEAD .6 extra TM (9.4.6) -->
+              <g id="spk-top-6" class="spk-node" data-inspect="overheads" style="display: none;">
+                <circle cx="245" cy="312" r="13" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="245" y="316" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TM</text>
+                <circle cx="515" cy="312" r="13" fill="var(--accent-2)" stroke="#FFFFFF" stroke-width="2" />
+                <text x="515" y="316" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="700">TM</text>
+              </g>
+
+              <!-- SUBWOOFERS -->
+              <g id="subs-1" class="spk-node" data-inspect="subs" style="display: none;">
+                <rect x="275" y="48" width="28" height="28" rx="4" fill="var(--status-warn)" />
+                <text x="289" y="66" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">SUB</text>
+              </g>
+              <g id="subs-2" class="spk-node" data-inspect="subs">
+                <rect x="366" y="88" width="28" height="22" rx="4" fill="var(--status-warn)" />
+                <text x="380" y="103" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">SW1</text>
+                <rect x="366" y="454" width="28" height="22" rx="4" fill="var(--status-warn)" />
+                <text x="380" y="469" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">SW2</text>
+              </g>
+              <g id="subs-4" class="spk-node" data-inspect="subs" style="display: none;">
+                <rect x="112" y="48" width="26" height="24" rx="4" fill="var(--status-warn)" />
+                <text x="125" y="64" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">SW</text>
+                <rect x="622" y="48" width="26" height="24" rx="4" fill="var(--status-warn)" />
+                <text x="635" y="64" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">SW</text>
+                <rect x="112" y="446" width="26" height="24" rx="4" fill="var(--status-warn)" />
+                <text x="125" y="462" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">SW</text>
+                <rect x="622" y="446" width="26" height="24" rx="4" fill="var(--status-warn)" />
+                <text x="635" y="462" text-anchor="middle" fill="#050507" font-size="9" font-weight="800">SW</text>
+              </g>
+            </svg>
+          </div>
+
+          <!-- Dynamic Inspector Panel -->
+          <aside class="inspector-card" id="blueprintInspector" style="background: var(--bg-primary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 1.35rem;">
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">
+                <span class="badge badge-accent" id="inspTag">ИНСПЕКТОР ЭЛЕМЕНТА</span>
+                <span style="font-size: 0.75rem; color: var(--text-muted);">Кликните на узел схемы</span>
+              </div>
+              <h3 id="inspTitle" style="font-size: 1.2rem; margin-bottom: 0.6rem;">Верхний слой Atmos (Overheads)</h3>
+              <p id="inspDesc" style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1rem;">
+                Верхние каналы формируют трехмерный купол. Строго располагаются в одной линии с фронтами L/R и имеют наклон/направленность на точку RLP.
+              </p>
+              <div class="inspector-meta">
+                <div class="meta-box">
+                  <span>Азимут</span>
+                  <strong id="inspAzimuth">±30°–45° от оси</strong>
+                </div>
+                <div class="meta-box">
+                  <span>Элевация</span>
+                  <strong id="inspElev">+45° / +135°</strong>
+                </div>
+              </div>
+            </div>
+
+            <ul class="rule-list" id="inspRules">
+              <li>
+                <svg class="rule-icon" style="color: var(--status-ok);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Используйте встройку с наклонным баффлом 15°–30° или поворотным ВЧ-модулем в сторону RLP.</span>
+              </li>
+              <li>
+                <svg class="rule-icon" style="color: var(--status-bad);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <span>Не ставьте накладные модули «отражением от потолка» (Up-firing) — они дают гребенчатую фильтрацию.</span>
+              </li>
+            </ul>
+          </aside>
+        </div>
+      </div>
+
+      <!-- Angles & Tolerances Matrix Table -->
+      <div class="table-wrap reveal">
+        <table class="atmos-table">
+          <thead>
+            <tr>
+              <th>Слой / Каналы</th>
+              <th>Азимут (горизонт от центра 0°)</th>
+              <th>Элевация (вертикаль от ушей 0°)</th>
+              <th>Инженерные примечания и критические допуски</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Центр (C)</td>
+              <td class="angle-code">0°</td>
+              <td class="angle-code">0° (или ±5°)</td>
+              <td>Идеально — строго за акустически прозрачным (AT) экраном на уровне 1/2–5/8 его высоты.</td>
+            </tr>
+            <tr>
+              <td>Фронты (L / R)</td>
+              <td class="angle-code">±22°–30°</td>
+              <td class="angle-code">На уровне с C</td>
+              <td>Оптимум 25°–28°. При широком экране (&gt;70° угла обзора) добавляют Front Wides (±50°–70°).</td>
+            </tr>
+            <tr>
+              <td>Боковые сурраунды (Ls / Rs)</td>
+              <td class="angle-code">±90°–110°</td>
+              <td class="angle-code">0°–+10° (макс. +20°)</td>
+              <td>В системе 7.x.x строго 90°–100°. Ставить на +15–25 см выше ушей, чтобы не перекрывались головами соседей.</td>
+            </tr>
+            <tr>
+              <td>Тыловые сурраунды (Lrs / Rrs)</td>
+              <td class="angle-code">±135°–150°</td>
+              <td class="angle-code">0°–+10° (макс. +25°)</td>
+              <td>Симметрично сзади. Минимальная дистанция до ушей крайнего зрителя ≥ 1.0–1.2 м (иначе перекос SPL &gt; 6 дБ).</td>
+            </tr>
+            <tr>
+              <td>Верхние .2 (Top Middle)</td>
+              <td class="angle-code">±30°–45°</td>
+              <td class="angle-code">+65°–100° (опт. 80°)</td>
+              <td>Чуть впереди линии RLP, направлены строго в точку прослушивания.</td>
+            </tr>
+            <tr>
+              <td>Верхние .4 (Top Front / Rear)</td>
+              <td class="angle-code">±30°–45°</td>
+              <td class="angle-code">TF: +30°–55° (опт. 45°)<br>TR: +125°–150° (опт. 135°)</td>
+              <td>В одной линии с L/R. Строго симметрично относительно RLP спереди и сзади.</td>
+            </tr>
+            <tr>
+              <td>Верхние .6 (TF / TM / TR)</td>
+              <td class="angle-code">±30°–45°</td>
+              <td class="angle-code">45° / 90° / 135°</td>
+              <td>Применяется при 2–3 рядах кресел для равномерного бесшовного купола.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Critical Prohibitions & Subwoofer Management -->
+      <div class="two-col-grid">
+        <article class="glass-card reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <span class="badge badge-bad">СТРОГО ЗАПРЕЩЕНО</span>
+            <span class="metric-label">Сателлиты и экран</span>
+          </div>
+          <h3 style="font-size: 1.25rem; margin-bottom: 1rem;">5 критических запретов в Dolby Atmos</h3>
+          <ul class="rule-list">
+            <li>
+              <svg class="rule-icon" style="color: var(--status-bad);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+              <span><strong>Задирать сурраунды под потолок:</strong> ошибка времен 5.1. Между нижним слоем и потолочными каналами нужно вертикальное разделение ≥ 15°–25°, иначе звук купола сольется в кашу.</span>
+            </li>
+            <li>
+              <svg class="rule-icon" style="color: var(--status-bad);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+              <span><strong>Дипольные колонки (Dipole):</strong> создают фазовый сдвиг и размывают локализацию точечных 3D-объектов. В Atmos используются <strong>только монополи</strong> прямого излучения.</span>
+            </li>
+            <li>
+              <svg class="rule-icon" style="color: var(--status-bad);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+              <span><strong>Модули «отражением от потолка» (Up-firing):</strong> дают сильную гребенчатую фильтрацию и призвук прямого излучения до потолка.</span>
+            </li>
+            <li>
+              <svg class="rule-icon" style="color: var(--status-bad);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+              <span><strong>Встройка с твитером «вертикально в пол»:</strong> потолочные АС должны иметь поворотный ВЧ/СЧ узел или наклонный корпус 15°–30° в центр зоны прослушивания.</span>
+            </li>
+            <li>
+              <svg class="rule-icon" style="color: var(--status-ok);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>
+              <span><strong>Baffle Wall и АТ-экран:</strong> утопление L/C/R заподлицо в жесткую стену убирает задний SBIR-провал. Зазор до полотна: <strong>5–10 см</strong> для тканого, <strong>20–30 см</strong> для микроперфорации.</span>
+            </li>
+          </ul>
+        </article>
+
+        <article class="glass-card reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <span class="badge badge-warn">БАС-МЕНЕДЖМЕНТ</span>
+            <span class="metric-label">Сабвуферы LFE</span>
+          </div>
+          <h3 style="font-size: 1.25rem; margin-bottom: 1rem;">Один сабвуфер — лотерея. Стандарт — 2 или 4</h3>
+          <p style="color: var(--text-secondary); font-size: 0.92rem; margin-bottom: 1rem;">
+            Один сабвуфер дает ровный бас максимум для одного кресла, а на соседнем месте будет либо гул (+10 дБ), либо провал (−15 дБ). Задача нескольких сабвуферов — не громкость, а <strong>взаимное подавление стоячих волн</strong>.
+          </p>
+          <ul class="rule-list">
+            <li>
+              <svg class="rule-icon" style="color: var(--accent-1);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="4"/></svg>
+              <span><strong>2 сабвуфера:</strong> по центрам передней и задней стен, либо по центрам боковых стен, либо в противоположных по диагонали углах.</span>
+            </li>
+            <li>
+              <svg class="rule-icon" style="color: var(--accent-1);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="4"/></svg>
+              <span><strong>4 сабвуфера:</strong> по углам, серединам 4 стен, либо массивы <strong>SBA</strong> (4 спереди + глубокое поглощение сзади), <strong>DBA</strong> (2–4 спереди + 2–4 сзади в противофазе с задержкой) и <strong>Trinnov WaveForming / Dirac ART</strong>.</span>
+            </li>
+            <li>
+              <svg class="rule-icon" style="color: var(--status-bad);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              <span><strong>Куда нельзя:</strong> замуровывать в закрытые тумбы с решетками без виброразвязки или ставить «на глаз» без микрофонного согласования фазы на кроссовере 80 Гц.</span>
+            </li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 3: ACOUSTIC ZONING MAP (7 ZONES)
+         ====================================================================== -->
+    <section id="zoning" class="edge-section bg-secondary">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-eyebrow">03 / Баланс поглощения и диффузии</div>
+          <h2 class="section-title gradient-heading">Акустическая обработка по 7 зонам</h2>
+        </div>
+        <p class="section-subtitle">
+          Оптимальное покрытие стен и потолка — 25%–45%. Четкое разделение зон предотвращает переглушение комнаты и сохраняет «воздух» в звучании.
+        </p>
+      </div>
+
+      <div class="filter-tabs reveal" role="tablist" aria-label="Фильтр акустических зон">
+        <button type="button" class="filter-tab active" data-zone-filter="all">Все 7 зон</button>
+        <button type="button" class="filter-tab" data-zone-filter="early">Ранние отражения</button>
+        <button type="button" class="filter-tab" data-zone-filter="bass">НЧ и углы</button>
+        <button type="button" class="filter-tab" data-zone-filter="diffusion">Диффузия и тыл</button>
+      </div>
+
+      <div class="zones-grid">
+        <!-- Zone 1 -->
+        <article class="glass-card zone-card reveal" data-zone-cat="bass early">
+          <div class="zone-head">
+            <span class="zone-num">ЗОНА 01</span>
+            <span class="badge badge-accent">SBIR 70–250 Гц</span>
+          </div>
+          <h3 style="font-size: 1.12rem;">Фронтальная стена (за экраном)</h3>
+          <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">
+            Подавление интерференционного провала SBIR от излучения фронтальных колонок в тыльную стенку корпуса.
+          </p>
+          <div class="zone-do-dont">
+            <div class="do-row"><strong>МОЖНО:</strong> жесткая Baffle Wall с заполнением каркаса, либо толстые широкополосные поглотители 150–300 мм за L/C/R.</div>
+            <div class="dont-row"><strong>НЕЛЬЗЯ:</strong> диффузоры за фронтальными АС, голый гулкий гипсокартон за полотном экрана.</div>
+          </div>
+        </article>
+
+        <!-- Zone 2 -->
+        <article class="glass-card zone-card reveal" data-zone-cat="early">
+          <div class="zone-head">
+            <span class="zone-num">ЗОНА 02</span>
+            <span class="badge badge-ok">Метод зеркала</span>
+          </div>
+          <h3 style="font-size: 1.12rem;">Боковые стены (первые отражения)</h3>
+          <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">
+            Убирают размазывание диалогов и смещение фантомной сцены от L/C/R. Точки находятся «методом зеркала» для всех зрителей.
+          </p>
+          <div class="zone-do-dont">
+            <div class="do-row"><strong>МОЖНО:</strong> широкополосные поглотители толщиной мин. 100 мм + воздушный зазор 50 мм.</div>
+            <div class="dont-row"><strong>НЕЛЬЗЯ:</strong> тонкие панели 20–30 мм, голый ГКЛ, зеркала и большие стеклянные рамки картин.</div>
+          </div>
+        </article>
+
+        <!-- Zone 3 -->
+        <article class="glass-card zone-card reveal" data-zone-cat="early">
+          <div class="zone-head">
+            <span class="zone-num">ЗОНА 03</span>
+            <span class="badge badge-ok">Ceiling Cloud</span>
+          </div>
+          <h3 style="font-size: 1.12rem;">Потолочное облако</h3>
+          <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">
+            Гасит мощное потолочное отражение от фронтальных каналов между экраном и 1-м рядом кресел.
+          </p>
+          <div class="zone-do-dont">
+            <div class="do-row"><strong>МОЖНО:</strong> панель 50–100 мм (минвата/полиэфир/Basotect) на подвесах с зазором 50–150 мм от перекрытия.</div>
+            <div class="dont-row"><strong>НЕЛЬЗЯ:</strong> перекрывать облаком прямую линию от верхних Atmos-колонок к ушам и луч проектора!</div>
+          </div>
+        </article>
+
+        <!-- Zone 4 -->
+        <article class="glass-card zone-card reveal" data-zone-cat="bass">
+          <div class="zone-head">
+            <span class="zone-num">ЗОНА 04</span>
+            <span class="badge badge-warn">Моды НЧ</span>
+          </div>
+          <h3 style="font-size: 1.12rem;">Углы (стена–стена и стена–потолок)</h3>
+          <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">
+            В трехгранных углах звуковое давление всех мод комнаты максимально — именно там работают бас-ловушки.
+          </p>
+          <div class="zone-do-dont">
+            <div class="do-row"><strong>МОЖНО:</strong> пористые угловые «суперчанки» (катет от 40–60 см), мембранные (НЧКП) или резонаторы Гельмгольца.</div>
+            <div class="dont-row"><strong>НЕЛЬЗЯ:</strong> угловые вставки из поролона 30×30 см — на длине волны баса (3–8 м) они физически прозрачны.</div>
+          </div>
+        </article>
+
+        <!-- Zone 5 -->
+        <article class="glass-card zone-card reveal" data-zone-cat="diffusion">
+          <div class="zone-head">
+            <span class="zone-num">ЗОНА 05</span>
+            <span class="badge badge-accent">600–3500 Гц</span>
+          </div>
+          <h3 style="font-size: 1.12rem;">Боковые стены в зоне сурраундов</h3>
+          <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">
+            Формируют объемное кинотеатральное диффузное поле, убирая резкое эхо между параллельными стенами.
+          </p>
+          <div class="zone-do-dont">
+            <div class="do-row"><strong>МОЖНО:</strong> гибридные BAD-панели или 1D QRD-диффузоры, чередующиеся с поглощением за самими сурраундами.</div>
+            <div class="dont-row"><strong>НЕЛЬЗЯ:</strong> зашивать всю длину боковых стен сплошным толстым поглотителем (потеря объема Atmos).</div>
+          </div>
+        </article>
+
+        <!-- Zone 6 -->
+        <article class="glass-card zone-card reveal" data-zone-cat="diffusion bass">
+          <div class="zone-head">
+            <span class="zone-num">ЗОНА 06</span>
+            <span class="badge badge-warn">Развилка по дистанции</span>
+          </div>
+          <h3 style="font-size: 1.12rem;">Тыловая стена за зрителями</h3>
+          <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">
+            Конструкция напрямую зависит от расстояния между ушами заднего ряда и стеной:
+          </p>
+          <div class="zone-do-dont">
+            <div class="do-row"><strong>Диван &lt; 1.2 м:</strong> ТОЛЬКО глубокий поглотитель 150–300 мм.<br><strong>Диван &gt; 1.5–2.0 м:</strong> 2D-диффузоры Skyline + НЧ-поглощение.</div>
+            <div class="dont-row"><strong>НЕЛЬЗЯ:</strong> ставить диффузор ближе 1.0–1.2 м от головы (волновой фронт не успеет рассеяться — искажение тембра).</div>
+          </div>
+        </article>
+
+        <!-- Zone 7 -->
+        <article class="glass-card zone-card reveal" data-zone-cat="early">
+          <div class="zone-head">
+            <span class="zone-num">ЗОНА 07</span>
+            <span class="badge badge-ok">Подложка 10–15 мм</span>
+          </div>
+          <h3 style="font-size: 1.12rem;">Пол (между экраном и RLP)</h3>
+          <p style="font-size: 0.9rem; color: var(--text-secondary); margin: 0;">
+            Подавляет первое зеркальное отражение от пола, снижая гребенчатую фильтрацию в верхней середине и ВЧ.
+          </p>
+          <div class="zone-do-dont">
+            <div class="do-row"><strong>МОЖНО:</strong> плотный ковролин или ковер с высоким ворсом на толстой войлочной/ППУ подложке 10–15 мм.</div>
+            <div class="dont-row"><strong>НЕЛЬЗЯ:</strong> оставлять голый керамогранит, паркет или тонкий коврик перед фронтальными колонками.</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 4: CHARTS & MATERIAL SCIENCE (GFR, MINERAL WOOL VS FELT)
+         ====================================================================== -->
+    <section id="materials" class="edge-section bg-primary">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-eyebrow">04 / Физика материалов и GFR</div>
+          <h2 class="section-title gradient-heading">Минвата, PET-войлок, полиэфир или поролон?</h2>
+        </div>
+        <p class="section-subtitle">
+          Эффективность пористого материала определяет не маркетинговое название, а его <strong>толщина</strong>, <strong>относ от стены</strong> и <strong>сопротивление потоку воздуха (GFR, Па·с/м²)</strong>.
+        </p>
+      </div>
+
+      <!-- Interactive Chart.js Analytics -->
+      <div class="charts-grid">
+        <article class="glass-card chart-card reveal">
+          <div>
+            <span class="metric-label">График 01 • Реверберационная камера</span>
+            <h3 style="font-size: 1.15rem; margin-top: 0.35rem; margin-bottom: 0;">Коэффициент звукопоглощения (α) по октавам</h3>
+          </div>
+          <div class="chart-container">
+            <canvas id="absorptionChart" aria-label="Сравнение коэффициента звукопоглощения материалов"></canvas>
+          </div>
+          <div class="chart-note">
+            <strong>Ключевой вывод из графика:</strong> прессованный PET-войлок 12 мм на стене дает α = 0.00 на 125 Гц и α = 0.05 на 250 Гц, но убивает 90–100% частот выше 2 кГц. Без толстой минваты он превращает зал в «глухую сверху и гулкую снизу бочку».
+          </div>
+        </article>
+
+        <article class="glass-card chart-card reveal">
+          <div>
+            <span class="metric-label">График 02 • Стандарт CEDIA RP22</span>
+            <h3 style="font-size: 1.15rem; margin-top: 0.35rem; margin-bottom: 0;">Целевой коридор времени затухания RT₆₀ (сек.)</h3>
+          </div>
+          <div class="chart-container">
+            <canvas id="rt60Chart" aria-label="Целевой коридор RT60 для домашнего кинозала"></canvas>
+          </div>
+          <div class="chart-note">
+            <strong>Оптимум малого зала:</strong> ровная кривая 0.22–0.28 с на СЧ/ВЧ с контролируемым плавным подъемом до 0.38–0.42 с на суббасе (63 Гц). Падение ниже 0.16 с создает дискомфорт «мертвой камеры».
+          </div>
+        </article>
+      </div>
+
+      <!-- Materials Cards -->
+      <div class="materials-grid">
+        <!-- Mineral Wool -->
+        <article class="glass-card material-card reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="badge badge-ok">ОСНОВА СИСТЕМЫ</span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);">Еврокласс А1 (НГ)</span>
+          </div>
+          <h3 style="font-size: 1.15rem;">Базальтовая минвата и стекловата</h3>
+          <div class="spec-chips">
+            <span class="spec-chip">Панели: 45–60 кг/м³ (GFR 10–20 кПа·с/м²)</span>
+            <span class="spec-chip">Суперчанки: 15–30 кг/м³ (GFR 3–8 кПа·с/м²)</span>
+          </div>
+          <p style="font-size: 0.88rem; color: var(--text-secondary); margin: 0;">
+            <strong>Широкополосные панели:</strong> 100 мм + зазор 50 мм (работает как 150 мм от 120 Гц).<br>
+            <strong>Важный нюанс для НЧ:</strong> для глубоких угловых ловушек (30–60 см) плотную вату 60–80 кг/м³ брать <strong>нельзя</strong> — волна отразится от ее поверхности! Нужна легкая «пушистая» вата 15–30 кг/м³. Обязательно закрывать спанбондом (30–50 г/м²) и продуваемой тканью.
+          </p>
+        </article>
+
+        <!-- PET Felt -->
+        <article class="glass-card material-card span-wide reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+            <span class="badge badge-warn">ТОЧЕЧНОЕ ПРИМЕНЕНИЕ</span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);">PET-фетр 9 / 12 / 24 мм (~150–250 кг/м³)</span>
+          </div>
+          <h3 style="font-size: 1.15rem;">Синтетический войлок (PET-фетр): где можно, а где нельзя</h3>
+          <div class="contrast-split" style="margin-top: 0.25rem;">
+            <div class="split-box">
+              <h4 style="color: var(--status-ok);">Куда МОЖНО применять войлок</h4>
+              <p>
+                • Как декоративную подложку под деревянные рейки (Slat Walls), <strong>но только если за ними заложен слой минваты 50–100 мм</strong>.<br>
+                • В толщине <strong>24 мм строго на относе 50–100 мм</strong> от стены (на 250–500 Гц α вырастает до 0.60–0.90).<br>
+                • Как плотную подложку 10–15 мм под ковролин или точечно на откосах от порхающего эха.
+              </p>
+            </div>
+            <div class="split-box">
+              <h4 style="color: var(--status-bad);">Куда НЕЛЬЗЯ применять войлок</h4>
+              <p>
+                • Клеить 9–12 мм войлок сплошняком на голые стены вместо нормальных панелей. Вы убьете воздух на ВЧ, оставив нетронутым весь бубнеж ниже 400 Гц.<br>
+                • Использовать как «звукоизоляцию» от соседей или заменять им угловые бас-ловушки.
+              </p>
+            </div>
+          </div>
+        </article>
+
+        <!-- Polyester Fiber -->
+        <article class="glass-card material-card reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="badge badge-ok">ЭКО-АЛЬТЕРНАТИВА</span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);">20–40 кг/м³</span>
+          </div>
+          <h3 style="font-size: 1.15rem;">Непрессованный полиэфир</h3>
+          <p style="font-size: 0.88rem; color: var(--text-secondary); margin: 0;">
+            Материалы типа <strong>Шуманет-Эко, Холлофайбер Акустик, Caruso Iso-Bond</strong>. По физике близки к легкой/средней минвате, но гипоаллергенны и не дают пыли. Идеальны для открытых каркасов, жилых залов и потолочных облаков.
+          </p>
+        </article>
+
+        <!-- Basotect vs Foam -->
+        <article class="glass-card material-card reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="badge badge-accent">МЕЛАМИН VS ППУ</span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);">Облака vs Красный флаг</span>
+          </div>
+          <h3 style="font-size: 1.15rem;">Basotect против поролона</h3>
+          <p style="font-size: 0.88rem; color: var(--text-secondary); margin: 0;">
+            <strong>Вспененный меламин (Basotect):</strong> легкий, негорючий (КМ1/B1), идеален для <strong>потолочных облаков</strong> (безопасность над головой).<br>
+            <strong>Обычный поролон «пирамидки»:</strong> исключить! Гасит лишь выше 1.5–2 кГц, токсичен при горении и крошится через 5–7 лет.
+          </p>
+        </article>
+
+        <!-- Wood / MDF -->
+        <article class="glass-card material-card reveal">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="badge badge-accent">ДИФФУЗИЯ / ДИЗАЙН</span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);">Массив / МДФ / Фанера</span>
+          </div>
+          <h3 style="font-size: 1.15rem;">Дерево, перфорация и QRD</h3>
+          <p style="font-size: 0.88rem; color: var(--text-secondary); margin: 0;">
+            <strong>Перфорированные/щелевые панели поверх минваты:</strong> оставляют ВЧ «живыми» за счет отражений от перемычек, пропуская СЧ/НЧ в вату.<br>
+            <strong>Диффузоры (QRD, Skyline):</strong> жесткие конструкции без поглощения для рассеивания волны в пространстве и времени.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 5: INTERACTIVE ROOM SIMULATOR (.interactive-widget)
+         ====================================================================== -->
+    <section id="calculator" class="edge-section bg-secondary">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-eyebrow">05 / Симулятор помещения (VisionOS Calc)</div>
+          <h2 class="section-title gradient-heading">Калькулятор <span class="accent-serif">акустики</span> и мод зала</h2>
+        </div>
+        <p class="section-subtitle">
+          Задайте габариты вашей комнаты и получите мгновенный расчет объема, осевых мод, частоты Шрёдера, диагонали экрана и вердикт по тыловой стене.
+        </p>
+      </div>
+
+      <div class="interactive-widget reveal">
+        <!-- Sliders & Controls -->
+        <div class="sim-controls">
+          <div class="slider-block">
+            <div class="slider-header">
+              <label for="simL">Длина комнаты (L)</label>
+              <span class="slider-val" id="valL">6.4 м</span>
+            </div>
+            <input type="range" id="simL" min="3.5" max="12.0" step="0.1" value="6.4" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-header">
+              <label for="simW">Ширина комнаты (W)</label>
+              <span class="slider-val" id="valW">4.6 м</span>
+            </div>
+            <input type="range" id="simW" min="2.8" max="8.0" step="0.1" value="4.6" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-header">
+              <label for="simH">Высота потолка (H)</label>
+              <span class="slider-val" id="valH">3.0 м</span>
+            </div>
+            <input type="range" id="simH" min="2.3" max="4.5" step="0.1" value="3.0" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-header">
+              <label for="simRT">Целевое время затухания (RT₆₀)</label>
+              <span class="slider-val" id="valRT">0.26 с</span>
+            </div>
+            <input type="range" id="simRT" min="0.18" max="0.60" step="0.01" value="0.26" />
+          </div>
+
+          <div class="slider-block">
+            <div class="slider-header">
+              <label for="simSeat">Позиция ушей от фронта (% от L)</label>
+              <span class="slider-val" id="valSeat">64% (4.10 м)</span>
+            </div>
+            <input type="range" id="simSeat" min="50" max="88" step="1" value="64" />
+          </div>
+
+          <div>
+            <span style="display: block; font-size: 0.85rem; margin-bottom: 0.5rem; color: var(--text-secondary);">Конфигурация Dolby Atmos</span>
+            <div class="control-group" style="width: 100%; justify-content: space-between;">
+              <button type="button" class="ctrl-btn sim-format-btn" data-sim-fmt="5.1.2" style="flex: 1;">5.1.2</button>
+              <button type="button" class="ctrl-btn sim-format-btn active" data-sim-fmt="7.2.4" style="flex: 1;">7.2.4</button>
+              <button type="button" class="ctrl-btn sim-format-btn" data-sim-fmt="9.4.6" style="flex: 1;">9.4.6</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-Time Calculations Output -->
+        <div class="sim-results">
+          <div class="sim-metrics-grid">
+            <div class="sim-kpi">
+              <span class="sim-kpi-title">Объем зала (V)</span>
+              <span class="sim-kpi-num" id="outVol">88.3 м³</span>
+              <span class="sim-kpi-sub" id="outRatio">Пропорции: 2.13 : 1.53 : 1</span>
+            </div>
+            <div class="sim-kpi">
+              <span class="sim-kpi-title">Частота Шрёдера (fₛ)</span>
+              <span class="sim-kpi-num" id="outSchroeder">109 Гц</span>
+              <span class="sim-kpi-sub">Ниже — бас-ловушки/моды</span>
+            </div>
+            <div class="sim-kpi">
+              <span class="sim-kpi-title">От ушей до тыла</span>
+              <span class="sim-kpi-num" id="outRearDist">2.30 м</span>
+              <span class="sim-kpi-sub" id="outScreen">Экран (45° FOV): ~148"</span>
+            </div>
+          </div>
+
+          <div class="sim-modes-bar">
+            <div class="sim-kpi">
+              <span class="sim-kpi-title">1-я продольная (L)</span>
+              <span class="sim-kpi-num" id="outModeL" style="color: var(--accent-1);">26.8 Гц</span>
+              <span class="sim-kpi-sub">Провал ровно на 50% L</span>
+            </div>
+            <div class="sim-kpi">
+              <span class="sim-kpi-title">1-я поперечная (W)</span>
+              <span class="sim-kpi-num" id="outModeW" style="color: var(--accent-1);">37.3 Гц</span>
+              <span class="sim-kpi-sub">Боковые стены</span>
+            </div>
+            <div class="sim-kpi">
+              <span class="sim-kpi-title">1-я вертикальная (H)</span>
+              <span class="sim-kpi-num" id="outModeH" style="color: var(--accent-1);">57.2 Гц</span>
+              <span class="sim-kpi-sub">Пол ↔ Потолок</span>
+            </div>
+          </div>
+
+          <div class="sim-verdict">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+              <strong style="font-family: var(--font-display); font-size: 0.88rem;">Инженерный вердикт по залу</strong>
+              <span class="badge badge-ok" id="outRatioBadge">Хорошие пропорции</span>
+            </div>
+            <p id="outRearVerdict" style="margin: 0; font-size: 0.88rem; color: var(--text-secondary);">
+              Расстояние до тыла 2.30 м — отлично! Вы находитесь вне зоны пограничного гула; на заднюю стену можно ставить 2D-диффузоры Skyline в сочетании с угловыми бас-ловушками.
+            </p>
+            <p id="outTreatArea" style="margin: 0; font-size: 0.84rem; color: var(--text-muted); border-top: 1px solid var(--border-subtle); padding-top: 0.55rem;">
+              Рекомендуемая площадь активной отделки (32% стен и потолка): ~30.5 м² • Каналы: 7.2.4 (4 потолочные + 2–4 сабвуфера).
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         SECTION 6: TIMELINE & TOP-5 FATAL ERRORS
+         ====================================================================== -->
+    <section id="errors" class="edge-section bg-primary">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-eyebrow">06 / Реализация и контроль качества</div>
+          <h2 class="section-title gradient-heading">Этапы стройки и Топ-5 фатальных ошибок</h2>
+        </div>
+        <p class="section-subtitle">
+          Правильная последовательность работ экономит до 40% бюджета, а проверка пяти критических точек спасает зал от неустранимых дефектов звука.
+        </p>
+      </div>
+
+      <div class="timeline-errors-grid">
+        <!-- Editorial Timeline -->
+        <div>
+          <h3 style="font-size: 1.15rem; margin-bottom: 1.25rem;">Инженерный алгоритм реализации</h3>
+          <div class="editorial-timeline">
+            <div class="timeline-step reveal">
+              <div class="timeline-node">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"/></svg>
+              </div>
+              <span class="badge badge-accent" style="margin-bottom: 0.5rem;">ЭТАП 01</span>
+              <h4 style="font-size: 1rem; margin-bottom: 0.35rem;">Аудит коробки и звукоизоляция</h4>
+              <p style="font-size: 0.86rem; color: var(--text-secondary); margin: 0;">
+                Возведение контура «комната в комнате» (плавающий пол, виброподвесы, массивные двойные обшивки ГВЛ+ГКЛ, вынос проектора и вентиляция NC-20).
+              </p>
+            </div>
+
+            <div class="timeline-step reveal">
+              <div class="timeline-node">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"/></svg>
+              </div>
+              <span class="badge badge-accent" style="margin-bottom: 0.5rem;">ЭТАП 02</span>
+              <h4 style="font-size: 1rem; margin-bottom: 0.35rem;">Трассировка и закладные Atmos</h4>
+              <p style="font-size: 0.86rem; color: var(--text-secondary); margin: 0;">
+                Разметка точек RLP, углов наклона и закладных для L/C/R, сурраундов (на уровне ушей!), потолочных АС с направлением в центр, и силовых линий для 2–4 сабвуферов.
+              </p>
+            </div>
+
+            <div class="timeline-step reveal">
+              <div class="timeline-node">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"/></svg>
+              </div>
+              <span class="badge badge-accent" style="margin-bottom: 0.5rem;">ЭТАП 03</span>
+              <h4 style="font-size: 1rem; margin-bottom: 0.35rem;">Baffle Wall и силовой каркас</h4>
+              <p style="font-size: 0.86rem; color: var(--text-secondary); margin: 0;">
+                Сборка жесткой заэкранной стены с утоплением фронтальных АС заподлицо, заполнением пустот минватой и соблюдением зазора до АТ-экрана (5–10 / 20–30 см).
+              </p>
+            </div>
+
+            <div class="timeline-step reveal">
+              <div class="timeline-node">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"/></svg>
+              </div>
+              <span class="badge badge-accent" style="margin-bottom: 0.5rem;">ЭТАП 04</span>
+              <h4 style="font-size: 1rem; margin-bottom: 0.35rem;">Зональная отделка и текстиль</h4>
+              <p style="font-size: 0.86rem; color: var(--text-secondary); margin: 0;">
+                Монтаж угловых бас-ловушек, широкополосных панелей (минвата 100 мм + зазор), потолочного облака, BAD/QRD-диффузоров и обтяжка продуваемым акустическим текстилем.
+              </p>
+            </div>
+
+            <div class="timeline-step reveal">
+              <div class="timeline-node">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="5"/></svg>
+              </div>
+              <span class="badge badge-ok" style="margin-bottom: 0.5rem;">ЭТАП 05</span>
+              <h4 style="font-size: 1rem; margin-bottom: 0.35rem;">Микрофонные замеры и DSP-сведение</h4>
+              <p style="font-size: 0.86rem; color: var(--text-secondary); margin: 0;">
+                Снятие импульса, Waterfall и АЧХ в <strong>REW</strong>; точная настройка задержек (до 0.1 мс), согласование фазы на кроссовере 80 Гц и коррекция в <strong>Dirac Live ART / Trinnov WaveForming</strong>.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top 5 Errors -->
+        <div>
+          <h3 style="font-size: 1.15rem; margin-bottom: 1.25rem;">Топ-5 фатальных ошибок при реализации</h3>
+          <div class="errors-stack">
+            <article class="error-card reveal">
+              <span class="error-num">01</span>
+              <div>
+                <h4>Проектирование отделки «по дизайну», а не по замерам</h4>
+                <p>Красивые кожаные панели или тонкие реечные стены с войлоком на голом бетоне без расчета частотного баланса превращают зал в «бочку» на низах без воздуха на верхах.</p>
+              </div>
+            </article>
+
+            <article class="error-card reveal">
+              <span class="error-num">02</span>
+              <div>
+                <h4>Отказ от звукоизоляции до начала ремонта</h4>
+                <p>После финишной отделки спасти ситуацию накладными акустическими панелями невозможно: длинные басовые волны пробивают любые легкие перегородки.</p>
+              </div>
+            </article>
+
+            <article class="error-card reveal">
+              <span class="error-num">03</span>
+              <div>
+                <h4>Высокие кожаные подголовники кресел</h4>
+                <p>Подголовники выше уровня ушей создают сильнейшие ранние отражения сразу за затылком (гребенчатая фильтрация). Выбирайте кресла с низкой спинкой из дышащей ткани или перфорированной кожи.</p>
+              </div>
+            </article>
+
+            <article class="error-card reveal">
+              <span class="error-num">04</span>
+              <div>
+                <h4>Непродуваемая декоративная ткань на панелях</h4>
+                <p>Плотная мебельная рогожка, кожзам или блэкаут отражают высокие частоты обратно в зал — минвата за такой тканью перестает работать выше 1–2 кГц.</p>
+              </div>
+            </article>
+
+            <article class="error-card reveal">
+              <span class="error-num">05</span>
+              <div>
+                <h4>Отказ от инструментальной калибровки</h4>
+                <p>Даже идеальную комнату нужно сводить измерительным микрофоном (REW, Dirac Live / Bass Control / ART, Trinnov Optimizer): выравнивать уровни до 0.5 дБ, задержки до 0.1 мс и АЧХ сабвуферов.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================================
+       FOOTER
+       ======================================================================== -->
+  <footer class="site-footer">
+    <div>
+      <a href="https://zinginat.github.io/audio-lab-pro/" style="font-family: var(--font-display); font-weight: 700; color: var(--text-primary);">AUDIO LAB PRO</a>
+      <span style="margin-left: 0.75rem;">Инженерное руководство по проектированию домашних кинозалов Dolby Atmos</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap;">
+      <span>Стандарты: CEDIA/CTA-RP22 • Dolby Home Guidelines • ISO 3382</span>
+      <a href="#top" class="badge badge-accent">Наверх ↑</a>
+    </div>
+  </footer>
+
+  <!-- ========================================================================
+       INTERACTIVE LOGIC (THEME, BLUEPRINT, CHARTS, SIMULATOR, SCROLL)
+       ======================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* ----------------------------------------------------------------------
+         1. THREE-MODE THEME SYSTEM (Dark Default + Light + System)
+         ---------------------------------------------------------------------- */
+      const htmlEl = document.documentElement;
+      const themeButtons = document.querySelectorAll('[data-theme-choice]');
+      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+      let absorptionChart = null;
+      let rt60Chart = null;
+
+      function getResolvedTheme(mode) {
+        if (mode === 'system') {
+          return mediaQuery.matches ? 'dark' : 'light';
+        }
+        return mode === 'light' ? 'light' : 'dark';
+      }
+
+      function applyTheme(mode, persist = true) {
+        const resolved = getResolvedTheme(mode);
+        htmlEl.setAttribute('data-theme', resolved);
+        htmlEl.setAttribute('data-theme-mode', mode);
+
+        if (persist) {
+          try { localStorage.setItem('atmos-guide-theme', mode); } catch (e) {}
+        }
+
+        themeButtons.forEach((btn) => {
+          const isMatch = btn.getAttribute('data-theme-choice') === mode;
+          btn.setAttribute('aria-pressed', String(isMatch));
+        });
+
+        updateChartsTheme(resolved);
+      }
+
+      themeButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyTheme(btn.getAttribute('data-theme-choice'), true);
+        });
+      });
+
+      mediaQuery.addEventListener('change', () => {
+        const currentMode = htmlEl.getAttribute('data-theme-mode') || 'dark';
+        if (currentMode === 'system') {
+          applyTheme('system', false);
+        }
+      });
+
+      // Initialize button states on load
+      const initialMode = htmlEl.getAttribute('data-theme-mode') || 'dark';
+      themeButtons.forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn.getAttribute('data-theme-choice') === initialMode));
+      });
+
+      /* ----------------------------------------------------------------------
+         2. CHART.JS DYNAMIC THEME & GRADIENTS
+         ---------------------------------------------------------------------- */
+      function getChartPalette(theme) {
+        if (theme === 'light') {
+          return {
+            text: '#4B5563',
+            textStrong: '#111827',
+            grid: 'rgba(17, 24, 39, 0.06)',
+            tooltipBg: 'rgba(255, 255, 255, 0.96)',
+            tooltipBorder: 'rgba(17, 24, 39, 0.1)',
+            c1: '#10B981', // Mint/Emerald (Mineral Wool)
+            c1FillTop: 'rgba(16, 185, 129, 0.24)',
+            c1FillBot: 'rgba(16, 185, 129, 0.0)',
+            c2: '#2563EB', // Electric Blue (24mm Felt + gap)
+            c2FillTop: 'rgba(37, 99, 235, 0.16)',
+            c2FillBot: 'rgba(37, 99, 235, 0.0)',
+            c3: '#F59E0B', // Amber (Foam 50mm)
+            c4: '#FF7162', // Coral (12mm Felt flush)
+            c4FillTop: 'rgba(255, 113, 98, 0.16)',
+            c4FillBot: 'rgba(255, 113, 98, 0.0)',
+            rtBare: '#9CA3AF',
+            rtTarget: '#2563EB',
+            rtTargetFillTop: 'rgba(37, 99, 235, 0.20)',
+            rtTargetFillBot: 'rgba(37, 99, 235, 0.02)',
+            rtUpper: 'rgba(16, 185, 129, 0.75)',
+            rtLower: 'rgba(255, 113, 98, 0.7)'
+          };
+        }
+        return {
+          text: '#9CA3AF',
+          textStrong: '#F3F4F6',
+          grid: 'rgba(255, 255, 255, 0.06)',
+          tooltipBg: 'rgba(12, 14, 24, 0.94)',
+          tooltipBorder: 'rgba(255, 255, 255, 0.14)',
+          c1: '#00F0FF', // Neon Cyan (Mineral Wool)
+          c1FillTop: 'rgba(0, 240, 255, 0.28)',
+          c1FillBot: 'rgba(0, 240, 255, 0.0)',
+          c2: '#8B5CF6', // Neon Purple (24mm Felt + gap)
+          c2FillTop: 'rgba(139, 92, 246, 0.22)',
+          c2FillBot: 'rgba(139, 92, 246, 0.0)',
+          c3: '#F59E0B', // Amber (Foam 50mm)
+          c4: '#FF4D6D', // Neon Coral (12mm Felt flush)
+          c4FillTop: 'rgba(255, 77, 109, 0.18)',
+          c4FillBot: 'rgba(255, 77, 109, 0.0)',
+          rtBare: '#6B7280',
+          rtTarget: '#00F0FF',
+          rtTargetFillTop: 'rgba(0, 240, 255, 0.24)',
+          rtTargetFillBot: 'rgba(0, 240, 255, 0.0)',
+          rtUpper: '#10B981',
+          rtLower: '#FF4D6D'
+        };
+      }
+
+      function makeGradient(ctx, topColor, bottomColor) {
+        const g = ctx.createLinearGradient(0, 0, 0, 320);
+        g.addColorStop(0, topColor);
+        g.addColorStop(1, bottomColor);
+        return g;
+      }
+
+      function initCharts() {
+        if (typeof window.Chart === 'undefined') return;
+
+        const theme = htmlEl.getAttribute('data-theme') || 'dark';
+        const p = getChartPalette(theme);
+
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.font.size = 12;
+
+        // Chart 1: Acoustic Absorption Coefficient (α)
+        const ctx1 = document.getElementById('absorptionChart').getContext('2d');
+        absorptionChart = new Chart(ctx1, {
+          type: 'line',
+          data: {
+            labels: ['125 Гц', '250 Гц', '500 Гц', '1000 Гц', '2000 Гц', '4000 Гц'],
+            datasets: [
+              {
+                label: 'Минвата 100 мм + зазор 50 мм',
+                data: [0.65, 0.92, 1.00, 1.00, 0.98, 0.95],
+                borderColor: p.c1,
+                backgroundColor: makeGradient(ctx1, p.c1FillTop, p.c1FillBot),
+                borderWidth: 3,
+                tension: 0.36,
+                fill: true,
+                pointRadius: 4,
+                pointHoverRadius: 6
+              },
+              {
+                label: 'PET-войлок 24 мм + зазор 50 мм',
+                data: [0.20, 0.60, 0.90, 1.00, 1.00, 0.98],
+                borderColor: p.c2,
+                backgroundColor: makeGradient(ctx1, p.c2FillTop, p.c2FillBot),
+                borderWidth: 2.5,
+                tension: 0.36,
+                fill: true,
+                pointRadius: 3.5
+              },
+              {
+                label: 'Поролон ППУ 50 мм (пирамидка)',
+                data: [0.08, 0.22, 0.48, 0.78, 0.92, 0.95],
+                borderColor: p.c3,
+                borderWidth: 2,
+                borderDash: [5, 4],
+                tension: 0.36,
+                fill: false,
+                pointRadius: 3
+              },
+              {
+                label: 'PET-войлок 12 мм (вплотную)',
+                data: [0.00, 0.05, 0.20, 0.60, 0.90, 1.00],
+                borderColor: p.c4,
+                backgroundColor: makeGradient(ctx1, p.c4FillTop, p.c4FillBot),
+                borderWidth: 2.5,
+                tension: 0.36,
+                fill: true,
+                pointRadius: 4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: p.text, usePointStyle: true, boxWidth: 8, padding: 14 }
+              },
+              tooltip: {
+                backgroundColor: p.tooltipBg,
+                titleColor: p.textStrong,
+                bodyColor: p.text,
+                borderColor: p.tooltipBorder,
+                borderWidth: 1,
+                padding: 12,
+                cornerRadius: 10
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: p.text }
+              },
+              y: {
+                min: 0,
+                max: 1.05,
+                grid: { color: p.grid, drawBorder: false },
+                ticks: { color: p.text, stepSize: 0.2 },
+                title: { display: true, text: 'Коэффициент α', color: p.text }
+              }
+            }
+          }
+        });
+
+        // Chart 2: Target RT60 Corridor
+        const ctx2 = document.getElementById('rt60Chart').getContext('2d');
+        rt60Chart = new Chart(ctx2, {
+          type: 'line',
+          data: {
+            labels: ['63 Гц', '125 Гц', '250 Гц', '500 Гц', '1 кГц', '2 кГц', '4 кГц', '8 кГц'],
+            datasets: [
+              {
+                label: 'Голая комната (без отделки)',
+                data: [0.86, 0.74, 0.66, 0.61, 0.58, 0.54, 0.48, 0.42],
+                borderColor: p.rtBare,
+                borderWidth: 2,
+                borderDash: [4, 4],
+                tension: 0.35,
+                fill: false,
+                pointRadius: 2.5
+              },
+              {
+                label: 'Верхний допуск RP22',
+                data: [0.50, 0.42, 0.36, 0.34, 0.33, 0.32, 0.30, 0.28],
+                borderColor: p.rtUpper,
+                borderWidth: 2,
+                tension: 0.35,
+                fill: false,
+                pointRadius: 3
+              },
+              {
+                label: 'Целевой оптимум ДК (0.25 с)',
+                data: [0.42, 0.34, 0.28, 0.25, 0.24, 0.24, 0.22, 0.21],
+                borderColor: p.rtTarget,
+                backgroundColor: makeGradient(ctx2, p.rtTargetFillTop, p.rtTargetFillBot),
+                borderWidth: 3,
+                tension: 0.35,
+                fill: true,
+                pointRadius: 4.5
+              },
+              {
+                label: 'Порог переглушения («мертвый зал»)',
+                data: [0.27, 0.21, 0.17, 0.16, 0.15, 0.15, 0.14, 0.12],
+                borderColor: p.rtLower,
+                borderWidth: 2,
+                borderDash: [6, 4],
+                tension: 0.35,
+                fill: false,
+                pointRadius: 2.5
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: p.text, usePointStyle: true, boxWidth: 8, padding: 14 }
+              },
+              tooltip: {
+                backgroundColor: p.tooltipBg,
+                titleColor: p.textStrong,
+                bodyColor: p.text,
+                borderColor: p.tooltipBorder,
+                borderWidth: 1,
+                padding: 12,
+                cornerRadius: 10,
+                callbacks: {
+                  label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)} с`
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: p.text }
+              },
+              y: {
+                min: 0.05,
+                max: 0.95,
+                grid: { color: p.grid, drawBorder: false },
+                ticks: { color: p.text, callback: (v) => v.toFixed(1) + ' с' }
+              }
+            }
+          }
+        });
+      }
+
+      function updateChartsTheme(theme) {
+        if (!absorptionChart || !rt60Chart) return;
+        const p = getChartPalette(theme);
+
+        // Update Chart 1
+        const ctx1 = absorptionChart.ctx;
+        const d1 = absorptionChart.data.datasets;
+        d1[0].borderColor = p.c1;
+        d1[0].backgroundColor = makeGradient(ctx1, p.c1FillTop, p.c1FillBot);
+        d1[1].borderColor = p.c2;
+        d1[1].backgroundColor = makeGradient(ctx1, p.c2FillTop, p.c2FillBot);
+        d1[2].borderColor = p.c3;
+        d1[3].borderColor = p.c4;
+        d1[3].backgroundColor = makeGradient(ctx1, p.c4FillTop, p.c4FillBot);
+
+        applyCommonChartTheme(absorptionChart, p);
+        absorptionChart.update('none');
+
+        // Update Chart 2
+        const ctx2 = rt60Chart.ctx;
+        const d2 = rt60Chart.data.datasets;
+        d2[0].borderColor = p.rtBare;
+        d2[1].borderColor = p.rtUpper;
+        d2[2].borderColor = p.rtTarget;
+        d2[2].backgroundColor = makeGradient(ctx2, p.rtTargetFillTop, p.rtTargetFillBot);
+        d2[3].borderColor = p.rtLower;
+
+        applyCommonChartTheme(rt60Chart, p);
+        rt60Chart.update('none');
+      }
+
+      function applyCommonChartTheme(chart, p) {
+        chart.options.plugins.legend.labels.color = p.text;
+        chart.options.plugins.tooltip.backgroundColor = p.tooltipBg;
+        chart.options.plugins.tooltip.titleColor = p.textStrong;
+        chart.options.plugins.tooltip.bodyColor = p.text;
+        chart.options.plugins.tooltip.borderColor = p.tooltipBorder;
+        chart.options.scales.x.ticks.color = p.text;
+        chart.options.scales.y.ticks.color = p.text;
+        chart.options.scales.y.grid.color = p.grid;
+        if (chart.options.scales.y.title) {
+          chart.options.scales.y.title.color = p.text;
+        }
+      }
+
+      /* ----------------------------------------------------------------------
+         3. INTERACTIVE BLUEPRINT CONTROLS & INSPECTOR
+         ---------------------------------------------------------------------- */
+      const inspectData = {
+        baffle: {
+          tag: 'ФРОНТАЛЬНАЯ СТЕНА',
+          title: 'Baffle Wall и АТ-экран',
+          desc: 'Утопление L/C/R заподлицо в жесткую герметичную стену устраняет задний SBIR-провал. Внутренние пустоты каркаса заполняются минватой от паразитных резонансов.',
+          az: '0° по фронту',
+          el: '1/2–5/8 экрана',
+          rules: [
+            { ok: true, text: 'Для тканого АТ-экрана зазор до колонок минимум 5–10 см.' },
+            { ok: true, text: 'Для микроперфорированного винила зазор минимум 20–30 см (борьба с муаром и гребенкой).' }
+          ]
+        },
+        lcr: {
+          tag: 'ФРОНТАЛЬНЫЙ СЛОЙ',
+          title: 'Фронты (L / C / R)',
+          desc: 'Образуют сцену и диалоги. Все три акустические системы должны быть одной серии и располагаться на одинаковой высоте на уровне ушей или за АТ-экраном.',
+          az: '±22°–30° (опт. 26°)',
+          el: '0° (±5°)',
+          rules: [
+            { ok: true, text: 'Направляйте акустические оси L и R в центр зоны RLP.' },
+            { ok: false, text: 'Не разносите L/R под потолок, а центр — к самому полу (разрыв звуковой сцены).' }
+          ]
+        },
+        wides: {
+          tag: 'РАСШИРЕНИЕ СЦЕНЫ',
+          title: 'Front Wides (Lw / Rw)',
+          desc: 'Применяются в конфигурациях 9.x.x и широких экранах (>70° поля зрения) для заполнения разрыва между фронтами и боковыми сурраундами.',
+          az: '±50°–70°',
+          el: '0°–+5°',
+          rules: [
+            { ok: true, text: 'Обязательны в больших залах при длине боковой стены от 5.5 м.' },
+            { ok: false, text: 'Не перекрывайте излучение Lw/Rw поглощающими панелями первых отражений.' }
+          ]
+        },
+        surrounds: {
+          tag: 'СЛОЙ ОКРУЖЕНИЯ',
+          title: 'Боковые сурраунды (Ls / Rs)',
+          desc: 'В Dolby Atmos работают на уровне ушей (+15–25 см, чтобы не перекрывались соседом), сохраняя четкую вертикальную дистанцию до потолочных каналов.',
+          az: '±90°–110°',
+          el: '0°–+10° (макс. +20°)',
+          rules: [
+            { ok: true, text: 'Используйте только монополи прямого излучения с широкой дисперсией.' },
+            { ok: false, text: 'Запрещены диполи и высокое крепление под самым потолком.' }
+          ]
+        },
+        rears: {
+          tag: 'ТЫЛОВОЙ СЛОЙ',
+          title: 'Тыловые сурраунды (Lrs / Rrs)',
+          desc: 'Отвечают за бесшовную панораму за спиной зрителей в системах 7.x.x и 9.x.x.',
+          az: '±135°–150°',
+          el: '0°–+10° (макс. +25°)',
+          rules: [
+            { ok: true, text: 'Дистанция от крайнего зрителя до колонки не менее 1.0–1.2 м.' },
+            { ok: false, text: 'Не вешайте Lrs/Rrs впритык за головой сидящего (перекос громкости > 6 дБ).' }
+          ]
+        },
+        overheads: {
+          tag: 'ВЕРХНИЙ СЛОЙ',
+          title: 'Потолочные каналы Atmos',
+          desc: 'Верхние каналы располагаются в одной линии с L/R (±30°–45° от центральной оси) и строго ориентированы на слушателя в RLP.',
+          az: '±30°–45° от оси',
+          el: '+45° / +90° / +135°',
+          rules: [
+            { ok: true, text: 'Встройка должна иметь наклон 15°–30° или поворотный твитер на точку RLP.' },
+            { ok: false, text: 'Избегайте накладных модулей отражением от потолка (Up-firing).' }
+          ]
+        },
+        subs: {
+          tag: 'LFE И МОДЫ',
+          title: 'Сабвуферный массив (1 / 2 / 4)',
+          desc: 'Несколько сабвуферов выравнивают бас сразу для всех кресел за счет взаимной компенсации комнатных мод.',
+          az: 'Середины стен / углы',
+          el: 'Пол / SBA / DBA',
+          rules: [
+            { ok: true, text: 'Сводите фазу на кроссовере 80 Гц и применяйте MSO / Dirac ART / Trinnov WaveForming.' },
+            { ok: false, text: 'Один сабвуфер дает разброс до ±15 дБ между соседними креслами.' }
+          ]
+        },
+        reflections: {
+          tag: 'ПЕРВЫЕ ОТРАЖЕНИЯ',
+          title: 'Боковые площадки отражений',
+          desc: 'Точки зеркального отражения от L/C/R на боковых стенах. Гашение первых отражений радикально повышает разборчивость речи и локализацию.',
+          az: 'По методу зеркала',
+          el: 'Уровень АС и ушей',
+          rules: [
+            { ok: true, text: 'Минвата 100 мм (45–60 кг/м³) + воздушный зазор 50 мм.' },
+            { ok: false, text: 'Не используйте здесь тонкий войлок 12 мм или поролон — они дадут перекос ВЧ.' }
+          ]
+        },
+        cloud: {
+          tag: 'ПОТОЛОЧНАЯ ЗОНА',
+          title: 'Потолочное облако (Ceiling Cloud)',
+          desc: 'Перехватывает ранние вертикальные отражения от фронтальной акустики между экраном и первым рядом кресел.',
+          az: 'По ширине экрана',
+          el: 'Между LCR и RLP',
+          rules: [
+            { ok: true, text: 'Панель 50–100 мм (легкий Basotect/полиэфир/минвата) на относе 50–150 мм.' },
+            { ok: false, text: 'Не перекрывайте облаком прямой путь звука от потолочных колонок к зрителям!' }
+          ]
+        },
+        basstrap: {
+          tag: 'УГЛОВЫЕ МОДЫ',
+          title: 'Угловые бас-ловушки',
+          desc: 'В углах концентрируется звуковое давление всех трех осей. Здесь работают пористые суперчанки и мембранные поглотители.',
+          az: '4 угла комнаты',
+          el: 'От пола до потолка',
+          rules: [
+            { ok: true, text: 'Для толстых суперчанков (катет 40–60 см) берите легкую вату 15–30 кг/м³ (низкий GFR).' },
+            { ok: false, text: 'Для узких пиков ниже 70 Гц добавляйте мембранные ловушки (НЧКП).' }
+          ]
+        },
+        'surrounds-zone': {
+          tag: 'СРЕДНЕЕ ПОЛЕ',
+          title: 'Зона диффузии у сурраундов',
+          desc: 'Поддерживает естественный объем surround-поля без эффекта «мертвой камеры».',
+          az: 'Боковые стены за RLP',
+          el: 'Зона рассеивания',
+          rules: [
+            { ok: true, text: 'Чередуйте BAD-панели / 1D QRD (600–3500 Гц) с локальным поглощением за Ls/Rs.' },
+            { ok: false, text: 'Не глушите всю стену целиком в ноль.' }
+          ]
+        },
+        rear: {
+          tag: 'ТЫЛОВАЯ СТЕНА',
+          title: 'Обработка тыловой стены',
+          desc: 'Тип отделки жестко зависит от дистанции до ушей последнего ряда зрителей.',
+          az: 'Вся ширина тыла',
+          el: 'За последним рядом',
+          rules: [
+            { ok: true, text: 'Если до ушей < 1.2 м — только глубокое широкополосное поглощение 150–300 мм.' },
+            { ok: true, text: 'Если до ушей > 1.5–2.0 м — 2D Skyline диффузоры + угловое НЧ-поглощение.' }
+          ]
+        }
+      };
+
+      const layoutBtns = document.querySelectorAll('[data-layout]');
+      const overlayBtns = document.querySelectorAll('[data-overlay]');
+      const spkNodes = document.querySelectorAll('.spk-node');
+
+      function setBlueprintLayout(layout) {
+        layoutBtns.forEach((b) => b.classList.toggle('active', b.getAttribute('data-layout') === layout));
+
+        const show = (id, cond) => {
+          const el = document.getElementById(id);
+          if (el) el.style.display = cond ? '' : 'none';
+        };
+
+        show('spk-wides', layout === '9.4.6');
+        show('spk-rears', layout === '7.2.4' || layout === '9.4.6');
+        show('seating-row-2', layout === '9.4.6');
+
+        show('spk-top-2', layout === '5.1.2');
+        show('spk-top-4', layout === '7.2.4' || layout === '9.4.6');
+        show('spk-top-6', layout === '9.4.6');
+
+        show('subs-1', layout === '5.1.2');
+        show('subs-2', layout === '7.2.4');
+        show('subs-4', layout === '9.4.6');
+      }
+
+      layoutBtns.forEach((btn) => {
+        btn.addEventListener('click', () => setBlueprintLayout(btn.getAttribute('data-layout')));
+      });
+
+      overlayBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          btn.classList.toggle('active');
+          const layerId = 'layer-' + btn.getAttribute('data-overlay');
+          const layer = document.getElementById(layerId);
+          if (layer) {
+            layer.style.display = btn.classList.contains('active') ? '' : 'none';
+          }
+        });
+      });
+
+      const inspTag = document.getElementById('inspTag');
+      const inspTitle = document.getElementById('inspTitle');
+      const inspDesc = document.getElementById('inspDesc');
+      const inspAzimuth = document.getElementById('inspAzimuth');
+      const inspElev = document.getElementById('inspElev');
+      const inspRules = document.getElementById('inspRules');
+
+      function updateInspector(key) {
+        const d = inspectData[key];
+        if (!d) return;
+        inspTag.textContent = d.tag;
+        inspTitle.textContent = d.title;
+        inspDesc.textContent = d.desc;
+        inspAzimuth.textContent = d.az;
+        inspElev.textContent = d.el;
+        inspRules.innerHTML = d.rules.map((r) => {
+          const icon = r.ok
+            ? '<svg class="rule-icon" style="color: var(--status-ok);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>'
+            : '<svg class="rule-icon" style="color: var(--status-bad);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+          return `<li>${icon}<span>${r.text}</span></li>`;
+        }).join('');
+      }
+
+      spkNodes.forEach((node) => {
+        node.addEventListener('click', () => {
+          updateInspector(node.getAttribute('data-inspect'));
+        });
+      });
+
+      /* ----------------------------------------------------------------------
+         4. ZONING FILTER TABS
+         ---------------------------------------------------------------------- */
+      const filterTabs = document.querySelectorAll('[data-zone-filter]');
+      const zoneCards = document.querySelectorAll('.zone-card');
+
+      filterTabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          filterTabs.forEach((t) => t.classList.remove('active'));
+          tab.classList.add('active');
+          const filter = tab.getAttribute('data-zone-filter');
+
+          zoneCards.forEach((card) => {
+            const cats = card.getAttribute('data-zone-cat') || '';
+            if (filter === 'all' || cats.includes(filter)) {
+              card.classList.remove('hidden-zone');
+            } else {
+              card.classList.add('hidden-zone');
+            }
+          });
+        });
+      });
+
+      /* ----------------------------------------------------------------------
+         5. INTERACTIVE ROOM ACOUSTIC SIMULATOR
+         ---------------------------------------------------------------------- */
+      const simL = document.getElementById('simL');
+      const simW = document.getElementById('simW');
+      const simH = document.getElementById('simH');
+      const simRT = document.getElementById('simRT');
+      const simSeat = document.getElementById('simSeat');
+      const simFmtBtns = document.querySelectorAll('[data-sim-fmt]');
+
+      let currentFmt = '7.2.4';
+
+      simFmtBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          simFmtBtns.forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentFmt = btn.getAttribute('data-sim-fmt');
+          recalcRoom();
+        });
+      });
+
+      const animTimers = {};
+      function animateTextNumber(el, targetVal, decimals, suffix) {
+        const key = el.id;
+        if (animTimers[key]) cancelAnimationFrame(animTimers[key]);
+
+        const currentParsed = parseFloat(el.dataset.val ?? targetVal);
+        const startVal = isNaN(currentParsed) ? targetVal : currentParsed;
+        el.dataset.val = String(targetVal);
+
+        const duration = 220;
+        const startTime = performance.now();
+
+        function step(now) {
+          const progress = Math.min((now - startTime) / duration, 1);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const val = startVal + (targetVal - startVal) * eased;
+          el.textContent = val.toFixed(decimals) + suffix;
+          if (progress < 1) {
+            animTimers[key] = requestAnimationFrame(step);
+          } else {
+            el.textContent = targetVal.toFixed(decimals) + suffix;
+          }
+        }
+        animTimers[key] = requestAnimationFrame(step);
+      }
+
+      function recalcRoom() {
+        const L = parseFloat(simL.value);
+        const W = parseFloat(simW.value);
+        const H = parseFloat(simH.value);
+        const RT = parseFloat(simRT.value);
+        const seatPct = parseFloat(simSeat.value);
+
+        document.getElementById('valL').textContent = L.toFixed(1) + ' м';
+        document.getElementById('valW').textContent = W.toFixed(1) + ' м';
+        document.getElementById('valH').textContent = H.toFixed(1) + ' м';
+        document.getElementById('valRT').textContent = RT.toFixed(2) + ' с';
+
+        const rlpFromFront = L * (seatPct / 100);
+        const rearDist = L - rlpFromFront;
+        document.getElementById('valSeat').textContent = `${seatPct}% (${rlpFromFront.toFixed(2)} м)`;
+
+        const V = L * W * H;
+        const fSchroeder = 2000 * Math.sqrt(RT / V);
+        const c = 343;
+        const fL = c / (2 * L);
+        const fW = c / (2 * W);
+        const fH = c / (2 * H);
+
+        animateTextNumber(document.getElementById('outVol'), V, 1, ' м³');
+        animateTextNumber(document.getElementById('outSchroeder'), fSchroeder, 0, ' Гц');
+        animateTextNumber(document.getElementById('outRearDist'), rearDist, 2, ' м');
+        animateTextNumber(document.getElementById('outModeL'), fL, 1, ' Гц');
+        animateTextNumber(document.getElementById('outModeW'), fW, 1, ' Гц');
+        animateTextNumber(document.getElementById('outModeH'), fH, 1, ' Гц');
+
+        // Screen Diagonal (45 deg horizontal FOV => Screen width ~ 0.828 * viewing distance, 16:9 diag ~ width * 1.147 / 0.0254)
+        const viewDist = Math.max(rlpFromFront - 0.35, 1.8);
+        const idealWidthM = Math.min(viewDist * 0.828, W - 0.6);
+        const diagInches = Math.round((idealWidthM * 1.147) / 0.0254);
+        document.getElementById('outScreen').textContent = `Экран (45° FOV): ~${diagInches}"`;
+
+        // Proportions Check
+        const rL = (L / H).toFixed(2);
+        const rW = (W / H).toFixed(2);
+        document.getElementById('outRatio').textContent = `Пропорции: ${rL} : ${rW} : 1`;
+
+        const ratioBadge = document.getElementById('outRatioBadge');
+        const lwDiff = Math.abs(L - W);
+        const lhMult = Math.abs(L / H - 2.0);
+        const whDiff = Math.abs(W - H);
+
+        if (lwDiff < 0.35 || whDiff < 0.25 || lhMult < 0.12) {
+          ratioBadge.className = 'badge badge-bad';
+          ratioBadge.textContent = 'Риск совпадения мод!';
+        } else if (L <= W) {
+          ratioBadge.className = 'badge badge-warn';
+          ratioBadge.textContent = 'Длина меньше ширины';
+        } else {
+          ratioBadge.className = 'badge badge-ok';
+          ratioBadge.textContent = 'Удачные пропорции';
+        }
+
+        // Rear wall verdict & Seating Check
+        const rearVerdictEl = document.getElementById('outRearVerdict');
+        if (Math.abs(seatPct - 50) <= 3) {
+          rearVerdictEl.innerHTML = `<strong style="color: var(--status-bad);">ОПАСНО (50% длины):</strong> вы сидите точно в узле первой продольной моды (${fL.toFixed(1)} Гц) — здесь будет глубокий неустранимый провал баса. Сдвиньте ряд к 60%–66%!`;
+        } else if (rearDist < 0.8) {
+          rearVerdictEl.innerHTML = `<strong style="color: var(--status-bad);">Критично близко к тылу (${rearDist.toFixed(2)} м):</strong> вы находитесь в пучности давления мод (< 0.8 м по RP22). Срочно подвиньте кресла вперед и ставьте на заднюю стену <strong>ТОЛЬКО глубокий поглотитель 200–300 мм</strong>. Диффузоры запрещены!`;
+        } else if (rearDist < 1.2) {
+          rearVerdictEl.innerHTML = `<strong style="color: var(--status-warn);">Близкая посадка (${rearDist.toFixed(2)} м):</strong> на заднюю стену ставьте <strong>ТОЛЬКО широкополосный поглотитель 150–300 мм</strong> и угловые бас-ловушки. Расстояния не хватит для работы диффузора.`;
+        } else if (rearDist < 1.6) {
+          rearVerdictEl.innerHTML = `<strong style="color: var(--accent-1);">Пограничная зона (${rearDist.toFixed(2)} м):</strong> оптимально применить гибридные <strong>BAD-панели</strong> (поглощают НЧ/СЧ и мягко рассеивают ВЧ) + угловые бас-ловушки.`;
+        } else {
+          rearVerdictEl.innerHTML = `<strong style="color: var(--status-ok);">Идеальная дистанция (${rearDist.toFixed(2)} м):</strong> точка RLP вне пограничного гула. На тыловой стене эффективно сработают <strong>2D Skyline диффузоры</strong> с угловыми бас-ловушками.`;
+        }
+
+        // Surface area & Sub advice
+        const surfaceArea = 2 * (L * H + W * H) + (L * W);
+        const treatMin = (surfaceArea * 0.28).toFixed(1);
+        const treatMax = (surfaceArea * 0.40).toFixed(1);
+        const subAdvice = currentFmt === '5.1.2'
+          ? 'минимум 2 сабвуфера (центр фронта и тыла)'
+          : currentFmt === '7.2.4'
+            ? '2–4 сабвуфера (противоположные стены или DBA)'
+            : '4 сабвуфера (SBA / DBA / Trinnov WaveForming для 2 рядов)';
+
+        document.getElementById('outTreatArea').textContent =
+          `Площадь стен+потолка ≈ ${surfaceArea.toFixed(0)} м² • Активная отделка (28–40%): ${treatMin}–${treatMax} м² • Рекомендуемо для ${currentFmt}: ${subAdvice}.`;
+      }
+
+      [simL, simW, simH, simRT, simSeat].forEach((input) => {
+        input.addEventListener('input', recalcRoom);
+      });
+
+      /* ----------------------------------------------------------------------
+         6. INTERSECTION OBSERVER (REVEAL & ACTIVE NAV)
+         ---------------------------------------------------------------------- */
+      const revealEls = document.querySelectorAll('.reveal');
+      if ('IntersectionObserver' in window) {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              observer.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+
+        revealEls.forEach((el) => observer.observe(el));
+
+        // Active Nav Link highlight
+        const sections = document.querySelectorAll('section[id]');
+        const navLinks = document.querySelectorAll('.nav-link');
+        const navObserver = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const id = entry.target.getAttribute('id');
+              navLinks.forEach((link) => {
+                link.classList.toggle('active', link.getAttribute('href') === '#' + id);
+              });
+            }
+          });
+        }, { rootMargin: '-40% 0px -50% 0px' });
+
+        sections.forEach((sec) => navObserver.observe(sec));
+      } else {
+        revealEls.forEach((el) => el.classList.add('is-visible'));
+      }
+
+      // Initialize dynamic modules
+      window.addEventListener('DOMContentLoaded', () => {
+        initCharts();
+        recalcRoom();
+      });
+    })();
+  </script>
+</body>
+</html>
