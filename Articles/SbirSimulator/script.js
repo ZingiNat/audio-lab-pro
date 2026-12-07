@@ -144,14 +144,25 @@ function reflectionCosTheta(img, s, l) {
   return len > 1e-6 ? vz / len : 0;
 }
 
-/** Направленность АС: дифракция на баффле + внеосевое сужение (ka). */
+/** Направленность АС: дифракция на баффле + внеосевое сужение (ka) для твитера/СЧ. */
 function speakerDirectivity(cosTheta, f) {
-  const u = clamp((1 - cosTheta) * 0.5, 0, 1); // 0 = ось (+Z), 1 = тыл (−Z)
-  const baffle = 1 / Math.sqrt(1 + Math.pow((u * f) / BAFFLE_STEP_FREQ, 2));
+  const u = clamp((1 - cosTheta) * 0.5, 0, 1); // 0 = ось (0°), 0.5 = 90°, 1 = тыл (180°)
+  const baffle = 1 / Math.sqrt(1 + Math.pow((u * f) / 480, 2));
   const sinFront = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(cosTheta, 0), 2)));
-  const kaSin = ((2 * Math.PI * f * SPEAKER_RADIUS_EFF) / SPEED_OF_SOUND) * sinFront;
-  const beaming = 1 / Math.sqrt(1 + Math.pow(0.42 * kaSin, 2));
-  return Math.max(0.12, baffle * beaming);
+  const kaSin = ((2 * Math.PI * f * 0.028) / SPEED_OF_SOUND) * sinFront;
+  const beaming = 1 / Math.sqrt(1 + Math.pow(0.62 * kaSin, 2));
+  const floor = 0.07 + 0.12 * (1 - u); // −14 дБ сбоку до −23 дБ за корпусом
+  return Math.max(floor, baffle * beaming);
+}
+
+/** Внеосевой угол (°) от акустической оси (+Z) до слушателя. */
+function listenerOffAxisDeg() {
+  const s = state.speaker;
+  const l = state.listener;
+  const rawR0 = Math.hypot(l.x - s.x, l.y - s.y, l.z - s.z);
+  if (rawR0 < 1e-4) return 0;
+  const cos0 = clamp((l.z - s.z) / rawR0, -1, 1);
+  return Math.acos(cos0) * (180 / Math.PI);
 }
 
 /** Частотно-зависимый коэффициент отражения стены за АС. */
@@ -198,11 +209,14 @@ function computeCurve() {
   const s = state.speaker;
   const l = state.listener;
 
-  const r0 = Math.hypot(l.x - s.x, l.y - s.y, l.z - s.z);
+  const rawR0 = Math.hypot(l.x - s.x, l.y - s.y, l.z - s.z);
+  const r0 = Math.max(0.25, rawR0);
+  const cosDirect = rawR0 > 1e-4 ? clamp((l.z - s.z) / rawR0, -1, 1) : 1;
+
   const images = buildImageSources().map((img) => ({
     key: img.key,
     R: img.R,
-    ri: Math.hypot(l.x - img.x, l.y - img.y, l.z - img.z),
+    ri: Math.max(0.25, Math.hypot(l.x - img.x, l.y - img.y, l.z - img.z)),
     cosTheta: reflectionCosTheta(img, s, l),
   }));
 
@@ -213,7 +227,8 @@ function computeCurve() {
     const f = freqs[i];
     const w = (2 * Math.PI * f) / SPEED_OF_SOUND;
 
-    let re = invR0;
+    // Прямой луч с учётом внеосевого угла (нормирован к осевому 0 дБ)
+    let re = speakerDirectivity(cosDirect, f) * invR0;
     let im = 0;
 
     for (let k = 0; k < images.length; k++) {
@@ -594,14 +609,18 @@ const UI = (() => {
     return Math.min(state.speaker.x, ROOM.w - state.speaker.x);
   }
 
-  function syncControls() {
-    inDistance.value = state.speaker.z.toFixed(2);
-    inSide.value = sideDist().toFixed(2);
-    inHeight.value = state.speaker.y.toFixed(2);
+function syncOutputs() {
+    if (outDistance) outDistance.textContent = `${state.speaker.z.toFixed(2)} м`;
+    if (outSide) outSide.textContent = `${sideDist().toFixed(2)} м`;
+    if (outHeight) outHeight.textContent = `${state.speaker.y.toFixed(2)} м`;
+  }
 
-    outDistance.textContent = `${state.speaker.z.toFixed(2)} м`;
-    outSide.textContent = `${sideDist().toFixed(2)} м`;
-    outHeight.textContent = `${state.speaker.y.toFixed(2)} м`;
+  function syncControls() {
+    if (inDistance) inDistance.value = state.speaker.z.toFixed(2);
+    if (inSide) inSide.value = sideDist().toFixed(2);
+    if (inHeight) inHeight.value = state.speaker.y.toFixed(2);
+
+    syncOutputs();
 
     segButtons.forEach((b) => {
       const isAll = b.dataset.boundaries === 'all';
@@ -632,26 +651,36 @@ const UI = (() => {
     elNull.nextElementSibling.textContent = f1 >= 1000 ? 'кГц' : 'Гц';
     elDepth.textContent = `${minDb < 0 ? '−' : '+'}${Math.abs(minDb).toFixed(0)}`;
 
-    hudText.textContent = `d\u00A0=\u00A0${d.toFixed(2)}\u00A0м · б.\u00A0${sideDist().toFixed(2)}\u00A0м · f₁\u00A0=\u00A0${
+    const angleDeg = Math.round(listenerOffAxisDeg());
+    hudText.textContent = `d\u00A0=\u00A0${d.toFixed(2)}\u00A0м · θ\u00A0=\u00A0${angleDeg}° · f₁\u00A0=\u00A0${
       f1 >= 1000 ? (f1 / 1000).toFixed(2) + '\u00A0кГц' : Math.round(f1) + '\u00A0Гц'
     }`;
   }
 
-  inDistance.addEventListener('input', () => {
-    state.speaker.z = parseFloat(inDistance.value);
-    onInput('distance');
-  });
+if (inDistance) {
+    inDistance.addEventListener('input', () => {
+      state.speaker.z = parseFloat(inDistance.value);
+      syncOutputs();
+      onInput('distance');
+    });
+  }
 
-  inSide.addEventListener('input', () => {
-    const val = parseFloat(inSide.value);
-    state.speaker.x = state.speaker.x <= ROOM.w / 2 ? val : ROOM.w - val;
-    onInput('side');
-  });
+  if (inSide) {
+    inSide.addEventListener('input', () => {
+      const val = parseFloat(inSide.value);
+      state.speaker.x = state.speaker.x <= ROOM.w / 2 ? val : ROOM.w - val;
+      syncOutputs();
+      onInput('side');
+    });
+  }
 
-  inHeight.addEventListener('input', () => {
-    state.speaker.y = parseFloat(inHeight.value);
-    onInput('height');
-  });
+  if (inHeight) {
+    inHeight.addEventListener('input', () => {
+      state.speaker.y = parseFloat(inHeight.value);
+      syncOutputs();
+      onInput('height');
+    });
+  }
 
   segButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1230,10 +1259,10 @@ const Viewer = (() => {
       if (raycaster.ray.intersectPlane(dragPlane, p)) {
         if (dragTarget === 'speaker') {
           state.speaker.x = clamp(p.x, 0.25, ROOM.w - 0.25);
-          state.speaker.z = clamp(p.z, 0.10, Math.min(3.00, state.listener.z - 0.80));
+          state.speaker.z = clamp(p.z, 0.10, 3.00);
         } else if (dragTarget === 'listener') {
-          state.listener.x = clamp(p.x, 0.30, ROOM.w - 0.30);
-          state.listener.z = clamp(p.z, Math.max(1.50, state.speaker.z + 0.80), ROOM.d - 0.25);
+          state.listener.x = clamp(p.x, 0.25, ROOM.w - 0.25);
+          state.listener.z = clamp(p.z, 0.20, ROOM.d - 0.25);
         }
         UI.syncControls();
         UI.notify();
