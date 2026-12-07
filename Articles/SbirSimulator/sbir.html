@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ru" data-theme="dark" data-theme-pref="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SBIR-симулятор — как стена формирует АЧХ</title>
+<meta name="description" content="Интерактивный 3D-симулятор эффекта SBIR: передвигайте акустическую систему по комнате и наблюдайте, как меняется амплитудно-частотная характеристика.">
+<meta name="color-scheme" content="dark light">
+
+<!-- Anti-FOUC: тема выставляется до парсинга CSS -->
+<script>
+(function () {
+  try {
+    var pref = localStorage.getItem('sbir-theme') || 'dark';
+    if (pref !== 'dark' && pref !== 'light' && pref !== 'system') pref = 'dark';
+    var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var theme = pref === 'system' ? (sysDark ? 'dark' : 'light') : pref;
+    var root = document.documentElement;
+    root.setAttribute('data-theme', theme);
+    root.setAttribute('data-theme-pref', pref);
+    root.style.colorScheme = theme;
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.style.colorScheme = 'dark';
+  }
+})();
+</script>
+
+<link rel="stylesheet" href="styles.css">
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand__mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+        <path d="M3 20V9l6 3 3-8 3 8 6-3v11"/>
+      </svg>
+    </span>
+    <div class="brand__text">
+      <p class="brand__title">SBIR-симулятор</p>
+      <p class="brand__sub">Speaker&nbsp;Boundary&nbsp;Interference&nbsp;Response</p>
+    </div>
+  </div>
+
+  <div class="theme-switch" role="group" aria-label="Тема оформления">
+    <button type="button" data-theme-choice="dark" aria-pressed="true" aria-label="Тёмная тема" title="Тёмная">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+      </svg>
+    </button>
+    <button type="button" data-theme-choice="light" aria-pressed="false" aria-label="Светлая тема" title="Светлая">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2"/>
+        <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/>
+      </svg>
+    </button>
+    <button type="button" data-theme-choice="system" aria-pressed="false" aria-label="Системная тема" title="Как в системе">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4.5" width="18" height="12" rx="2"/>
+        <path d="M8.5 20.5h7M12 16.5v4"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main>
+
+  <section class="stage" aria-label="Симулятор SBIR">
+
+    <!-- ── 3D-сцена ───────────────────────────────────────── -->
+    <div class="viewer" id="viewer">
+      <div class="viewer__canvas" id="scene"></div>
+
+      <div class="viewer__hud" id="hud" aria-live="polite">
+        <span class="hud__dot" aria-hidden="true"></span>
+        <span id="hud-text">d&nbsp;=&nbsp;1.00&nbsp;м</span>
+      </div>
+
+      <p class="viewer__hint">Перетащите АС или слушателя · колесо&nbsp;— масштаб · ЛКМ&nbsp;— вращение</p>
+
+      <div class="viewer__fallback" id="viewer-fallback" hidden>
+        <p class="viewer__fallback-title">3D-сцена недоступна</p>
+        <p id="viewer-fallback-msg">Не удалось инициализировать WebGL или загрузить Three.js. Расчёты и график АЧХ работают в полном объёме.</p>
+      </div>
+    </div>
+
+    <!-- ── Панель управления и график ─────────────────────── -->
+    <aside class="panel" aria-label="Расчёты и управление">
+
+      <dl class="metrics">
+        <div class="metric">
+          <dt>До стены</dt>
+          <dd><span class="metric__value" id="m-dist">1.00</span><small>м</small></dd>
+        </div>
+        <div class="metric metric--accent">
+          <dt>Первая отмена</dt>
+          <dd><span class="metric__value" id="m-null">86</span><small>Гц</small></dd>
+        </div>
+        <div class="metric metric--warn">
+          <dt title="Максимальный провал в SBIR-зоне 20–400 Гц">Провал (НЧ)</dt>
+          <dd><span class="metric__value" id="m-depth">−9</span><small>дБ</small></dd>
+        </div>
+      </dl>
+
+      <figure class="chart">
+        <figcaption class="chart__head">
+          <span class="chart__title">АЧХ · f<sub>s</sub>&nbsp;≈&nbsp;149&nbsp;Гц</span>
+          <span class="chart__legend">
+            <span class="legend-item"><i class="legend-line legend-line--main" aria-hidden="true"></i>сумма</span>
+            <span class="legend-item"><i class="legend-line legend-line--null" aria-hidden="true"></i>f₁</span>
+          </span>
+        </figcaption>
+        <div class="chart__wrap" id="chart-wrap">
+          <canvas id="chart" role="img" aria-label="График амплитудно-частотной характеристики в диапазоне 20 Гц — 20 кГц"></canvas>
+          <div class="chart__tip" id="chart-tip" hidden></div>
+        </div>
+      </figure>
+
+      <div class="controls">
+        <div class="control">
+          <div class="control__head">
+            <label for="ctl-distance">До фронтальной стены</label>
+            <output id="out-distance" for="ctl-distance">1.00 м</output>
+          </div>
+          <input type="range" id="ctl-distance" min="0.10" max="3.00" step="0.01" value="1.00">
+        </div>
+
+        <div class="control">
+          <div class="control__head">
+            <label for="ctl-side">До боковой стены</label>
+            <output id="out-side" for="ctl-side">2.50 м</output>
+          </div>
+          <input type="range" id="ctl-side" min="0.25" max="2.50" step="0.01" value="2.50">
+        </div>
+
+        <div class="control">
+          <div class="control__head">
+            <label for="ctl-height">Высота акустической оси</label>
+            <output id="out-height" for="ctl-height">0.95 м</output>
+          </div>
+          <input type="range" id="ctl-height" min="0.40" max="2.00" step="0.01" value="0.95">
+        </div>
+
+        <div class="control">
+          <div class="control__head">
+            <span id="lbl-boundaries">Границы комнаты</span>
+          </div>
+          <div class="segmented" role="group" aria-labelledby="lbl-boundaries">
+            <button type="button" data-boundaries="front" aria-pressed="true">За&nbsp;АС</button>
+            <button type="button" data-boundaries="all" aria-pressed="false">Все 6</button>
+          </div>
+        </div>
+
+        <div class="control control--wide">
+          <div class="control__head">
+            <span id="lbl-treatment">Поглощение стены за&nbsp;АС</span>
+          </div>
+          <div class="segmented segmented--3" role="group" aria-labelledby="lbl-treatment">
+            <button type="button" data-treatment="none" aria-pressed="true">Нет</button>
+            <button type="button" data-treatment="thin" aria-pressed="false">50&nbsp;мм</button>
+            <button type="button" data-treatment="thick" aria-pressed="false">250&nbsp;мм</button>
+          </div>
+        </div>
+
+        <div class="control control--wide">
+          <div class="control__head">
+            <span id="lbl-smoothing">Сглаживание АЧХ</span>
+          </div>
+          <div class="segmented segmented--3" role="group" aria-labelledby="lbl-smoothing">
+            <button type="button" data-smoothing="0" aria-pressed="true">Нет</button>
+            <button type="button" data-smoothing="6" aria-pressed="false">1/6&nbsp;окт.</button>
+            <button type="button" data-smoothing="3" aria-pressed="false">1/3&nbsp;окт.</button>
+          </div>
+        </div>
+
+        <button type="button" class="btn-reset control--wide" id="btn-reset">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7"/>
+            <path d="M3 4.5V9h4.5"/>
+          </svg>
+          Сбросить
+        </button>
+      </div>
+
+    </aside>
+  </section>
+
+  <!-- ── Пояснение ──────────────────────────────────────── -->
+  <section class="explainer" aria-labelledby="explainer-title">
+    <div class="explainer__inner">
+      <p class="eyebrow">Физика явления</p>
+      <h1 id="explainer-title">Почему стена за колонкой «съедает» бас</h1>
+
+      <p class="lead">
+        Звук от акустической системы попадает к слушателю двумя путями: напрямую и отразившись от ближайшей стены.
+        Отражённая волна проходит лишние <strong>2d</strong> метров (туда и обратно) и возвращается в противофазе
+        на тех частотах, где этот лишний путь равен нечётному числу полуволн.
+      </p>
+
+      <div class="cards">
+        <article class="card">
+          <h2>Формула</h2>
+          <p class="formula">f<sub>1</sub> = c / (2·Δr)</p>
+          <p>Точная отмена по разности хода <span class="nowrap">Δr = r<sub>img</sub> − r<sub>0</sub></span>.
+            При нормальном падении <span class="nowrap">Δr = 2d</span>, что даёт классическое
+            <span class="nowrap">f<sub>1</sub> = c / (4·d)</span>.</p>
+        </article>
+
+        <article class="card">
+          <h2>Правило асимметрии</h2>
+          <p>Не ставьте АС на равном расстоянии от пола, боковой и фронтальной стен: иначе их провалы
+            сложатся на одной частоте. Разносите расстояния так, чтобы отмена от стены за&nbsp;АС ушла
+            ниже кроссовера сабвуфера или выше 250&nbsp;Гц под эффективный поглотитель.</p>
+        </article>
+
+        <article class="card">
+          <h2>Почему поролон не спасает</h2>
+          <p>Пористая панель работает эффективно при толщине от λ/4. На 100&nbsp;Гц четверть волны —
+            86&nbsp;см, поэтому тонкий слой 50&nbsp;мм глушит только СЧ/ВЧ. Для коррекции SBIR на мидбасе
+            нужны широкополосные поглотители от 200–300&nbsp;мм или встройка АС заподлицо (flush-mount).</p>
+        </article>
+      </div>
+
+      <p class="footnote">
+        Модель: монитор шириной 0,24&nbsp;м с учётом бафл-степа и внеосевой направленности (ka) в объёме
+        5,0&nbsp;×&nbsp;2,8&nbsp;×&nbsp;6,4&nbsp;м (V&nbsp;=&nbsp;89,6&nbsp;м³, f<sub>s</sub>&nbsp;≈&nbsp;149&nbsp;Гц при RT<sub>60</sub>&nbsp;≈&nbsp;0,5&nbsp;с),
+        метод мнимых источников 1-го порядка, базовое отражение 0,90&nbsp;(стены)&nbsp;/&nbsp;0,80&nbsp;(пол)&nbsp;/&nbsp;0,75&nbsp;(потолок),
+        c&nbsp;=&nbsp;343&nbsp;м/с. Уровень 0&nbsp;дБ соответствует прямому звуку АС без отражений.
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<noscript>
+  <p class="noscript">Для работы симулятора включите JavaScript.</p>
+</noscript>
+
+<script type="module" src="script.js"></script>
+</body>
+</html>
