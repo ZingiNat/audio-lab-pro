@@ -592,93 +592,199 @@ input[type="range"]::-moz-range-thumb {
 .btn-reset:hover { color: var(--text-primary); border-color: var(--border-strong); }
 .btn-reset:active { transform: scale(.98); }
 
-/* ─── Пояснение ──────────────────────────────────────────── */
+/* ─── Пояснение (Fullscreen Editorial / Spatial) ─────────── */
 .explainer {
-  padding: clamp(48px, 8vw, 110px) clamp(16px, 5vw, 64px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: calc(100dvh - var(--topbar-h));
+  padding: clamp(56px, 7vh, 96px) clamp(20px, 5vw, 72px);
+  padding-left: max(clamp(20px, 5vw, 72px), env(safe-area-inset-left));
+  padding-right: max(clamp(20px, 5vw, 72px), env(safe-area-inset-right));
   border-top: 1px solid var(--border);
+  overflow: hidden;
 }
 
 .explainer__inner {
-  max-width: 1080px;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: min(1440px, 100%);
   margin: 0 auto;
 }
 
 .eyebrow {
-  font-size: .72rem;
-  font-weight: 650;
-  letter-spacing: .12em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(.78rem, 1vw, .88rem);
+  font-weight: 680;
+  letter-spacing: .14em;
   text-transform: uppercase;
   color: var(--accent);
-  margin-bottom: 12px;
+  margin-bottom: clamp(14px, 2vh, 22px);
 }
 
 .explainer h1 {
-  font-size: clamp(1.7rem, 4.2vw, 3rem);
-  font-weight: 700;
-  letter-spacing: -.032em;
-  line-height: 1.08;
-  max-width: 22ch;
+  font-size: clamp(2.15rem, 5.1vw, 4.35rem);
+  font-weight: 720;
+  letter-spacing: -.036em;
+  line-height: 1.04;
+  max-width: 19ch;
   text-wrap: balance;
 }
 
 .lead {
-  margin-top: 20px;
-  max-width: 68ch;
-  font-size: clamp(.98rem, 1.4vw, 1.1rem);
-  line-height: 1.65;
+  margin-top: clamp(20px, 2.8vh, 32px);
+  max-width: 60ch;
+  font-size: clamp(1.08rem, 1.6vw, 1.36rem);
+  line-height: 1.62;
   color: var(--text-secondary);
 }
-.lead strong { color: var(--text-primary); font-weight: 640; }
+.lead strong { color: var(--text-primary); font-weight: 650; }
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 14px;
-  margin-top: clamp(28px, 4vw, 48px);
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: clamp(16px, 2vw, 26px);
+  margin-top: clamp(32px, 4.8vh, 58px);
 }
 
 .card {
-  padding: 20px 22px 22px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(24px, 2.6vw, 36px);
+  border-radius: 22px;
+  transition: transform .28s var(--ease), border-color .28s var(--ease), box-shadow .28s var(--ease);
 }
 
 .card h2 {
-  font-size: .76rem;
-  font-weight: 650;
-  letter-spacing: .08em;
+  font-size: clamp(.78rem, .95vw, .88rem);
+  font-weight: 680;
+  letter-spacing: .11em;
   text-transform: uppercase;
   color: var(--text-tertiary);
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 
 .card p {
-  font-size: .92rem;
-  line-height: 1.6;
+  font-size: clamp(.98rem, 1.15vw, 1.1rem);
+  line-height: 1.64;
   color: var(--text-secondary);
 }
-.card p + p { margin-top: 10px; }
+.card p + p { margin-top: 12px; }
 
 .formula {
   font-family: var(--font-mono);
-  font-size: 1.15rem !important;
-  font-weight: 600;
+  font-size: clamp(1.32rem, 2vw, 1.72rem) !important;
+  font-weight: 640;
   color: var(--accent) !important;
-  letter-spacing: .01em;
-  margin-bottom: 10px;
+  letter-spacing: -.01em;
+  margin-bottom: 12px;
 }
-.formula sub { font-size: .68em; }
+.formula sub { font-size: .66em; }
 
 .footnote {
-  margin-top: clamp(28px, 4vw, 44px);
-  padding-top: 20px;
+  margin-top: clamp(32px, 4.6vh, 54px);
+  padding-top: 22px;
   border-top: 1px solid var(--border);
-  max-width: 78ch;
-  font-size: .78rem;
-  line-height: 1.6;
+  max-width: 88ch;
+  font-size: clamp(.84rem, 1vw, .94rem);
+  line-height: 1.64;
   color: var(--text-tertiary);
+}
+
+/* ── Premium Dark: Spatial & Glassmorphism 2.0 ── */
+[data-theme="dark"] .explainer {
+  background:
+    radial-gradient(960px 560px at 14% 18%, rgba(90, 209, 200, .11), transparent 62%),
+    radial-gradient(840px 520px at 88% 82%, rgba(240, 136, 90, .09), transparent 60%),
+    linear-gradient(180deg, rgba(16, 21, 30, .45) 0%, rgba(10, 12, 16, .92) 100%);
+}
+
+[data-theme="dark"] .explainer .eyebrow {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(90, 209, 200, .1);
+  border: 1px solid rgba(90, 209, 200, .25);
+  box-shadow: 0 0 24px -8px rgba(90, 209, 200, .45);
+}
+
+[data-theme="dark"] .explainer h1 {
+  background: linear-gradient(135deg, #f5f8ff 0%, #dce6f5 52%, #9db2cc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-theme="dark"] .explainer .card {
+  background: linear-gradient(155deg, rgba(255, 255, 255, .062) 0%, rgba(255, 255, 255, .018) 100%);
+  border: 1px solid rgba(255, 255, 255, .11);
+  backdrop-filter: blur(22px) saturate(155%);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, .14) inset,
+    0 24px 56px -28px rgba(0, 0, 0, .85);
+}
+
+[data-theme="dark"] .explainer .card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(90, 209, 200, .34);
+  box-shadow:
+    0 1px 0 0 rgba(255, 255, 255, .2) inset,
+    0 28px 64px -26px rgba(0, 0, 0, .92),
+    0 0 36px -18px rgba(90, 209, 200, .32);
+}
+
+[data-theme="dark"] .explainer .formula {
+  text-shadow: 0 0 22px rgba(90, 209, 200, .32);
+}
+
+/* ── Premium Light: Clean Neo-Minimalism & Editorial ── */
+[data-theme="light"] .explainer {
+  background: #f8f7f4;
+  border-top-color: rgba(16, 24, 40, .12);
+}
+
+[data-theme="light"] .explainer .eyebrow {
+  color: #0b7a70;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid rgba(11, 122, 112, .35);
+}
+
+[data-theme="light"] .explainer h1 {
+  color: #0e131b;
+}
+
+[data-theme="light"] .explainer .lead {
+  color: #3f4a5a;
+}
+
+[data-theme="light"] .explainer .card {
+  background: #ffffff;
+  border: 1px solid rgba(16, 24, 40, .1);
+  border-top: 2px solid rgba(16, 24, 40, .16);
+  border-radius: 14px;
+  box-shadow: 0 18px 44px -30px rgba(16, 24, 40, .18);
+}
+
+[data-theme="light"] .explainer .card:hover {
+  transform: translateY(-2px);
+  border-top-color: #0b7a70;
+  box-shadow: 0 22px 50px -28px rgba(16, 24, 40, .24);
+}
+
+[data-theme="light"] .explainer .card h2 {
+  color: #5b6677;
+}
+
+[data-theme="light"] .explainer .card p {
+  color: #3f4a5a;
+}
+
+[data-theme="light"] .explainer .formula {
+  color: #0b7a70 !important;
 }
 
 .noscript {
