@@ -6,17 +6,16 @@
     <title>AudioLab Pro: симулятор кроссоверов и FFT анализатор спектра (RTA) онлайн</title>
     <meta name="description" content="Универсальная аудиолаборатория в браузере. Проектируйте кроссоверы (Линквица-Райли, Баттерворта) с графиками АЧХ/ФЧХ и анализируйте звук в реальном времени через микрофон (FFT/RTA). Генератор тонов и шумов, калькулятор SPL. Профессиональный инструмент для инженеров и энтузиастов.">    
     
-    <link rel="icon" type="image/png" href="/favicon/favicon-96x96.png" sizes="96x96" />
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="shortcut icon" href="favicon.ico" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" href="./favicon/favicon-96x96.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="shortcut icon" href="./favicon.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./favicon/apple-touch-icon.png" />
     <link rel="manifest" href="./favicon/site.webmanifest" />
-      
-<!-- Обязательно: Hammer.js для жестов -->
+    
+<!-- Сначала Chart.js (фиксированная UMD-сборка v4), затем Hammer.js и только потом плагин зума -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hammer.js/2.0.8/hammer.min.js"></script>
-<!-- Плагин зума для Chart.js -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-zoom/2.0.1/chartjs-plugin-zoom.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;700&family=Teko:wght@300;400;500;600&family=IBM+Plex+Mono:wght@300;400;500&display=swap" rel="stylesheet">
