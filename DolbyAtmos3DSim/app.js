@@ -436,12 +436,14 @@ const StateStorage = (() => {
       };
     }
 
+    const toFinite = (val, fallback) => (Number.isFinite(Number(val)) ? Number(val) : fallback);
+
     if (saved.mlp && typeof saved.mlp === 'object') {
       state.mlp = clampNodeToRoom(
         {
-          x: Number(saved.mlp.x) || 0,
-          y: Number(saved.mlp.y) || (-state.H / 2 + 1.12),
-          z: Number(saved.mlp.z) || 0
+          x: toFinite(saved.mlp.x, 0),
+          y: toFinite(saved.mlp.y, -state.H / 2 + 1.12),
+          z: toFinite(saved.mlp.z, 0)
         },
         'mlp',
         state.L,
@@ -458,7 +460,11 @@ const StateStorage = (() => {
           restored[id] = {
             id,
             ...clampNodeToRoom(
-              { x: Number(sp.x) || 0, y: Number(sp.y) || 0, z: Number(sp.z) || 0 },
+              {
+                x: toFinite(sp.x, 0),
+                y: toFinite(sp.y, 0),
+                z: toFinite(sp.z, 0)
+              },
               DOLBY_SPECS[id].role,
               state.L,
               state.W,
@@ -961,6 +967,10 @@ const UIController = (() => {
         btn.classList.toggle('is-active', on);
         if (btn.hasAttribute('aria-pressed')) btn.setAttribute('aria-pressed', String(on));
       }
+    });
+
+    document.querySelectorAll('.preset-btn[data-preset]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.preset === state.activePreset);
     });
 
     renderOpeningsList();
@@ -2209,16 +2219,17 @@ const UIController = (() => {
       btn.addEventListener('click', () => {
         const pKey = btn.dataset.preset;
         const cfg = PRESETS[pKey];
-        Object.assign(state, cfg, {
-          openings: JSON.parse(JSON.stringify(cfg.openings || [])),
+        if (!cfg) return;
+        const cfgClone = JSON.parse(JSON.stringify(cfg));
+        Object.assign(state, cfgClone, {
+          openings: cfgClone.openings || [],
           activePreset: pKey,
           compareRaw: false
         });
-        generateStandardDolbyPositions(cfg);
+        generateStandardDolbyPositions(cfgClone);
         el('compareRawBtn').classList.remove('is-raw');
         el('compareRawLabel').textContent = 'С отделкой';
-        document.querySelectorAll('.preset-btn[data-preset]').forEach(b => b.classList.remove('is-active'));
-        btn.classList.add('is-active');
+        renderUserPresetsSelect('');
         syncControlsFromState();
         recalculate();
         Viewport3D.triggerPulse();
@@ -2487,6 +2498,7 @@ function initSplitResizer() {
       generateStandardDolbyPositions(PRESETS.atmos714);
     }
     syncControlsFromState();
+    renderUserPresetsSelect('');
     initBindings();
     initSplitResizer();
     initRevealObserver();
