@@ -897,7 +897,7 @@
     }
 }
 
-<!-- ===== СТИЛИ ДЛЯ ВКЛАДКИ 5.1 CENTER REPLACER ===== -->
+/* ===== СТИЛИ ДЛЯ ВКЛАДКИ 5.1 CENTER REPLACER ===== */
 .cr-container {
     max-width: 100%;
     margin: 0;
@@ -2058,9 +2058,9 @@
                 <p>Моделирование активных и пассивных кроссоверов с анализом АЧХ, ФЧХ и импеданса.</p>
                 
                 <div class="preset-buttons">
-                    <button class="preset-btn active" onclick="setCrossoverMode('LR')">Linkwitz-Riley</button>
-                    <button class="preset-btn" onclick="setCrossoverMode('BW')">Butterworth</button>
-                    <button class="preset-btn" onclick="setCrossoverMode('Bessel')">Bessel</button>
+                    <button class="preset-btn active" onclick="setCrossoverMode('LR', this)">Linkwitz-Riley</button>
+                    <button class="preset-btn" onclick="setCrossoverMode('BW', this)">Butterworth</button>
+                    <button class="preset-btn" onclick="setCrossoverMode('Bessel', this)">Bessel</button>
                 </div>
                 
                 <div class="toggle-group">
@@ -2138,17 +2138,17 @@
                     <div class="spl-controls">
                         <div class="control-group">
                             <label>Мощность системы: <span id="val-power" class="value-display">100 Вт</span></label>
-                            <input type="range" id="spl-power" min="1" max="2000" value="100" oninput="updateSPL()">
+                            <input type="range" id="spl-power" min="1" max="2000" value="100">
                         </div>
                         
                         <div class="control-group">
                             <label>Чувствительность (дБ/Вт/м): <span id="val-sens" class="value-display">90 дБ</span></label>
-                            <input type="range" id="spl-sens" min="70" max="110" value="90" oninput="updateSPL()">
+                            <input type="range" id="spl-sens" min="70" max="110" value="90">
                         </div>
                         
                         <div class="control-group">
                             <label>Расстояние до слушателя: <span id="val-dist" class="value-display">5 м</span></label>
-                            <input type="range" id="spl-dist" min="0.5" max="50" step="0.5" value="5" oninput="updateSPL()">
+                            <input type="range" id="spl-dist" min="0.5" max="50" step="0.5" value="5">
                         </div>
                         
                         <div class="result-box">
@@ -4511,10 +4511,10 @@
             lpad: document.getElementById('lpad-vals')
         };
         
-        function setCrossoverMode(mode) {
+        function setCrossoverMode(mode, btn) {
             currentCrossoverMode = mode;
-            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-            event.target.classList.add('active');
+            document.querySelectorAll('.preset-buttons .preset-btn').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
             crossoverInputs.lock.checked = true; // Force lock when preset clicked
             updateCrossoverCalc();
         }
@@ -4534,10 +4534,10 @@
             if (type === 'LR') { // Q=0.5
                 L = R / (Math.PI * f) * 1000; 
                 C = 1 / (4 * Math.PI * f * R) * 1e6;
-            } else if (type === 'BW') { // Q=0.707
+            } else if (type === 'BW') { // Q=0.7071
                 L = (R * Math.sqrt(2)) / (2 * Math.PI * f) * 1000;
-                C = 1 / (Math.sqrt(2) * Math.PI * f * R) * 1e6;
-            } else { // Bessel (approx)
+                C = 1 / (2 * Math.sqrt(2) * Math.PI * f * R) * 1e6;
+            } else { // Bessel (Q=0.577)
                 L = (R / (2 * Math.PI * f * 0.577)) * 1000; 
                 C = 1 / (2 * Math.PI * f * R * 1.73) * 1e6;
             }
@@ -4577,7 +4577,7 @@
             
             // Run Sim
             const freqs = [];
-            for(let i=20; i<=20000; i*=1.1) freqs.push(i);
+            for(let i=20; i<=20000; i*=1.05) freqs.push(i);
 
                 const res = calculateSystem(freqs, { L1, C1, L2, C2, Att: att, Invert: crossoverInputs.invert.checked });
             
@@ -5019,39 +5019,7 @@ const CONFIG = {
         });
 
 
-        // =================== Вспомогательные глобальные функции для UI ===================
-        window.adjustValue = function(id, val) {
-            const input = document.getElementById(id);
-            if (!input) return;
-            let current = parseInt(input.value) || 0;
-            current = Math.max(0, current + val);
-            input.value = current;
-            input.dispatchEvent(new Event('input')); 
-        };
-
-        window.setPreset = function(id, val) {
-            const input = document.getElementById(id);
-            if (!input) return;
-            input.value = val;
-            input.dispatchEvent(new Event('input'));
-        };
-
-        window.shiftTime = function(seconds) {
-            const input = document.getElementById('crTestStart');
-            if (!input) return;
-            let parts = input.value.split(':').map(Number);
-            if (parts.length !== 3) parts = [0, 10, 0]; 
-            
-            let totalSeconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
-            totalSeconds = Math.max(0, totalSeconds + seconds);
-
-            const newH = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
-            const newM = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
-            const newS = String(totalSeconds % 60).padStart(2, '0');
-
-            input.value = `${newH}:${newM}:${newS}`;
-            input.dispatchEvent(new Event('input'));
-        };
+        // Глобальные функции adjustValue / setPreset / shiftTime определяются в модуле Center Replacer ниже
 
 // =================== ФУНКЦИОНАЛЬНОСТЬ: 5.1 & 7.1 CENTER REPLACER ===================
 (function() {
