@@ -724,7 +724,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     if (typeof state !== 'undefined') state.panelPriority = panelPriority;
     try { localStorage.setItem('atmos3d_panel_priority', panelPriority); } catch (_) {}
     syncPanelPriorityUI();
-    syncScene();
+    triggerRecalculateAndSync(false);
   }
 
   /* ------------------------------------------------------------------------
@@ -1141,28 +1141,10 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     }
   }
 
-  function resolvePanelCollisions(rawPanels, prioMode) {
-    const { L, W, H } = state;
-    const GAP = 0.018;
-    const WALL_MARGIN = 0.02;
+  function mapPanelsToRenderItems(resolvedPanels) {
+    const { L, W } = state;
     const TRAP_LEG = 0.44;
-    const MIN_PANEL_DIM = 0.18;
-    const baffleOff = state.baffleWall ? 0.17 : 0;
-
-    const getTrapPrio = () => 400;
-    const getPanelPrio = p => {
-      const isCloud = p.kind === 'cloud' || p.wall === 'ceiling';
-      if (prioMode === 'ceiling') {
-        if (isCloud) return 300;
-        if (p.kind === 'diffuser') return 200;
-        return 100;
-      }
-      if (p.kind === 'diffuser') return 300;
-      if (isCloud) return 100;
-      return 200;
-    };
-
-    const items = rawPanels.map((p, idx) => {
+    return resolvedPanels.map(p => {
       if (p.kind === 'basstrap') {
         const isFront = p.center[0] < 0;
         const isLeft = p.center[2] < 0;
@@ -1170,24 +1152,14 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         const cornerZ = isFront ? -L / 2 + 0.015 : L / 2 - 0.015;
         return {
           raw: p,
-          idx,
           isTrap: true,
           isCloud: false,
           wall: 'basstrap',
-          prio: getTrapPrio(),
           isFront,
           isLeft,
-          sX: isLeft ? 1 : -1,
-          sZ: isFront ? 1 : -1,
           w: TRAP_LEG,
           h: p.h,
-          pos: new THREE.Vector3(cornerX, p.center[1], cornerZ),
-          minX: isLeft ? cornerX : cornerX - TRAP_LEG,
-          maxX: isLeft ? cornerX + TRAP_LEG : cornerX,
-          minY: p.center[1] - p.h / 2,
-          maxY: p.center[1] + p.h / 2,
-          minZ: isFront ? cornerZ : cornerZ - TRAP_LEG,
-          maxZ: isFront ? cornerZ + TRAP_LEG : cornerZ
+          pos: new THREE.Vector3(cornerX, p.center[1], cornerZ)
         };
       }
 
@@ -1200,7 +1172,6 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         n.negate();
         u.negate();
       }
-
       const isCloud = p.kind === 'cloud' || p.wall === 'ceiling' || n.y < -0.7;
       let wall = 'ceiling';
       if (!isCloud) {
@@ -1209,349 +1180,12 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         else if (n.z > 0.7) wall = 'front';
         else wall = 'rear';
       }
-
       const depth = p.kind === 'diffuser'
         ? (hdEnabled ? 0.137 : 0.08)
         : (isCloud ? 0.06 : (p.matType === 'broadband' ? 0.095 : (p.matType === 'perforated' ? 0.045 : 0.024)));
 
-      return {
-        raw: p,
-        idx,
-        isTrap: false,
-        isCloud,
-        wall,
-        prio: getPanelPrio(p),
-        u,
-        v,
-        n,
-        w: p.w,
-        h: p.h,
-        depth,
-        pos,
-        halfX: 0,
-        halfY: 0,
-        halfZ: 0,
-        minX: 0, maxX: 0,
-        minY: 0, maxY: 0,
-        minZ: 0, maxZ: 0
-      };
+      return { raw: p, isTrap: false, isCloud, wall, w: p.w, h: p.h, depth, pos };
     });
-
-    const updateBounds = it => {
-      if (it.isTrap) {
-        it.minX = it.isLeft ? it.pos.x : it.pos.x - TRAP_LEG;
-        it.maxX = it.isLeft ? it.pos.x + TRAP_LEG : it.pos.x;
-        it.minY = it.pos.y - it.h / 2;
-        it.maxY = it.pos.y + it.h / 2;
-        it.minZ = it.isFront ? it.pos.z : it.pos.z - TRAP_LEG;
-        it.maxZ = it.isFront ? it.pos.z + TRAP_LEG : it.pos.z;
-        return;
-      }
-      it.halfX = 0.5 * (Math.abs(it.u.x) * it.w + Math.abs(it.v.x) * it.h);
-      it.halfY = 0.5 * (Math.abs(it.u.y) * it.w + Math.abs(it.v.y) * it.h);
-      it.halfZ = 0.5 * (Math.abs(it.u.z) * it.w + Math.abs(it.v.z) * it.h);
-
-      if (it.wall === 'left') {
-        it.minX = it.pos.x;
-        it.maxX = it.pos.x + it.depth;
-        it.minY = it.pos.y - it.halfY;
-        it.maxY = it.pos.y + it.halfY;
-        it.minZ = it.pos.z - it.halfZ;
-        it.maxZ = it.pos.z + it.halfZ;
-      } else if (it.wall === 'right') {
-        it.minX = it.pos.x - it.depth;
-        it.maxX = it.pos.x;
-        it.minY = it.pos.y - it.halfY;
-        it.maxY = it.pos.y + it.halfY;
-        it.minZ = it.pos.z - it.halfZ;
-        it.maxZ = it.pos.z + it.halfZ;
-      } else if (it.wall === 'front') {
-        it.minX = it.pos.x - it.halfX;
-        it.maxX = it.pos.x + it.halfX;
-        it.minY = it.pos.y - it.halfY;
-        it.maxY = it.pos.y + it.halfY;
-        it.minZ = it.pos.z;
-        it.maxZ = it.pos.z + it.depth;
-      } else if (it.wall === 'rear') {
-        it.minX = it.pos.x - it.halfX;
-        it.maxX = it.pos.x + it.halfX;
-        it.minY = it.pos.y - it.halfY;
-        it.maxY = it.pos.y + it.halfY;
-        it.minZ = it.pos.z - it.depth;
-        it.maxZ = it.pos.z;
-      } else {
-        it.minX = it.pos.x - it.halfX;
-        it.maxX = it.pos.x + it.halfX;
-        it.minY = it.pos.y - it.depth;
-        it.maxY = it.pos.y + 0.004;
-        it.minZ = it.pos.z - it.halfZ;
-        it.maxZ = it.pos.z + it.halfZ;
-      }
-    };
-
-    const clampItem = it => {
-      if (it.isTrap) {
-        it.h = Math.max(MIN_PANEL_DIM, Math.min(it.h, H - 0.04));
-        it.pos.y = Math.max(-H / 2 + it.h / 2 + 0.02, Math.min(H / 2 - it.h / 2 - 0.02, it.pos.y));
-        updateBounds(it);
-        return;
-      }
-      updateBounds(it);
-      if (it.wall === 'left' || it.wall === 'right') {
-        const minZ = -L / 2 + WALL_MARGIN + baffleOff + it.halfZ;
-        const maxZ = L / 2 - WALL_MARGIN - it.halfZ;
-        if (minZ <= maxZ) it.pos.z = Math.max(minZ, Math.min(maxZ, it.pos.z));
-        const minY = -H / 2 + 0.04 + it.halfY;
-        const maxY = H / 2 - WALL_MARGIN - it.halfY;
-        if (minY <= maxY) it.pos.y = Math.max(minY, Math.min(maxY, it.pos.y));
-      } else if (it.wall === 'front' || it.wall === 'rear') {
-        const minX = -W / 2 + WALL_MARGIN + it.halfX;
-        const maxX = W / 2 - WALL_MARGIN - it.halfX;
-        if (minX <= maxX) it.pos.x = Math.max(minX, Math.min(maxX, it.pos.x));
-        const minY = -H / 2 + 0.04 + it.halfY;
-        const maxY = H / 2 - WALL_MARGIN - it.halfY;
-        if (minY <= maxY) it.pos.y = Math.max(minY, Math.min(maxY, it.pos.y));
-      } else {
-        const minX = -W / 2 + WALL_MARGIN + it.halfX;
-        const maxX = W / 2 - WALL_MARGIN - it.halfX;
-        if (minX <= maxX) it.pos.x = Math.max(minX, Math.min(maxX, it.pos.x));
-        const minZ = -L / 2 + WALL_MARGIN + baffleOff + it.halfZ;
-        const maxZ = L / 2 - WALL_MARGIN - it.halfZ;
-        if (minZ <= maxZ) it.pos.z = Math.max(minZ, Math.min(maxZ, it.pos.z));
-        const minY = Math.max(-H / 2 + 1.85 + it.depth, H / 2 - 0.55);
-        const maxY = H / 2 - 0.02;
-        if (minY <= maxY) it.pos.y = Math.max(minY, Math.min(maxY, it.pos.y));
-      }
-      updateBounds(it);
-    };
-
-    // Подрезка одного края панели (collidingEdgeDir: +1 убираем с положительного края, -1 с отрицательного)
-    const trimEdge = (it, axis, cutAmount, collidingEdgeDir) => {
-      if (cutAmount <= 0.002) return;
-      if (it.isTrap) {
-        if (axis === 'y') {
-          const nextH = Math.max(MIN_PANEL_DIM, it.h - cutAmount);
-          const actual = it.h - nextH;
-          it.h = nextH;
-          it.pos.y -= collidingEdgeDir * actual * 0.5;
-          clampItem(it);
-        }
-        return;
-      }
-      const useW = Math.abs(it.u[axis]) >= Math.abs(it.v[axis]);
-      const curDim = useW ? it.w : it.h;
-      const nextDim = Math.max(MIN_PANEL_DIM, curDim - cutAmount);
-      const actual = curDim - nextDim;
-      if (actual <= 0.001) return;
-      if (useW) it.w = nextDim;
-      else it.h = nextDim;
-      it.pos[axis] -= collidingEdgeDir * actual * 0.5;
-      clampItem(it);
-    };
-
-    const getOverlap = (a, b) => {
-      const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX) + GAP;
-      const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY) + GAP;
-      const oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ) + GAP;
-      if (ox > 0.002 && oy > 0.002 && oz > 0.002) return { ox, oy, oz };
-      return null;
-    };
-
-    // Сортируем по убыванию приоритета: элементы выше в списке не двигаются ради элементов ниже
-    items.sort((a, b) => (b.prio - a.prio) || (a.idx - b.idx));
-    items.forEach(clampItem);
-
-    const PASSES = 4;
-    for (let pass = 0; pass < PASSES; pass++) {
-      const allowTrim = pass >= PASSES - 2;
-
-      for (let j = 0; j < items.length; j++) {
-        const b = items[j];
-        for (let i = 0; i < j; i++) {
-          const a = items[i];
-
-          // 1. Конфликт с треугольной угловой бас-ловушкой
-          if (a.isTrap && b.isTrap) {
-            if (a.isFront === b.isFront && a.isLeft === b.isLeft) {
-              const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY) + GAP;
-              if (oy > 0.002) {
-                const dirY = b.pos.y >= a.pos.y ? 1 : -1;
-                b.pos.y += dirY * oy;
-                clampItem(b);
-              }
-            }
-            continue;
-          }
-
-          if (a.isTrap && !b.isTrap) {
-            const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY) + GAP;
-            if (oy <= 0.002) continue;
-            const qx = a.sX > 0 ? b.minX : b.maxX;
-            const qz = a.sZ > 0 ? b.minZ : b.maxZ;
-            const dx = (qx - a.pos.x) * a.sX;
-            const dz = (qz - a.pos.z) * a.sZ;
-            const limit = TRAP_LEG + GAP * 1.414;
-            if (dx >= -GAP && dz >= -GAP && (dx + dz) < limit) {
-              const pen = limit - (Math.max(0, dx) + Math.max(0, dz));
-              if (pen <= 0.002) continue;
-              if (b.wall === 'left' || b.wall === 'right') {
-                const beforeZ = b.pos.z;
-                b.pos.z += a.sZ * pen;
-                clampItem(b);
-                if (allowTrim && Math.abs(b.pos.z - beforeZ) < pen * 0.9) {
-                  trimEdge(b, 'z', pen - Math.abs(b.pos.z - beforeZ), -a.sZ);
-                }
-              } else if (b.wall === 'front' || b.wall === 'rear') {
-                const beforeX = b.pos.x;
-                b.pos.x += a.sX * pen;
-                clampItem(b);
-                if (allowTrim && Math.abs(b.pos.x - beforeX) < pen * 0.9) {
-                  trimEdge(b, 'x', pen - Math.abs(b.pos.x - beforeX), -a.sX);
-                }
-              } else if (b.isCloud) {
-                if (prioMode === 'ceiling' && a.maxY > H / 2 - 0.35) {
-                  // При приоритете потолка укорачиваем верхнюю часть угловой ловушки под облако
-                  const cutY = Math.max(0, a.maxY - (b.minY - GAP));
-                  if (cutY > 0.002) trimEdge(a, 'y', cutY, 1);
-                } else {
-                  const beforeX = b.pos.x;
-                  const beforeZ = b.pos.z;
-                  if (dx <= dz) b.pos.x += a.sX * pen;
-                  else b.pos.z += a.sZ * pen;
-                  clampItem(b);
-                  const moved = Math.abs(b.pos.x - beforeX) + Math.abs(b.pos.z - beforeZ);
-                  if (allowTrim && moved < pen * 0.9) {
-                    const rem = pen - moved;
-                    if (dx <= dz) trimEdge(b, 'x', rem, -a.sX);
-                    else trimEdge(b, 'z', rem, -a.sZ);
-                  }
-                }
-              }
-            }
-            continue;
-          }
-
-          // 2. Любая пара плоских панелей (стены + потолок)
-          const ov = getOverlap(a, b);
-          if (!ov) continue;
-
-          // 2a. Потолок vs Стена
-          if (a.isCloud !== b.isCloud) {
-            const wallItem = a.isCloud ? b : a;
-            const cloudItem = a.isCloud ? a : b;
-
-            if (prioMode === 'ceiling') {
-              // Приоритет потолка: стеновая панель (b === wallItem) сдвигается вниз (-Y) под облако
-              const beforeY = wallItem.pos.y;
-              wallItem.pos.y -= ov.oy;
-              clampItem(wallItem);
-              const movedY = beforeY - wallItem.pos.y;
-              if (allowTrim && movedY < ov.oy - 0.003) {
-                trimEdge(wallItem, 'y', ov.oy - movedY, 1);
-              }
-            } else {
-              // Приоритет стен: потолочное облако (b === cloudItem) сдвигается внутрь комнаты от стены
-              if (wallItem.wall === 'left' || wallItem.wall === 'right') {
-                const dirX = wallItem.wall === 'left' ? 1 : -1;
-                const beforeX = cloudItem.pos.x;
-                cloudItem.pos.x += dirX * ov.ox;
-                clampItem(cloudItem);
-                const movedX = Math.abs(cloudItem.pos.x - beforeX);
-                if (allowTrim && movedX < ov.ox - 0.003) {
-                  trimEdge(cloudItem, 'x', ov.ox - movedX, -dirX);
-                }
-              } else {
-                const dirZ = wallItem.wall === 'front' ? 1 : -1;
-                const beforeZ = cloudItem.pos.z;
-                cloudItem.pos.z += dirZ * ov.oz;
-                clampItem(cloudItem);
-                const movedZ = Math.abs(cloudItem.pos.z - beforeZ);
-                if (allowTrim && movedZ < ov.oz - 0.003) {
-                  trimEdge(cloudItem, 'z', ov.oz - movedZ, -dirZ);
-                }
-              }
-            }
-            continue;
-          }
-
-          // 2b. Два потолочных облака на потолке
-          if (a.isCloud && b.isCloud) {
-            const dx = b.pos.x >= a.pos.x ? 1 : -1;
-            const dz = b.pos.z >= a.pos.z ? 1 : -1;
-            if (ov.ox <= ov.oz) {
-              const bx = b.pos.x;
-              b.pos.x += dx * ov.ox;
-              clampItem(b);
-              const rem = ov.ox - Math.abs(b.pos.x - bx);
-              if (rem > 0.003) {
-                const bz = b.pos.z;
-                b.pos.z += dz * ov.oz;
-                clampItem(b);
-                if (allowTrim && Math.abs(b.pos.z - bz) < ov.oz - 0.003) {
-                  trimEdge(b, 'x', rem, -dx);
-                }
-              }
-            } else {
-              const bz = b.pos.z;
-              b.pos.z += dz * ov.oz;
-              clampItem(b);
-              const rem = ov.oz - Math.abs(b.pos.z - bz);
-              if (rem > 0.003) {
-                const bx = b.pos.x;
-                b.pos.x += dx * ov.ox;
-                clampItem(b);
-                if (allowTrim && Math.abs(b.pos.x - bx) < ov.ox - 0.003) {
-                  trimEdge(b, 'z', rem, -dz);
-                }
-              }
-            }
-            continue;
-          }
-
-          // 2c. Панели на одной и той же стене
-          if (a.wall === b.wall) {
-            const horizAxis = (b.wall === 'left' || b.wall === 'right') ? 'z' : 'x';
-            const penH = horizAxis === 'z' ? ov.oz : ov.ox;
-            const dirH = b.pos[horizAxis] >= a.pos[horizAxis] ? 1 : -1;
-            const dirY = b.pos.y >= a.pos.y ? 1 : -1;
-
-            if (penH <= ov.oy) {
-              const prev = b.pos[horizAxis];
-              b.pos[horizAxis] += dirH * penH;
-              clampItem(b);
-              const rem = penH - Math.abs(b.pos[horizAxis] - prev);
-              if (allowTrim && rem > 0.003) trimEdge(b, horizAxis, rem, -dirH);
-            } else {
-              const prev = b.pos.y;
-              b.pos.y += dirY * ov.oy;
-              clampItem(b);
-              const rem = ov.oy - Math.abs(b.pos.y - prev);
-              if (allowTrim && rem > 0.003) trimEdge(b, 'y', rem, -dirY);
-            }
-            continue;
-          }
-
-          // 2d. Угловой стык смежных стен (left/right vs front/rear)
-          if (b.wall === 'left' || b.wall === 'right') {
-            const awayZ = a.wall === 'front' ? 1 : -1;
-            const prevZ = b.pos.z;
-            b.pos.z += awayZ * ov.oz;
-            clampItem(b);
-            const rem = ov.oz - Math.abs(b.pos.z - prevZ);
-            if (allowTrim && rem > 0.003) trimEdge(b, 'z', rem, -awayZ);
-          } else {
-            const awayX = a.wall === 'left' ? 1 : -1;
-            const prevX = b.pos.x;
-            b.pos.x += awayX * ov.ox;
-            clampItem(b);
-            const rem = ov.ox - Math.abs(b.pos.x - prevX);
-            if (allowTrim && rem > 0.003) trimEdge(b, 'x', rem, -awayX);
-          }
-        }
-      }
-    }
-
-    return items;
   }
 
 function prepareDiffuserRenderList(resolvedList) {
@@ -1641,8 +1275,7 @@ function prepareDiffuserRenderList(resolvedList) {
   function buildAcousticPanels(pal) {
     if (!state.layers.panels || state.compareRaw) return;
     const rawList = state.simResult?.panels3D || [];
-    const activePrio = (typeof state.panelPriority === 'string' ? state.panelPriority : panelPriority) || 'walls';
-    const resolvedList = prepareDiffuserRenderList(resolvePanelCollisions(rawList, activePrio));
+    const resolvedList = prepareDiffuserRenderList(mapPanelsToRenderItems(rawList));
 
     resolvedList.forEach(item => {
       const p = item.raw;
@@ -3116,6 +2749,7 @@ if (!isAnimatingNow) {
         panelPriority = state.panelPriority;
       } else {
         state.panelPriority = panelPriority;
+        if (panelPriority !== 'walls') queueMicrotask(() => triggerRecalculateAndSync(false));
       }
       if (typeof state.panelSizes?.diffuserPixels === 'boolean') {
         diffuserPixelsEnabled = state.panelSizes.diffuserPixels;

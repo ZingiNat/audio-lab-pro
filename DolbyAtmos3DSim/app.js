@@ -355,6 +355,7 @@ const StateStorage = (() => {
       floorBase: state.floorBase,
       wallType: state.wallType,
       allowedPanelSizes: { ...state.allowedPanelSizes },
+      panelPriority: state.panelPriority || 'walls',
       wallPanels: state.wallPanels,
       lateDiffusers: state.lateDiffusers,
       clouds: state.clouds,
@@ -388,6 +389,7 @@ const StateStorage = (() => {
     if (WALL_MATERIALS[saved.wallBase]) state.wallBase = saved.wallBase;
     if (FLOOR_MATERIALS[saved.floorBase]) state.floorBase = saved.floorBase;
     if (ACOUSTIC_PRODUCTS[saved.wallType]) state.wallType = saved.wallType;
+    state.panelPriority = saved.panelPriority === 'ceiling' ? 'ceiling' : 'walls';
     if (saved.allowedPanelSizes && typeof saved.allowedPanelSizes === 'object') {
       state.allowedPanelSizes = {
         wallHoriz: saved.allowedPanelSizes.wallHoriz !== false,
