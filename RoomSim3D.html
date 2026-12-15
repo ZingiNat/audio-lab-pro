@@ -105,7 +105,13 @@ td input.sm{width:50px}
 <div id="app">
 <header>
   <b>3D СИМУЛЯТОР КОМНАТЫ</b>
-  <span>Модальный акустический расчёт помещения · волновое уравнение с поглощающими стенами · до 20 мод на ось</span>
+  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Модальный акустический расчёт помещения · до 20 мод на ось</span>
+  <span style="margin-left:auto;display:flex;align-items:center;gap:6px;flex:none">
+    <button id="exportTxtBtn" type="button" title="Экспортировать параметры комнаты, АС, сабов и MLP в .txt">Экспорт .txt</button>
+    <button id="importTxtBtn" type="button" title="Импортировать параметры комнаты, АС, сабов и MLP из .txt">Импорт .txt</button>
+    <input id="importTxtFile" type="file" accept=".txt,.json" hidden>
+    <span id="txtStatus" class="info" style="color:#4fc3f7;white-space:nowrap"></span>
+  </span>
 </header>
 <div id="main">
  <section id="left">
@@ -1293,11 +1299,153 @@ function exportMeas(){
  a.href=URL.createObjectURL(new Blob([t],{type:'text/plain;charset=utf-8'}));a.click();
 }
 
+/* ================= экспорт / импорт в текстовый файл (.txt) ================= */
+function extractRoomJson(text){
+ const marker='--- DATA JSON';
+ const mIdx=text.indexOf(marker);
+ const raw=mIdx!==-1?text.slice(text.indexOf('{',mIdx)):text.slice(text.indexOf('{'),text.lastIndexOf('}')+1);
+ return JSON.parse(raw);
+}
+
+function applyRoomTxtData(parsed){
+ const data=parsed?.roomSim||parsed;
+ if(!data||!data.room)return false;
+
+ const L=clamp(Number(data.room.L)||S.room.L,1,60);
+ const W=clamp(Number(data.room.W)||S.room.W,1,60);
+ const H=clamp(Number(data.room.H)||S.room.H,1,60);
+ S.room.L=L;S.room.W=W;S.room.H=H;
+
+ if(data.room.abs){
+  for(const [k] of ABS){
+   if(typeof data.room.abs[k]==='number')S.room.abs[k]=clamp(data.room.abs[k],.01,.99);
+  }
+ }
+ if(data.mlp){
+  S.main={
+   x:clamp(Number(data.mlp.x)||W/2,0,W),
+   y:clamp(Number(data.mlp.y)||L*.62,0,L),
+   z:clamp(Number(data.mlp.z)||1.15,0,H)
+  };
+ }
+ if(data.speakers){
+  S.symm=false;S.moveRight=false;
+  for(const id of ['L','R','C','LS','RS']){
+   const sp=data.speakers[id],target=src(id);
+   if(!sp||!target)continue;
+   target.on=sp.on!==false;
+   if(typeof sp.x==='number')target.x=clamp(sp.x,0,W);
+   if(typeof sp.y==='number')target.y=clamp(sp.y,0,L);
+   if(typeof sp.z==='number')target.z=clamp(sp.z,0,H);
+   if(typeof sp.rot==='number')target.rot=sp.rot;
+  }
+ }
+ if(Array.isArray(data.subs)){
+  S.numSubs=clamp(data.subs.length,0,8);
+  data.subs.slice(0,8).forEach((sub,idx)=>{
+   const target=src('S'+(idx+1));if(!target)return;
+   target.x=clamp(Number(sub.x)||.3,0,W);
+   target.y=clamp(Number(sub.y)||.4,0,L);
+   target.z=clamp(Number(sub.z)||.21,0,H);
+   if(typeof sub.rot==='number')target.rot=sub.rot;
+  });
+ }
+ // Если файл был сохранён в самом RoomSim3D, восстанавливаем также его настройки
+ if(parsed?.roomSimFull){
+  const f=parsed.roomSimFull;
+  if(typeof f.sealed==='boolean')S.room.sealed=f.sealed;
+  if(typeof f.xover==='number')S.xover=f.xover;
+  if(typeof f.subsSame==='boolean')S.subsSame=f.subsSame;
+  if(typeof f.subsDelay==='number')S.subsDelay=f.subsDelay;
+  if(typeof f.fEndReq==='number')S.fEndReq=f.fEndReq;
+  if(Array.isArray(f.sourcesDetail)){
+   f.sourcesDetail.forEach(d=>{
+    const t=src(d.id);if(!t)return;
+    ['delay','gain','lfe','inv'].forEach(k=>{if(d[k]!==undefined)t[k]=d[k]});
+   });
+  }
+ }
+ if(data.name)S.comment=data.name;
+
+ buildRoom3D();invalidate('room');rebuildTables();resetCam();saveState();
+ const st=$('txtStatus');
+ if(st)st.textContent=`✓ Загружено: ${data.name||`${L.toFixed(1)}×${W.toFixed(1)}×${H.toFixed(1)} м`}`;
+ return true;
+}
+
+function exportRoomToTxt(){
+ const r=S.room;
+ const spkObj={};
+ for(const id of ['L','R','C','LS','RS']){
+  const s=src(id);
+  spkObj[id]={on:s.on,x:+s.x.toFixed(3),y:+s.y.toFixed(3),z:+s.z.toFixed(3),rot:s.rot};
+ }
+ const subs=[];
+ for(let i=1;i<=S.numSubs;i++){
+  const s=src('S'+i);
+  subs.push({x:+s.x.toFixed(3),y:+s.y.toFixed(3),z:+s.z.toFixed(3),rot:s.rot});
+ }
+ const roomSim={
+  version:1,
+  source:'RoomSim3D',
+  name:S.comment||`RoomSim ${r.L.toFixed(1)}×${r.W.toFixed(1)} м`,
+  room:{L:+r.L.toFixed(3),W:+r.W.toFixed(3),H:+r.H.toFixed(3),abs:{...r.abs}},
+  mlp:{x:+S.main.x.toFixed(3),y:+S.main.y.toFixed(3),z:+S.main.z.toFixed(3)},
+  speakers:spkObj,
+  subs
+ };
+ const bundle={
+  format:'ACOUSTIC_LAB_ROOM_TXT_V1',
+  exportedAt:new Date().toISOString(),
+  source:'RoomSim3D',
+  roomSim,
+  roomSimFull:{
+   sealed:r.sealed,xover:S.xover,subsSame:S.subsSame,subsDelay:S.subsDelay,fEndReq:S.fEndReq,
+   sourcesDetail:S.sources.map(s=>({id:s.id,delay:s.delay,gain:s.gain,lfe:s.lfe,inv:s.inv}))
+  }
+ };
+ const lines=[
+  '============================================================',
+  'ROOMSIM 3D — ЭКСПОРТ ПАРАМЕТРОВ ПОМЕЩЕНИЯ (.txt)',
+  `Проект: ${roomSim.name}`,
+  `Дата: ${new Date().toLocaleString('ru-RU')}`,
+  `Помещение (Д × Ш × В): ${r.L.toFixed(2)} × ${r.W.toFixed(2)} × ${r.H.toFixed(2)} м`,
+  `MLP (слева / от фронта / высота): ${S.main.x.toFixed(2)} / ${S.main.y.toFixed(2)} / ${S.main.z.toFixed(2)} м`,
+  ...Object.entries(spkObj).filter(([,s])=>s.on).map(([id,s])=>`  ${id.padEnd(3)}: слева=${s.x.toFixed(2)}м, от_фронта=${s.y.toFixed(2)}м, высота=${s.z.toFixed(2)}м, поворот=${s.rot}°`),
+  ...subs.map((s,i)=>`  Sub${i+1}: слева=${s.x.toFixed(2)}м, от_фронта=${s.y.toFixed(2)}м, высота=${s.z.toFixed(2)}м`),
+  '============================================================',
+  '--- DATA JSON (не удаляйте блок ниже для импорта) ---',
+  JSON.stringify(bundle,null,2)
+ ].join('\n');
+
+ const a=document.createElement('a');
+ a.download=`roomsim-${r.L.toFixed(1)}x${r.W.toFixed(1)}x${r.H.toFixed(1)}.txt`;
+ const url=URL.createObjectURL(new Blob([lines],{type:'text/plain;charset=utf-8'}));
+ a.href=url;a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const st=$('txtStatus');if(st)st.textContent=`✓ Сохранено: ${a.download}`;
+}
+
+$('exportTxtBtn')?.addEventListener('click',exportRoomToTxt);
+$('importTxtBtn')?.addEventListener('click',()=>$('importTxtFile')?.click());
+$('importTxtFile')?.addEventListener('change',async e=>{
+ const file=e.target.files?.[0];
+ e.target.value='';
+ if(!file)return;
+ try{
+  const parsed=extractRoomJson(await file.text());
+  if(!applyRoomTxtData(parsed))alert('Файл не содержит данных помещения (roomSim).');
+ }catch(err){
+  console.error('Ошибка импорта .txt:',err);
+  alert('Не удалось прочитать файл .txt. Убедитесь, что блок DATA JSON не повреждён.');
+ }
+});
+
 /* ================= запуск ================= */
 buildModes();buildStaticUI();bind2D($('plan'),'plan');bind2D($('elev'),'elev');
 try{init3D()}catch(e){console.warn('3D недоступно',e);$('v3dbox').innerHTML='<div class="info" style="padding:20px">WebGL недоступен в этом браузере</div>'}
 rebuildTables();syncInputs();schedule();
-window.RoomSim={state:()=>S,reset:()=>{S=defaults();buildRoom3D();invalidate('room');rebuildTables();resetCam();saveState()}};
+window.RoomSim={state:()=>S,importTxt:applyRoomTxtData,reset:()=>{S=defaults();buildRoom3D();invalidate('room');rebuildTables();resetCam();saveState()}};
 </script>
 </body>
 </html>
