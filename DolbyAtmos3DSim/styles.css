@@ -1891,3 +1891,177 @@ input[type="range"].spatial-range::-moz-range-thumb {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+
+/* ==========================================================================
+   COMPACT HEADER, TABLET COLLAPSE & MOBILE SCROLLABLE PRESETS BAR
+   ========================================================================== */
+.glass-header .header-inner {
+  gap: 0.6rem;
+}
+
+.glass-header .brand {
+  flex: 0 0 auto;
+}
+
+.glass-header .header-nav {
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 0.85rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.glass-header .header-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.glass-header .header-nav a {
+  white-space: nowrap;
+}
+
+.glass-header .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.glass-header .user-presets-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  flex-wrap: nowrap;
+  padding: 0.14rem 0.28rem;
+}
+
+.glass-header .header-slot-select {
+  width: auto;
+  max-width: 152px;
+  min-width: 108px;
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glass-header .user-preset-input {
+  width: 108px;
+  min-width: 80px;
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.glass-header .header-icon-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 999px;
+}
+
+.glass-header .header-theme-select {
+  width: auto;
+  min-width: 104px;
+  max-width: 122px;
+  height: 30px;
+  padding-top: 0;
+  padding-bottom: 0;
+  flex: 0 0 auto;
+  border-radius: 999px;
+}
+
+.glass-header .theme-segmented {
+  flex: 0 0 auto;
+}
+
+.glass-header .theme-seg-btn {
+  padding: 0.36rem 0.48rem;
+  min-width: 30px;
+  justify-content: center;
+}
+
+.glass-header .theme-seg-btn span {
+  display: none;
+}
+
+/* Планшеты и небольшие ноутбуки (≤ 1320px): убираем ссылки навигации в бургер,
+   чтобы в шапке остались только бренд, пресеты, тема и кнопка меню без наездов */
+@media (max-width: 1320px) {
+  .glass-header .brand {
+    margin-right: auto;
+  }
+
+  .glass-header .header-nav {
+    display: none;
+  }
+
+  .glass-header .mobile-menu-btn {
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+
+  .glass-header .mobile-drawer.is-open {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/* Узкие планшеты и смартфоны (≤ 820px): 2 строки, пресеты скроллятся пальцем,
+   тема и бургер-меню всегда закреплены справа */
+@media (max-width: 820px) {
+  .glass-header .header-inner {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
+
+  .glass-header .header-actions {
+    width: 100%;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .glass-header .user-presets-bar {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  .glass-header .user-presets-bar::-webkit-scrollbar {
+    height: 3px;
+  }
+}
+
+@media (max-width: 480px) {
+  .glass-header .brand-badge {
+    display: none;
+  }
+
+  .glass-header .header-slot-select {
+    max-width: 126px;
+  }
+
+  .glass-header .user-preset-input {
+    width: 92px;
+  }
+
+  .glass-header .header-theme-select {
+    min-width: 94px;
+    font-size: 0.78rem;
+  }
+}
