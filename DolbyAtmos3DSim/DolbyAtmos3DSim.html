@@ -79,27 +79,46 @@
       <div class="header-actions">
         <div class="user-presets-bar" role="group" aria-label="Пользовательские пресеты зала">
           <select id="userPresetSelect" class="styled-select header-slot-select" aria-label="Сохранённые пресеты">
-            <option value="">Сохранённые пресеты (0/7)</option>
+            <option value="">Пресеты (0/7)</option>
           </select>
-          <input type="text" id="userPresetNameInput" class="user-preset-input" maxlength="42" placeholder="7.1.4 • 6.8×4.8 м" aria-label="Название пресета">
-          <button type="button" class="btn btn-ghost btn-sm" id="savePresetStateBtn" title="Сохранить текущую конфигурацию зала, проёмов, колонок и MLP">Сохранить</button>
-          <button type="button" class="btn btn-ghost btn-sm user-preset-delete-btn" id="deleteUserPresetBtn" title="Удалить выбранный пресет" disabled>Удалить</button>
+          <input type="text" id="userPresetNameInput" class="user-preset-input" maxlength="42" placeholder="7.1.4 • 6.8×4.8" aria-label="Название пресета">
+          <button type="button" class="btn btn-ghost btn-sm header-icon-btn" id="savePresetStateBtn" title="Сохранить пресет" aria-label="Сохранить пресет">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+              <polyline points="17 21 17 13 7 13 7 21"/>
+              <polyline points="7 3 7 8 15 8"/>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm header-icon-btn user-preset-delete-btn" id="deleteUserPresetBtn" title="Удалить выбранный пресет" aria-label="Удалить выбранный пресет" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6"/><path d="M14 11v6"/>
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm header-icon-btn" id="exportRoomTxtBtn" title="Экспорт в .txt (для RoomSim3D)" aria-label="Экспорт в .txt">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm header-icon-btn" id="importRoomTxtBtn" title="Импорт из .txt" aria-label="Импорт из .txt">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+          </button>
+          <input type="file" id="importRoomTxtInput" accept=".txt,.json" hidden>
         </div>
 
-        <div class="theme-segmented" role="group" aria-label="Выбор темы интерфейса">
-          <button type="button" class="theme-seg-btn" data-theme-choice="dark" aria-pressed="true" title="Тёмная тема">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-            <span>Тёмная</span>
-          </button>
-          <button type="button" class="theme-seg-btn" data-theme-choice="light" aria-pressed="false" title="Светлая тема">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-            <span>Светлая</span>
-          </button>
-          <button type="button" class="theme-seg-btn" data-theme-choice="system" aria-pressed="false" title="Системная тема">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-            <span>Системная</span>
-          </button>
-        </div>
+        <select id="themeSelect" class="styled-select header-theme-select" aria-label="Выбор темы интерфейса" title="Тема интерфейса">
+          <option value="dark">🌙 Тёмная</option>
+          <option value="light">☀️ Светлая</option>
+          <option value="system">🖥️ Система</option>
+        </select>
 
         <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Открыть меню" aria-expanded="false">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
