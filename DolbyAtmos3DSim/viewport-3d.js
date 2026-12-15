@@ -1579,9 +1579,12 @@ function prepareDiffuserRenderList(resolvedList) {
       if (!isLargeQrdZone || wallKey === 'ceiling') {
         wallItems.forEach(it => {
           const explicit = it.raw?.diffuserVariant || it.raw?.subtype || it.raw?.model;
+          const pixelsOn = typeof state !== 'undefined' && state.allowedPanelSizes && typeof state.allowedPanelSizes.diffuserPixels === 'boolean'
+            ? state.allowedPanelSizes.diffuserPixels
+            : diffuserPixelsEnabled;
           const usePixels = explicit === 'qrd'
             ? false
-            : (explicit === 'pixels' || explicit === 'echoton_pixels' ? true : diffuserPixelsEnabled);
+            : (explicit === 'pixels' || explicit === 'echoton_pixels' ? true : pixelsOn);
           diffuserItems.push({ ...it, forceQrd: !usePixels, usePixels });
         });
         return;
@@ -2266,6 +2269,16 @@ buildRoomShell(pal);
     buildAcousticPanels(pal);
     buildSpeakersAndMlp(pal);
     buildRaysConesModes(pal);
+    if (keyLight && hdEnabled) {
+      const ext = Math.max(7, Math.hypot(state.L, state.W) * 0.65);
+      if (keyLight.shadow.camera.right !== ext) {
+        keyLight.shadow.camera.left = -ext;
+        keyLight.shadow.camera.right = ext;
+        keyLight.shadow.camera.top = ext;
+        keyLight.shadow.camera.bottom = -ext;
+        keyLight.shadow.camera.updateProjectionMatrix();
+      }
+    }
     if (renderer && hdEnabled) {
       renderer.shadowMap.needsUpdate = true;
     }
@@ -2706,6 +2719,9 @@ buildRoomShell(pal);
 
     const pixelsCb = document.querySelector('[data-panel-size="diffuserPixels"]');
     if (pixelsCb) {
+      if (typeof state !== 'undefined' && state.allowedPanelSizes) {
+        state.allowedPanelSizes.diffuserPixels = diffuserPixelsEnabled;
+      }
       pixelsCb.checked = diffuserPixelsEnabled;
       pixelsCb.closest('.panel-size-chip')?.classList.toggle('is-checked', diffuserPixelsEnabled);
       pixelsCb.addEventListener('change', () => {
@@ -2713,6 +2729,8 @@ buildRoomShell(pal);
         diffuserPixelsEnabled = nextVal;
         pixelsCb.closest('.panel-size-chip')?.classList.toggle('is-checked', nextVal);
         if (typeof state !== 'undefined') {
+          state.allowedPanelSizes = state.allowedPanelSizes || {};
+          state.allowedPanelSizes.diffuserPixels = nextVal;
           state.panelSizes = state.panelSizes || {};
           state.panelSizes.diffuserPixels = nextVal;
         }

@@ -98,7 +98,8 @@ const state = {
     wallHoriz: true,
     wallMini: true,
     cloudCompact: true,
-    trapMini: true
+    trapMini: true,
+    diffuserPixels: true
   },
   interactionMode: 'orbit',
   atmosObjectActive: true,
@@ -1394,7 +1395,7 @@ function runAcousticSimulation(cfg) {
   const maxWallArea = Math.max(0.5, (S_walls - S_openings) * 0.92);
   const maxCeilArea = S_ceil * 0.88;
   const ceilLateCount = panels3D.filter(p => p.kind === 'diffuser' && p.wall === 'ceiling').length;
-  const wallDiffuserCount = diffusers + Math.max(0, lateDiffusers - ceilLateCount);
+  const wallDiffuserCount = panels3D.filter(p => p.kind === 'diffuser' && p.wall !== 'ceiling').length;
 
   const placedWallArea = panels3D.filter(p => p.kind === 'wall').reduce((s, p) => s + p.w * p.h, 0);
   const placedCloudArea = panels3D.filter(p => p.kind === 'cloud').reduce((s, p) => s + p.w * p.h, 0);
@@ -1468,7 +1469,8 @@ function runAcousticSimulation(cfg) {
   const targetMidMin = (targetMin[3] + targetMin[4] + targetMin[5]) / 3;
   const targetMidMax = (targetMax[3] + targetMax[4] + targetMax[5]) / 3;
 
-  const schroeder = Math.round(2000 * Math.sqrt(rtMidTreated / V));
+  const activeRtForFs = cfg.compareRaw ? rtMidRaw : rtMidTreated;
+  const schroeder = Math.round(2000 * Math.sqrt(activeRtForFs / V));
 
   const dimsSorted = [L, W, H].slice().sort((a, b) => a - b);
   const r1 = dimsSorted[1] / dimsSorted[0], r2 = dimsSorted[2] / dimsSorted[0];

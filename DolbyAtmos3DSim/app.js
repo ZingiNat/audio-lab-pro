@@ -393,14 +393,16 @@ const StateStorage = (() => {
         wallHoriz: saved.allowedPanelSizes.wallHoriz !== false,
         wallMini: saved.allowedPanelSizes.wallMini !== false,
         cloudCompact: saved.allowedPanelSizes.cloudCompact !== false,
-        trapMini: saved.allowedPanelSizes.trapMini !== false
+        trapMini: saved.allowedPanelSizes.trapMini !== false,
+        diffuserPixels: saved.allowedPanelSizes.diffuserPixels !== false
       };
     } else {
       state.allowedPanelSizes = {
         wallHoriz: typeof saved.forbidHorizontalPanels === 'boolean' ? !saved.forbidHorizontalPanels : true,
         wallMini: true,
         cloudCompact: true,
-        trapMini: true
+        trapMini: true,
+        diffuserPixels: true
       };
     }
 
@@ -992,14 +994,18 @@ const UIController = (() => {
     const placedWalls = (sim.panels3D || []).filter(p => p.kind === 'wall');
     const placedClouds = (sim.panels3D || []).filter(p => p.kind === 'cloud');
     const placedTraps = (sim.panels3D || []).filter(p => p.kind === 'basstrap');
+    const placedLateDiff = (sim.panels3D || []).filter(p => p.kind === 'diffuser' && p.lateRole);
+    const placedRearDiff = (sim.panels3D || []).filter(p => p.kind === 'diffuser' && !p.lateRole);
     const wallCntLbl = placedWalls.length < state.wallPanels ? `${placedWalls.length}/${state.wallPanels}` : `${state.wallPanels}`;
+    const lateDiffLbl = placedLateDiff.length < state.lateDiffusers ? `${placedLateDiff.length}/${state.lateDiffusers}` : `${state.lateDiffusers}`;
     const cloudCntLbl = placedClouds.length < state.clouds ? `${placedClouds.length}/${state.clouds}` : `${state.clouds}`;
     const trapCntLbl = placedTraps.length < state.traps ? `${placedTraps.length}/${state.traps}` : `${state.traps}`;
+    const rearDiffLbl = placedRearDiff.length < state.diffusers ? `${placedRearDiff.length}/${state.diffusers}` : `${state.diffusers}`;
     el('valWallPanels').textContent = `${wallCntLbl} шт. (${sim.effWallPanelArea.toFixed(1)} м²)`;
-    el('valLateDiffusers').textContent = `${state.lateDiffusers} шт. (${(state.lateDiffusers * 0.36).toFixed(1)} м²)`;
+    el('valLateDiffusers').textContent = `${lateDiffLbl} шт. (${(placedLateDiff.length * 0.36).toFixed(1)} м²)`;
     el('valClouds').textContent = `${cloudCntLbl} шт. (${sim.effCloudArea.toFixed(1)} м²)`;
     el('valTraps').textContent = `${trapCntLbl} шт.`;
-    el('valDiffusers').textContent = `${state.diffusers} шт. (${(state.diffusers * 0.36).toFixed(1)} м²)`;
+    el('valDiffusers').textContent = `${rearDiffLbl} шт. (${(placedRearDiff.length * 0.36).toFixed(1)} м²)`;
 
     const scrKindShort = state.screenDiag < 100 ? 'ТВ' : 'Экран';
     el('teleChannels').textContent = `${state.atmosLayout} • ${sim.V.toFixed(0)} м³`;
@@ -1117,9 +1123,9 @@ const UIController = (() => {
         rows.push({ name: `${base.name.split(' ')[0]} мини-модуль 600×600`, zone: 'Узкие простенки и точки Atmos', dims: `600 × 600 × ${thickness}`, qty: wallGroups.mini, area: wallGroups.mini * 0.36, weight: wallGroups.mini * base.weight * 0.5, mount: base.mount });
       }
     }
-    if (state.lateDiffusers > 0) {
+    if (placedLateDiff.length > 0) {
       const p = ACOUSTIC_PRODUCTS.diffuser;
-      rows.push({ name: 'Рассеиватель QRD-7 (поздние отражения)', zone: 'Незанятые зоны стен и потолка (по лучам)', dims: p.dims, qty: state.lateDiffusers, area: state.lateDiffusers * p.area, weight: state.lateDiffusers * p.weight, mount: 'Силовая рейка / потолочный подвес' });
+      rows.push({ name: 'Рассеиватель QRD-7 (поздние отражения)', zone: 'Незанятые зоны стен и потолка (по лучам)', dims: p.dims, qty: placedLateDiff.length, area: placedLateDiff.length * p.area, weight: placedLateDiff.length * p.weight, mount: 'Силовая рейка / потолочный подвес' });
     }
     if (placedClouds.length > 0) {
       const p = ACOUSTIC_PRODUCTS.cloud;
@@ -1151,9 +1157,9 @@ const UIController = (() => {
         rows.push({ name: `${p.name} (половинка)`, zone: 'Углы: 2-й ярус под потолок / над плинтусом', dims: '600 × 450 × 450 мм', qty: miniTraps, area: miniTraps * p.area * 0.5, weight: miniTraps * p.weight * 0.5, mount: p.mount });
       }
     }
-    if (state.diffusers > 0) {
+    if (placedRearDiff.length > 0) {
       const p = ACOUSTIC_PRODUCTS.diffuser;
-      rows.push({ name: p.name, zone: 'Тыльная стена за креслами', dims: p.dims, qty: state.diffusers, area: state.diffusers * p.area, weight: state.diffusers * p.weight, mount: p.mount });
+      rows.push({ name: p.name, zone: 'Тыльная стена за креслами', dims: p.dims, qty: placedRearDiff.length, area: placedRearDiff.length * p.area, weight: placedRearDiff.length * p.weight, mount: p.mount });
     }
 
     const totalArea = rows.reduce((s, r) => s + r.area, 0);
@@ -1922,7 +1928,7 @@ const UIController = (() => {
     el('compareRawLabel').textContent = 'С отделкой';
     syncControlsFromState();
     recalculate();
-    Viewport3D.triggerPulse();
+    window.Viewport3D?.triggerPulse?.();
     showToast(`Оптимизировано под Dolby Atmos: ${bestWP} панелей, ${optLateDiffusers} QRD поздних, ${optClouds} облака, ${optTraps} НЧ-ловушки`);
   }
 
@@ -2710,7 +2716,7 @@ document.addEventListener('DOMContentLoaded', () => {
   ThemeManager.init();
   ChartsController.initCharts();
   UIController.init();
-  Viewport3D.init();
+  window.Viewport3D?.init?.();
 
   ThemeManager.onChange(() => {
     ChartsController.updateTheme();
