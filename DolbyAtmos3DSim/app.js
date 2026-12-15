@@ -4,6 +4,7 @@
     const ThemeManager = (() => {
       const STORAGE_KEY = 'acoustic_atmos_theme_mode';
       const buttons = document.querySelectorAll('[data-theme-choice]');
+      const themeSelect = document.getElementById('themeSelect');
       const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
       let listeners = [];
 
@@ -22,6 +23,7 @@
           try { localStorage.setItem(STORAGE_KEY, mode); } catch (e) {}
         }
         buttons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === mode)));
+        if (themeSelect) themeSelect.value = mode;
         listeners.forEach(fn => fn(resolved, mode));
       }
 
@@ -30,6 +32,7 @@
         try { initial = localStorage.getItem(STORAGE_KEY) || 'dark'; } catch (e) {}
         apply(initial, false);
         buttons.forEach(btn => btn.addEventListener('click', () => apply(btn.dataset.themeChoice, true)));
+        if (themeSelect) themeSelect.addEventListener('change', e => apply(e.target.value, true));
         if (mediaQuery) {
           const onSystemChange = () => {
             if (document.documentElement.getAttribute('data-theme-mode') === 'system') apply('system', false);
@@ -598,6 +601,8 @@ const StateStorage = (() => {
   return {
     MAX_USER_PRESETS,
     buildDefaultPresetName,
+    serializeState,
+    applySavedObject,
     save,
     load,
     getUserPresets,
@@ -2367,6 +2372,195 @@ const UIController = (() => {
           showToast(`Пресет «${res.deleted.name}» удалён (${res.remainingCount}/${res.max})`);
         } else {
           showToast('Не удалось удалить пресет');
+        }
+      });
+    }
+
+    const exportRoomTxtBtn = el('exportRoomTxtBtn');
+    const importRoomTxtBtn = el('importRoomTxtBtn');
+    const importRoomTxtInput = el('importRoomTxtInput');
+
+    if (exportRoomTxtBtn) {
+      const clampNum = (v, min, max) => Math.max(min, Math.min(max, v));
+      const mapToRoomSim = (node, L, W, H) => ({
+        x: Number(clampNum((Number(node?.z) || 0) + W / 2, 0.05, W - 0.05).toFixed(3)),
+        y: Number(clampNum((Number(node?.x) || 0) + L / 2, 0.05, L - 0.05).toFixed(3)),
+        z: Number(clampNum((Number(node?.y) || 0) + H / 2, 0.05, H - 0.05).toFixed(3))
+      });
+      const aimToMlpDeg = (spk, mlp) =>
+        Math.round(Math.atan2(mlp.x - spk.x, mlp.y - spk.y) * (180 / Math.PI));
+      const pickSpk = (...ids) => {
+        for (const id of ids) {
+          if (state.speakers && state.speakers[id]) return state.speakers[id];
+        }
+        return null;
+      };
+
+      exportRoomTxtBtn.addEventListener('click', () => {
+        const L = Number(state.L) || 6.8;
+        const W = Number(state.W) || 4.8;
+        const H = Number(state.H) || 3.1;
+        const mlpPos = mapToRoomSim(state.mlp, L, W, H);
+
+        const buildSpk = (...ids) => {
+          const n = pickSpk(...ids);
+          if (!n) return { on: false };
+          const p = mapToRoomSim(n, L, W, H);
+          return { on: true, ...p, rot: aimToMlpDeg(p, mlpPos) };
+        };
+
+        const subKeys = Object.keys(state.speakers || {}).filter(k => /^sub/i.test(k)).sort();
+        const subs = subKeys.map(k => {
+          const p = mapToRoomSim(state.speakers[k], L, W, H);
+          return { ...p, rot: aimToMlpDeg(p, mlpPos) };
+        });
+
+        const baseWallA = ({ concrete: 0.04, brick: 0.06, drywall: 0.14, glass: 0.18 })[state.wallBase] || 0.10;
+        const baseFloorA = ({ hardwood: 0.06, carpet: 0.14 })[state.floorBase] || 0.08;
+        const trapBonus = Math.min(0.28, (state.traps || 0) * 0.035);
+        const wallBonus = Math.min(0.22, ((state.wallPanels || 0) * 0.72) / Math.max(10, 2 * (L + W) * H) * 0.6);
+        const cloudBonus = Math.min(0.25, ((state.clouds || 0) * 1.44) / Math.max(4, L * W) * 0.65);
+        const wallAlpha = Number(clampNum(baseWallA + wallBonus + trapBonus * 0.6, 0.03, 0.85).toFixed(2));
+
+        const roomSim = {
+          version: 1,
+          source: 'DolbyAtmos3DSim',
+          name: StateStorage.buildDefaultPresetName(state),
+          room: {
+            L, W, H,
+            abs: {
+              front: wallAlpha,
+              back: Number(clampNum(wallAlpha + (state.diffusers || 0) * 0.008, 0.03, 0.85).toFixed(2)),
+              left: wallAlpha,
+              right: wallAlpha,
+              floor: Number(clampNum(baseFloorA + trapBonus * 0.25, 0.03, 0.85).toFixed(2)),
+              ceil: Number(clampNum(0.08 + cloudBonus + trapBonus * 0.35, 0.03, 0.85).toFixed(2))
+            }
+          },
+          mlp: mlpPos,
+          speakers: {
+            L: buildSpk('L'),
+            R: buildSpk('R'),
+            C: buildSpk('C'),
+            LS: buildSpk('Ls', 'Lss', 'SL', 'LS', 'Lrs'),
+            RS: buildSpk('Rs', 'Rss', 'SR', 'RS', 'Rrs')
+          },
+          subs
+        };
+
+        const bundle = {
+          format: 'ACOUSTIC_LAB_ROOM_TXT_V1',
+          exportedAt: new Date().toISOString(),
+          source: 'DolbyAtmos3DSim',
+          roomSim,
+          atmosState: StateStorage.serializeState()
+        };
+
+        const spkLines = Object.entries(roomSim.speakers)
+          .filter(([, s]) => s.on)
+          .map(([id, s]) => `  ${id.padEnd(3)}: слева=${s.x.toFixed(2)}м, от_фронта=${s.y.toFixed(2)}м, высота=${s.z.toFixed(2)}м, поворот=${s.rot}°`);
+        const subLines = subs.map((s, i) =>
+          `  Sub${i + 1}: слева=${s.x.toFixed(2)}м, от_фронта=${s.y.toFixed(2)}м, высота=${s.z.toFixed(2)}м`
+        );
+
+        const txtContent = [
+          '============================================================',
+          'ACOUSTIC.LAB — ПАРАМЕТРЫ ЗАЛА ДЛЯ ROOMSIM 3D / DOLBY ATMOS',
+          `Проект: ${roomSim.name}`,
+          `Дата: ${new Date().toLocaleString('ru-RU')}`,
+          `Помещение (Д × Ш × В): ${L.toFixed(2)} × ${W.toFixed(2)} × ${H.toFixed(2)} м`,
+          `MLP (слева / от фронта / высота): ${mlpPos.x.toFixed(2)} / ${mlpPos.y.toFixed(2)} / ${mlpPos.z.toFixed(2)} м`,
+          'АС основного слоя:',
+          ...spkLines,
+          ...(subLines.length ? ['Сабвуферы:', ...subLines] : []),
+          '============================================================',
+          '--- DATA JSON (не удаляйте блок ниже для импорта) ---',
+          JSON.stringify(bundle, null, 2)
+        ].join('\n');
+
+        const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `acoustic-room-${L.toFixed(1)}x${W.toFixed(1)}x${H.toFixed(1)}.txt`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Файл ${a.download} сохранён`);
+      });
+    }
+
+    if (importRoomTxtBtn && importRoomTxtInput) {
+      const extractJsonFromTxt = text => {
+        const marker = '--- DATA JSON';
+        const mIdx = text.indexOf(marker);
+        const slice = mIdx !== -1 ? text.slice(text.indexOf('{', mIdx)) : text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+        return JSON.parse(slice);
+      };
+
+      const applyRoomSimBackToAtmos = rs => {
+        if (!rs || !rs.room) return false;
+        const L = Math.max(2, Math.min(14, Number(rs.room.L) || state.L));
+        const W = Math.max(3, Math.min(11, Number(rs.room.W) || state.W));
+        const H = Math.max(2.5, Math.min(5, Number(rs.room.H) || state.H));
+        state.L = L; state.W = W; state.H = H;
+        enforceSeatingConstraints(state);
+        ensureActiveSpeakersMatchConfig();
+
+        const fromRoomSim = (p, role) => clampNodeToRoom(
+          {
+            x: (Number(p.y) || L / 2) - L / 2,
+            y: (Number(p.z) || 1.12) - H / 2,
+            z: (Number(p.x) || W / 2) - W / 2
+          },
+          role, L, W, H
+        );
+
+        if (rs.mlp) state.mlp = fromRoomSim(rs.mlp, 'mlp');
+
+        const setSpk = (id, srcObj) => {
+          if (!id || !state.speakers[id] || !srcObj || srcObj.on === false) return;
+          state.speakers[id] = { id, ...fromRoomSim(srcObj, DOLBY_SPECS[id].role) };
+        };
+        if (rs.speakers) {
+          setSpk('L', rs.speakers.L);
+          setSpk('R', rs.speakers.R);
+          setSpk('C', rs.speakers.C);
+          const lsId = ['Ls', 'Lss', 'SL', 'LS', 'Lrs'].find(k => state.speakers[k]);
+          const rsId = ['Rs', 'Rss', 'SR', 'RS', 'Rrs'].find(k => state.speakers[k]);
+          setSpk(lsId, rs.speakers.LS);
+          setSpk(rsId, rs.speakers.RS);
+        }
+        if (Array.isArray(rs.subs)) {
+          rs.subs.forEach((sub, i) => setSpk(`Sub${i + 1}`, sub));
+        }
+        return true;
+      };
+
+      importRoomTxtBtn.addEventListener('click', () => importRoomTxtInput.click());
+      importRoomTxtInput.addEventListener('change', async () => {
+        const file = importRoomTxtInput.files?.[0];
+        importRoomTxtInput.value = '';
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = extractJsonFromTxt(text);
+          let ok = false;
+          if (parsed.atmosState) {
+            ok = StateStorage.applySavedObject(parsed.atmosState);
+          } else if (parsed.roomSim || parsed.room) {
+            ok = applyRoomSimBackToAtmos(parsed.roomSim || parsed);
+          }
+          if (!ok) throw new Error('Неизвестный формат файла');
+          state.compareRaw = false;
+          el('compareRawBtn').classList.remove('is-raw');
+          el('compareRawLabel').textContent = 'С отделкой';
+          syncControlsFromState();
+          recalculate();
+          Viewport3D.triggerPulse();
+          showToast(`Импортировано из ${file.name}`);
+        } catch (err) {
+          console.error('Ошибка импорта .txt:', err);
+          showToast('Не удалось прочитать .txt файл конфигурации');
         }
       });
     }
