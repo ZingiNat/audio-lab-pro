@@ -1689,7 +1689,7 @@ const UIController = (() => {
 
     // 2. УНИВЕРСАЛЬНАЯ РАЗВЁРТКА СТЕНЫ
     const buildWallElevationSvg = ({ sheetTitle, sheetSub, surfaceKey, spanMm, flipX, leftEdgeLbl, rightEdgeLbl, drawExtras }) => {
-      const VW = 800, VH = 390, padL = 112, padR = 52, padT = 92, padB = 48;
+      const VW = 760, VH = 370, padL = 88, padR = 52, padT = 76, padB = 52;
       const sc = Math.min((VW - padL - padR) / spanMm, (VH - padT - padB) / Hmm);
       const bw = spanMm * sc, bh = Hmm * sc;
       const ox = padL + (VW - padL - padR - bw) / 2;
@@ -1728,33 +1728,36 @@ const UIController = (() => {
         const xLeft = Math.min(tx(p.hMin), tx(p.hMax));
         const yTop = ty(p.vMax);
         const w = p.wMm * sc, h = p.hMm * sc;
-        inner += `<rect x="${xLeft.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.4"/>`;
-        inner += drawRectBoxLabels(xLeft, yTop, w, h, p.id, `${p.hCenter}`);
-        if (Math.min(w, h) >= 22) {
-          const crossR = Math.min(3.2, Math.max(2.0, Math.min(w, h) * 0.11));
-          p.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v), crossR); });
-        }
+        inner += `<rect x="${xLeft.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.5"/>`;
+        inner += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 - 2).toFixed(1)}" fill="var(--bp-text)" font-size="10" font-weight="800" text-anchor="middle">${p.id}</text>`;
+        inner += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="8" font-weight="600" text-anchor="middle">${p.hCenter}</text>`;
+        p.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v)); });
       });
 
       // Главные габаритные размеры стены
-      inner += makeDimLine(ox, oy - 64, ox + bw, oy - 64, `${spanMm} мм`, ox + bw / 2, oy - 70);
-      inner += makeDimLine(ox - 82, oy, ox - 82, oy + bh, `H = ${Hmm} мм`, ox - 90, oy + bh / 2, -90);
+      inner += makeDimLine(ox, oy - 48, ox + bw, oy - 48, `${spanMm} мм`, ox + bw / 2, oy - 54);
+      inner += makeDimLine(ox - 54, oy, ox - 54, oy + bh, `H = ${Hmm} мм`, ox - 62, oy + bh / 2, -90);
 
-      // Горизонтальные привязки центров (3 эшелона с защитой от наложения)
-      const hEntries = Array.from(hColorMap, ([val, color]) => ({ val, color }));
-      allocateTicks(hEntries, tx, [13, 29, 45], 28, 25).forEach(t => {
-        const yTier = oy - t.offset;
-        inner += `<line x1="${t.px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${t.px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${t.px.toFixed(1)}" y="${(yTier - 2.5).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="middle">${t.val}</text>`;
+      // Горизонтальные привязки центров (2 эшелона чтобы подписи не наезжали друг на друга)
+      const uniqH = [...hColorMap.keys()].sort((a, b) => a - b);
+      uniqH.forEach((hc, idx) => {
+        const px = tx(hc), yTier = oy - (idx % 2 === 0 ? 12 : 28);
+        const scColor = hColorMap.get(hc) || 'var(--bp-panel-stroke)';
+        inner += `<line x1="${px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${scColor}" stroke-width="0.9" stroke-dasharray="2,2"/>`;
+        inner += `<text x="${px.toFixed(1)}" y="${(yTier - 3).toFixed(1)}" fill="${scColor}" font-size="8.5" font-weight="700" text-anchor="middle">${hc}</text>`;
       });
 
-      // Уникальные высотные отметки от пола слева (2 эшелона с защитой от наложения)
-      const vEntries = Array.from(vColorMap, ([val, color]) => ({ val, color }));
-      allocateTicks(vEntries, val => -ty(val), [10, 42], 12, 20).forEach(t => {
-        const py = -t.px;
-        const xTier = ox - t.offset;
-        inner += `<line x1="${ox.toFixed(1)}" y1="${py.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${(xTier - 2).toFixed(1)}" y="${(py + 3).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="end">${t.val}</text>`;
+      // Уникальные высотные отметки от пола слева с защитой от наложения
+      const uniqV = [...vColorMap.keys()].sort((a, b) => a - b);
+      const lastTierY = [-999, -999];
+      uniqV.forEach(vm => {
+        const py = ty(vm);
+        const tier = Math.abs(py - lastTierY[0]) >= 12 ? 0 : 1;
+        lastTierY[tier] = py;
+        const xTier = ox - (tier === 0 ? 10 : 34);
+        const scColor = vColorMap.get(vm) || 'var(--bp-panel-stroke)';
+        inner += `<line x1="${ox.toFixed(1)}" y1="${py.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${scColor}" stroke-width="0.9" stroke-dasharray="2,2"/>`;
+        inner += `<text x="${(xTier - 2).toFixed(1)}" y="${(py + 3).toFixed(1)}" fill="${scColor}" font-size="8.5" font-weight="700" text-anchor="end">${vm}</text>`;
       });
 
       return `
