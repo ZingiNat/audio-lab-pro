@@ -1495,10 +1495,10 @@ const UIController = (() => {
       yMm: Math.round((state.mlp.y + hy) * 1000)
     };
 
-    const makeAnchorCross = (cx, cy) => `
-      <g stroke="var(--bp-anchor)" stroke-width="1.3">
-        <line x1="${(cx - 3.5).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + 3.5).toFixed(1)}" y2="${cy.toFixed(1)}"/>
-        <line x1="${cx.toFixed(1)}" y1="${(cy - 3.5).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + 3.5).toFixed(1)}"/>
+    const makeAnchorCross = (cx, cy, r = 3.2) => `
+      <g stroke="var(--bp-anchor)" stroke-width="${r < 2.5 ? '1.0' : '1.3'}">
+        <line x1="${(cx - r).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + r).toFixed(1)}" y2="${cy.toFixed(1)}"/>
+        <line x1="${cx.toFixed(1)}" y1="${(cy - r).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + r).toFixed(1)}"/>
       </g>`;
 
     const makeDimLine = (x1, y1, x2, y2, label, tx, ty, rotateDeg = 0) => `
@@ -1509,9 +1509,50 @@ const UIController = (() => {
       </g>
       <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="var(--bp-dim)" font-size="9.5" font-weight="700" text-anchor="middle" ${rotateDeg ? `transform="rotate(${rotateDeg} ${tx.toFixed(1)} ${ty.toFixed(1)})"` : ''}>${label}</text>`;
 
+    // Раскладка выносных размеров по эшелонам без наложения текста
+    const allocateTicks = (entries, toPx, tierOffsets, minGapPx, clusterTolMm = 20) => {
+      const sorted = [...entries].sort((a, b) => a.val - b.val);
+      const deduped = [];
+      for (const item of sorted) {
+        const prev = deduped[deduped.length - 1];
+        if (!prev || Math.abs(item.val - prev.val) > clusterTolMm) {
+          deduped.push(item);
+        }
+      }
+      const tierLastPx = tierOffsets.map(() => -Infinity);
+      const placed = [];
+      for (const item of deduped) {
+        const px = toPx(item.val);
+        for (let t = 0; t < tierOffsets.length; t++) {
+          if (px - tierLastPx[t] >= minGapPx) {
+            tierLastPx[t] = px;
+            placed.push({ ...item, px, offset: tierOffsets[t] });
+            break;
+          }
+        }
+      }
+      return placed;
+    };
+
+    const drawRectBoxLabels = (x, y, w, h, idText, coordText) => {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const minSide = Math.min(w, h);
+      if (w >= 48 && h >= 28) {
+        return `
+          <text x="${cx.toFixed(1)}" y="${(cy - 2).toFixed(1)}" fill="var(--bp-text)" font-size="10" font-weight="800" text-anchor="middle">${idText}</text>
+          <text x="${cx.toFixed(1)}" y="${(cy + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="7.5" font-weight="600" text-anchor="middle">${coordText}</text>`;
+      }
+      if (minSide >= 14 && w >= 18) {
+        const fs = minSide >= 24 ? 9 : (minSide >= 18 ? 7.5 : 6.5);
+        return `<text x="${cx.toFixed(1)}" y="${(cy + fs * 0.35).toFixed(1)}" fill="var(--bp-text)" font-size="${fs}" font-weight="800" text-anchor="middle">${idText}</text>`;
+      }
+      return `<text x="${cx.toFixed(1)}" y="${(cy + 2).toFixed(1)}" fill="var(--bp-text)" font-size="5.5" font-weight="800" text-anchor="middle">${idText}</text>`;
+    };
+
     // 1. ПЛАН ПОТОЛКА (Экран сверху, Тыл снизу)
     const buildCeilingSvg = () => {
-      const VW = 780, VH = 430, padL = 95, padR = 75, padT = 76, padB = 56;
+      const VW = 820, VH = 480, padL = 134, padR = 70, padT = 96, padB = 48;
       const sc = Math.min((VW - padL - padR) / Wmm, (VH - padT - padB) / Lmm);
       const bw = Wmm * sc, bh = Lmm * sc;
       const ox = padL + (VW - padL - padR - bw) / 2;
@@ -1547,34 +1588,41 @@ const UIController = (() => {
       });
 
       // Потолочные облака и потолочные QRD + точки крепежа
-      const uniqZ = [...new Set(clouds.map(c => c.zCenter))].sort((a, b) => a - b);
-      const uniqX = [...new Set(clouds.map(c => c.xCenter))].sort((a, b) => a - b);
+      const zTickMap = new Map();
+      const xTickMap = new Map();
 
       clouds.forEach(c => {
         const isDiff = c.kind === 'diffuser';
         const fillVar = isDiff ? 'var(--bp-diff-fill)' : 'var(--bp-cloud-fill)';
         const strokeVar = isDiff ? 'var(--bp-diff-stroke)' : 'var(--bp-cloud-stroke)';
+        if (!zTickMap.has(c.zCenter)) zTickMap.set(c.zCenter, strokeVar);
+        if (!xTickMap.has(c.xCenter)) xTickMap.set(c.xCenter, strokeVar);
+
         const x = tx(c.zMin), y = ty(c.xMin), w = c.hMm * sc, h = c.wMm * sc;
-        inner += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.5"/>`;
-        inner += `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 - 2).toFixed(1)}" fill="var(--bp-text)" font-size="${isDiff ? '9.5' : '10.5'}" font-weight="800" text-anchor="middle">${c.id}</text>`;
-        inner += `<text x="${(x + w / 2).toFixed(1)}" y="${(y + h / 2 + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="${isDiff ? '7.5' : '8.5'}" font-weight="600" text-anchor="middle">${c.zCenter}×${c.xCenter}</text>`;
-        c.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v)); });
+        inner += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.4"/>`;
+        inner += drawRectBoxLabels(x, y, w, h, c.id, `${c.zCenter}×${c.xCenter}`);
+        if (Math.min(w, h) >= 22) {
+          const crossR = Math.min(3.2, Math.max(2.0, Math.min(w, h) * 0.11));
+          c.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v), crossR); });
+        }
       });
 
-      // Размерные цепочки по X (слева) и Z (сверху)
-      inner += makeDimLine(ox, oy - 44, ox + bw, oy - 44, `Ширина зала W = ${Wmm} мм`, ox + bw / 2, oy - 50);
-      inner += makeDimLine(ox - 54, oy, ox - 54, oy + bh, `Длина зала L = ${Lmm} мм`, ox - 62, oy + bh / 2, -90);
+      // Размерные цепочки по X (слева) и Z (сверху) с достаточным отступом от эшелонов
+      inner += makeDimLine(ox, oy - 68, ox + bw, oy - 68, `Ширина зала W = ${Wmm} мм (ось Z, мм)`, ox + bw / 2, oy - 74);
+      inner += makeDimLine(ox - 104, oy, ox - 104, oy + bh, `Длина зала L = ${Lmm} мм (ось X, мм)`, ox - 112, oy + bh / 2, -90);
 
-      uniqZ.forEach((zc, idx) => {
-        const px = tx(zc), yTier = oy - (idx % 2 === 0 ? 14 : 29);
-        inner += `<line x1="${px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="var(--bp-cloud-stroke)" stroke-width="0.9" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${px.toFixed(1)}" y="${(yTier - 3).toFixed(1)}" fill="var(--bp-cloud-stroke)" font-size="9" font-weight="700" text-anchor="middle">Z=${zc}</text>`;
+      const zEntries = Array.from(zTickMap, ([val, color]) => ({ val, color }));
+      allocateTicks(zEntries, tx, [13, 29, 45], 28, 25).forEach(t => {
+        const yTier = oy - t.offset;
+        inner += `<line x1="${t.px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${t.px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+        inner += `<text x="${t.px.toFixed(1)}" y="${(yTier - 2.5).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="middle">${t.val}</text>`;
       });
 
-      uniqX.forEach((xc, idx) => {
-        const py = ty(xc), xTier = ox - (idx % 2 === 0 ? 12 : 34);
-        inner += `<line x1="${ox.toFixed(1)}" y1="${py.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${py.toFixed(1)}" stroke="var(--bp-cloud-stroke)" stroke-width="0.9" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${(xTier - 3).toFixed(1)}" y="${(py + 3).toFixed(1)}" fill="var(--bp-cloud-stroke)" font-size="9" font-weight="700" text-anchor="end">X=${xc}</text>`;
+      const xEntries = Array.from(xTickMap, ([val, color]) => ({ val, color }));
+      allocateTicks(xEntries, ty, [10, 42, 74], 12, 25).forEach(t => {
+        const xTier = ox - t.offset;
+        inner += `<line x1="${ox.toFixed(1)}" y1="${t.px.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${t.px.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+        inner += `<text x="${(xTier - 2).toFixed(1)}" y="${(t.px + 3).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="end">${t.val}</text>`;
       });
 
       // Проёмы на плане (окна со шторами и двери с дугой открывания)
@@ -1641,7 +1689,7 @@ const UIController = (() => {
 
     // 2. УНИВЕРСАЛЬНАЯ РАЗВЁРТКА СТЕНЫ
     const buildWallElevationSvg = ({ sheetTitle, sheetSub, surfaceKey, spanMm, flipX, leftEdgeLbl, rightEdgeLbl, drawExtras }) => {
-      const VW = 760, VH = 370, padL = 88, padR = 52, padT = 76, padB = 52;
+      const VW = 800, VH = 390, padL = 112, padR = 52, padT = 92, padB = 48;
       const sc = Math.min((VW - padL - padR) / spanMm, (VH - padT - padB) / Hmm);
       const bw = spanMm * sc, bh = Hmm * sc;
       const ox = padL + (VW - padL - padR - bw) / 2;
@@ -1680,36 +1728,33 @@ const UIController = (() => {
         const xLeft = Math.min(tx(p.hMin), tx(p.hMax));
         const yTop = ty(p.vMax);
         const w = p.wMm * sc, h = p.hMm * sc;
-        inner += `<rect x="${xLeft.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.5"/>`;
-        inner += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 - 2).toFixed(1)}" fill="var(--bp-text)" font-size="10" font-weight="800" text-anchor="middle">${p.id}</text>`;
-        inner += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="8" font-weight="600" text-anchor="middle">${p.hCenter}</text>`;
-        p.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v)); });
+        inner += `<rect x="${xLeft.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.4"/>`;
+        inner += drawRectBoxLabels(xLeft, yTop, w, h, p.id, `${p.hCenter}`);
+        if (Math.min(w, h) >= 22) {
+          const crossR = Math.min(3.2, Math.max(2.0, Math.min(w, h) * 0.11));
+          p.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v), crossR); });
+        }
       });
 
       // Главные габаритные размеры стены
-      inner += makeDimLine(ox, oy - 48, ox + bw, oy - 48, `${spanMm} мм`, ox + bw / 2, oy - 54);
-      inner += makeDimLine(ox - 54, oy, ox - 54, oy + bh, `H = ${Hmm} мм`, ox - 62, oy + bh / 2, -90);
+      inner += makeDimLine(ox, oy - 64, ox + bw, oy - 64, `${spanMm} мм`, ox + bw / 2, oy - 70);
+      inner += makeDimLine(ox - 82, oy, ox - 82, oy + bh, `H = ${Hmm} мм`, ox - 90, oy + bh / 2, -90);
 
-      // Горизонтальные привязки центров (2 эшелона чтобы подписи не наезжали друг на друга)
-      const uniqH = [...hColorMap.keys()].sort((a, b) => a - b);
-      uniqH.forEach((hc, idx) => {
-        const px = tx(hc), yTier = oy - (idx % 2 === 0 ? 12 : 28);
-        const scColor = hColorMap.get(hc) || 'var(--bp-panel-stroke)';
-        inner += `<line x1="${px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${scColor}" stroke-width="0.9" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${px.toFixed(1)}" y="${(yTier - 3).toFixed(1)}" fill="${scColor}" font-size="8.5" font-weight="700" text-anchor="middle">${hc}</text>`;
+      // Горизонтальные привязки центров (3 эшелона с защитой от наложения)
+      const hEntries = Array.from(hColorMap, ([val, color]) => ({ val, color }));
+      allocateTicks(hEntries, tx, [13, 29, 45], 28, 25).forEach(t => {
+        const yTier = oy - t.offset;
+        inner += `<line x1="${t.px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${t.px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+        inner += `<text x="${t.px.toFixed(1)}" y="${(yTier - 2.5).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="middle">${t.val}</text>`;
       });
 
-      // Уникальные высотные отметки от пола слева с защитой от наложения
-      const uniqV = [...vColorMap.keys()].sort((a, b) => a - b);
-      const lastTierY = [-999, -999];
-      uniqV.forEach(vm => {
-        const py = ty(vm);
-        const tier = Math.abs(py - lastTierY[0]) >= 12 ? 0 : 1;
-        lastTierY[tier] = py;
-        const xTier = ox - (tier === 0 ? 10 : 34);
-        const scColor = vColorMap.get(vm) || 'var(--bp-panel-stroke)';
-        inner += `<line x1="${ox.toFixed(1)}" y1="${py.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${scColor}" stroke-width="0.9" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${(xTier - 2).toFixed(1)}" y="${(py + 3).toFixed(1)}" fill="${scColor}" font-size="8.5" font-weight="700" text-anchor="end">${vm}</text>`;
+      // Уникальные высотные отметки от пола слева (2 эшелона с защитой от наложения)
+      const vEntries = Array.from(vColorMap, ([val, color]) => ({ val, color }));
+      allocateTicks(vEntries, val => -ty(val), [10, 42], 12, 20).forEach(t => {
+        const py = -t.px;
+        const xTier = ox - t.offset;
+        inner += `<line x1="${ox.toFixed(1)}" y1="${py.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+        inner += `<text x="${(xTier - 2).toFixed(1)}" y="${(py + 3).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="end">${t.val}</text>`;
       });
 
       return `
