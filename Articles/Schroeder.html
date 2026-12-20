@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Симулятор диффузоров Шредера — 3D Акустическая лаборатория</title>
+  <title>Симулятор диффузоров Шредера и акустических панелей — 3D Лаборатория</title>
 
   <!-- Анти-FOUC: синхронная установка темы до отрисовки DOM -->
   <script>
@@ -34,7 +34,7 @@
     :root,
     html[data-resolved-theme="dark"] {
       --bg-page: #070a10;
-      --bg-panel: rgba(13, 18, 28, 0.78);
+      --bg-panel: rgba(13, 18, 28, 0.8);
       --bg-card: rgba(255, 255, 255, 0.045);
       --bg-input: rgba(255, 255, 255, 0.07);
       --border-panel: rgba(148, 179, 255, 0.16);
@@ -53,7 +53,7 @@
 
     html[data-resolved-theme="light"] {
       --bg-page: #eef2f7;
-      --bg-panel: rgba(255, 255, 255, 0.84);
+      --bg-panel: rgba(255, 255, 255, 0.86);
       --bg-card: rgba(15, 23, 42, 0.04);
       --bg-input: rgba(15, 23, 42, 0.06);
       --border-panel: rgba(15, 23, 42, 0.12);
@@ -294,10 +294,14 @@
       z-index: 5;
       flex: 1;
       display: grid;
-      grid-template-columns: 310px 1fr 370px;
+      grid-template-columns: 310px 1fr 375px;
       align-items: start;
       gap: 12px;
       pointer-events: none;
+    }
+
+    .hud-layout.is-right-zoomed {
+      grid-template-columns: 310px 1fr min(750px, 60vw);
     }
 
     .panel-left,
@@ -312,12 +316,14 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      transition: width 0.2s ease;
     }
 
     .panel-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
       padding: 11px 14px;
       border-bottom: 1px solid var(--border-subtle);
     }
@@ -331,17 +337,45 @@
       color: var(--text-secondary);
     }
 
-    .collapse-btn {
+    .panel-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .collapse-btn,
+    .zoom-btn {
       border: 1px solid var(--border-subtle);
       background: var(--bg-card);
       color: var(--text-secondary);
-      width: 26px;
       height: 26px;
+      padding: 0 8px;
       border-radius: 7px;
       cursor: pointer;
-      display: grid;
-      place-items: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .collapse-btn {
+      width: 26px;
+      padding: 0;
       font-size: 13px;
+    }
+
+    .zoom-btn:hover,
+    .collapse-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .zoom-btn[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
     }
 
     .panel-body {
@@ -387,7 +421,8 @@
       cursor: pointer;
     }
 
-    .select-input option {
+    .select-input option,
+    .select-input optgroup {
       background: var(--bg-page);
       color: var(--text-primary);
     }
@@ -486,6 +521,10 @@
       gap: 8px;
     }
 
+    .hud-layout.is-right-zoomed .metrics-grid {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
     .metric-card {
       padding: 8px 10px;
       border-radius: 10px;
@@ -526,6 +565,13 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chart-head-right {
+      display: flex;
+      align-items: center;
       gap: 8px;
     }
 
@@ -568,10 +614,19 @@
       position: relative;
       width: 100%;
       height: 128px;
+      transition: height 0.18s ease;
     }
 
     .chart-wrap-polar {
       height: 148px;
+    }
+
+    .chart-card.is-zoomed .chart-wrap {
+      height: 260px;
+    }
+
+    .chart-card.is-zoomed .chart-wrap-polar {
+      height: 300px;
     }
 
     .chart-wrap canvas {
@@ -585,23 +640,104 @@
        ========================================================================== */
     @media (max-width: 1180px) {
       .hud-layout {
-        grid-template-columns: 280px 1fr 320px;
+        grid-template-columns: 280px 1fr 330px;
+      }
+      .hud-layout.is-right-zoomed {
+        grid-template-columns: 280px 1fr min(620px, 60vw);
       }
     }
 
     @media (max-width: 960px) {
+      .app-shell {
+        gap: 8px;
+      }
+
+      /* 1. Шапка и темы — на самом верху */
+      .top-bar {
+        order: 1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 10px;
+      }
+
+      .brand-block,
+      .top-actions {
+        display: contents;
+      }
+
+      .back-home-btn {
+        order: 1;
+      }
+
+      .theme-switcher {
+        order: 2;
+        margin-left: auto;
+      }
+
+      .brand-badge {
+        order: 3;
+        width: 30px;
+        height: 30px;
+        font-size: 11px;
+      }
+
+      .brand-block > div:last-child {
+        order: 4;
+        flex: 1 1 calc(100% - 42px);
+        min-width: 0;
+      }
+
+      .app-title {
+        font-size: 13.5px;
+      }
+
+      .app-subtitle {
+        font-size: 11px;
+      }
+
+      .presets-bar {
+        order: 5;
+        width: 100%;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .presets-bar::-webkit-scrollbar {
+        display: none;
+      }
+
+      .presets-bar .chip-btn {
+        flex: 0 0 auto;
+        white-space: nowrap;
+      }
+
+      /* 2. 3D-сцена — сразу под шапкой */
       .canvas-stage {
+        order: 2;
         position: relative;
-        height: 48dvh;
-        min-height: 300px;
+        height: 42dvh;
+        min-height: 260px;
         border-radius: 14px;
         overflow: hidden;
         border: 1px solid var(--border-panel);
       }
 
-      .hud-layout {
+      /* 3. Легенда, параметры и графики — под 3D-сценой */
+      .hud-layout,
+      .hud-layout.is-right-zoomed {
+        order: 3;
         grid-template-columns: 1fr;
         pointer-events: auto;
+      }
+
+      .hud-layout.is-right-zoomed .metrics-grid {
+        grid-template-columns: 1fr 1fr;
       }
 
       .panel-left,
@@ -616,6 +752,34 @@
 
       .legend-pill {
         justify-content: center;
+        border-radius: 12px;
+        padding: 6px 10px;
+        font-size: 11px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .back-home-btn {
+        padding: 5px 8px;
+        font-size: 11.5px;
+      }
+
+      .theme-btn {
+        padding: 4px 7px;
+        font-size: 11px;
+      }
+
+      .legend-pill .sep,
+      .legend-pill .sim-note {
+        display: none;
+      }
+
+      .action-row {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .action-row #reset-cam-btn {
+        grid-column: 1 / -1;
       }
     }
 
@@ -644,7 +808,7 @@
       <div id="webgl-fallback" class="webgl-fallback" hidden>
         <div class="fallback-card">
           <h2>WebGL недоступен</h2>
-          <p>Для отображения 3D-волн и геометрии диффузора требуется поддержка WebGL2. Акустические графики и расчёты справа остаются полностью рабочими.</p>
+          <p>Для отображения 3D-волн и геометрии панели требуется поддержка WebGL2. Акустические графики и расчёты справа остаются полностью рабочими.</p>
         </div>
       </div>
     </div>
@@ -659,8 +823,8 @@
         >← Главная</a>
         <div class="brand-badge" aria-hidden="true">QRD</div>
         <div>
-          <h1 class="app-title">Симулятор диффузоров Шредера</h1>
-          <p class="app-subtitle">Волновая интерференция · АЧХ · Диаграмма направленности · RT60</p>
+          <h1 class="app-title">Симулятор диффузоров Шредера и акустических панелей</h1>
+          <p class="app-subtitle">Волновая интерференция · АЧХ (гребенчатый фильтр) · Диаграмма направленности · RT60</p>
         </div>
       </div>
 
@@ -669,7 +833,9 @@
           <button type="button" class="chip-btn is-active" data-preset="optimal">Оптимум QRD</button>
           <button type="button" class="chip-btn" data-preset="low-cutoff">Ниже отсечки</button>
           <button type="button" class="chip-btn" data-preset="skyline">2D Skyline</button>
-          <button type="button" class="chip-btn" data-preset="prd">PRD (без зеркала)</button>
+          <button type="button" class="chip-btn" data-preset="prd">PRD</button>
+          <button type="button" class="chip-btn" data-preset="absorber50">Минвата 50 мм</button>
+          <button type="button" class="chip-btn" data-preset="hybrid">Гибрид BAD</button>
           <button type="button" class="chip-btn" data-preset="flat">Плоская стена</button>
         </div>
 
@@ -682,7 +848,7 @@
     </header>
 
     <!-- Основной HUD-контейнер -->
-    <main class="hud-layout">
+    <main class="hud-layout" id="hud-layout">
       <!-- Левая панель: параметры конструкции, волны и комнаты -->
       <aside class="panel-left glass-panel" aria-label="Параметры симуляции">
         <div class="panel-header">
@@ -692,18 +858,29 @@
 
         <div class="panel-body" id="left-panel-body">
           <section class="control-group">
-            <label class="field-label" for="diffuser-type">Тип диффузора</label>
+            <label class="field-label" for="diffuser-type">Тип конструкции / панели</label>
             <select id="diffuser-type" class="select-input">
-              <option value="qrd1d">QRD 1D (Квадратичный вычет)</option>
-              <option value="qrd2d">QRD 2D / Skyline (Полусфера)</option>
-              <option value="prd">PRD (Первообразный корень)</option>
-              <option value="flat">Плоская стена (Эталон)</option>
+              <optgroup label="Диффузоры Шредера (рассеивание)">
+                <option value="qrd1d">QRD 1D (Квадратичный вычет)</option>
+                <option value="qrd2d">QRD 2D / Skyline (Полусфера)</option>
+                <option value="prd">PRD (Первообразный корень)</option>
+              </optgroup>
+              <optgroup label="Акустические панели (поглощение и гибриды)">
+                <option value="absorber50">Поглотитель: Минвата 50 мм</option>
+                <option value="absorber100">Поглотитель: Минвата 100 мм</option>
+                <option value="absorber150">Басовый поглотитель 150 мм</option>
+                <option value="foam">Поролон «Пирамида» 50 мм</option>
+                <option value="hybrid">Гибрид BAD (Рейки + минвата)</option>
+              </optgroup>
+              <optgroup label="Эталон">
+                <option value="flat">Плоская стена (жёсткое зеркало)</option>
+              </optgroup>
             </select>
           </section>
 
           <section class="control-group two-cols">
             <div>
-              <label class="field-label" for="prime-n">Порядок N (простое)</label>
+              <label class="field-label" for="prime-n">Порядок N / ячеек</label>
               <select id="prime-n" class="select-input">
                 <option value="5">N = 5</option>
                 <option value="7" selected>N = 7</option>
@@ -716,7 +893,7 @@
               <label class="field-label" for="wave-mode">Поле в 3D</label>
               <select id="wave-mode" class="select-input">
                 <option value="total">Интерференция (Σ)</option>
-                <option value="scattered">Только рассеяние</option>
+                <option value="scattered">Только отражение</option>
                 <option value="energy">Энергия (RMS)</option>
               </select>
             </div>
@@ -736,9 +913,9 @@
             </div>
           </section>
 
-          <section class="control-group">
+          <section class="control-group" id="group-design-freq">
             <div class="range-head">
-              <label class="field-label" for="design-freq-slider">Расчётная частота f₀</label>
+              <label class="field-label" for="design-freq-slider">Расчётная частота f₀ (глубина)</label>
               <output id="design-freq-out" class="tabular-val" for="design-freq-slider">500 Гц</output>
             </div>
             <input id="design-freq-slider" type="range" min="250" max="1500" step="25" value="500" />
@@ -746,7 +923,7 @@
 
           <section class="control-group">
             <div class="range-head">
-              <label class="field-label" for="cell-width-slider">Ширина ячейки w</label>
+              <label class="field-label" for="cell-width-slider">Ширина ячейки / шага w</label>
               <output id="cell-width-out" class="tabular-val" for="cell-width-slider">5.0 см</output>
             </div>
             <input id="cell-width-slider" type="range" min="3.0" max="10.0" step="0.5" value="5.0" />
@@ -770,6 +947,22 @@
 
           <section class="control-group">
             <div class="range-head">
+              <label class="field-label" for="wall-dist-slider">Дистанция микрофона до стены L</label>
+              <output id="wall-dist-out" class="tabular-val" for="wall-dist-slider">1.40 м</output>
+            </div>
+            <input id="wall-dist-slider" type="range" min="0.30" max="3.20" step="0.05" value="1.40" />
+          </section>
+
+          <section class="control-group">
+            <div class="range-head">
+              <label class="field-label" for="src-dist-slider">Дистанция источника до стены R<sub>src</sub></label>
+              <output id="src-dist-out" class="tabular-val" for="src-dist-slider">3.20 м</output>
+            </div>
+            <input id="src-dist-slider" type="range" min="1.00" max="5.00" step="0.10" value="3.20" />
+          </section>
+
+          <section class="control-group">
+            <div class="range-head">
               <label class="field-label" for="room-vol-slider">Объём комнаты (для RT60)</label>
               <output id="room-vol-out" class="tabular-val" for="room-vol-slider">65 м³</output>
             </div>
@@ -778,7 +971,7 @@
 
           <section class="control-group">
             <div class="range-head">
-              <label class="field-label" for="coverage-slider">Покрытие стен диффузором</label>
+              <label class="field-label" for="coverage-slider">Покрытие стен конструкцией</label>
               <output id="coverage-out" class="tabular-val" for="coverage-slider">28%</output>
             </div>
             <input id="coverage-slider" type="range" min="5" max="60" step="1" value="28" />
@@ -791,7 +984,7 @@
           </div>
 
           <div class="sequence-box">
-            <div class="seq-title">Последовательность ячеек sₙ:</div>
+            <div class="seq-title" id="sequence-title">Последовательность ячеек sₙ:</div>
             <div id="sequence-values" class="seq-values tabular-val">2, 4, 1, 0, 1, 4, 2</div>
           </div>
         </div>
@@ -802,24 +995,27 @@
         <div class="legend-pill glass-panel">
           <span class="dot dot-pos"></span><span>+P (сжатие)</span>
           <span class="dot dot-neg"></span><span>−P (разрежение)</span>
-          <span class="dot dot-mic"></span><span>Микрофон θᵣ</span>
+          <span class="dot dot-mic"></span><span>Микрофон (L, θᵣ)</span>
           <span class="sep">|</span>
           <span class="sim-note">Вращение: ЛКМ · Зум: колесо · Время замедлено для чтения фазы</span>
         </div>
       </div>
 
       <!-- Правая панель: телеметрия и 3 научных графика -->
-      <aside class="panel-right glass-panel" aria-label="Акустическая аналитика">
+      <aside class="panel-right glass-panel" id="panel-right" aria-label="Акустическая аналитика">
         <div class="panel-header">
           <h2>Акустический отклик</h2>
-          <button type="button" id="toggle-right-btn" class="collapse-btn" aria-expanded="true" title="Свернуть аналитику">▾</button>
+          <div class="panel-header-actions">
+            <button type="button" id="zoom-all-btn" class="zoom-btn" aria-pressed="false" title="Увеличить все графики в 2 раза">⤢ ×2</button>
+            <button type="button" id="toggle-right-btn" class="collapse-btn" aria-expanded="true" title="Свернуть аналитику">▾</button>
+          </div>
         </div>
 
         <div class="panel-body" id="right-panel-body">
           <!-- KPI метрики -->
           <div class="metrics-grid">
             <div class="metric-card">
-              <span class="metric-label">Диффузия d<sub>θ</sub> (AES)</span>
+              <span class="metric-label" id="metric-diff-label">Диффузия d<sub>θ</sub> (AES)</span>
               <strong id="metric-diffusion" class="metric-val tabular-val">0.84</strong>
               <span id="metric-band-status" class="metric-sub">Рабочая зона</span>
             </div>
@@ -829,7 +1025,7 @@
               <span id="metric-rt60-delta" class="metric-sub">−0.18 с vs стена</span>
             </div>
             <div class="metric-card">
-              <span class="metric-label">Макс. глубина d<sub>max</sub></span>
+              <span class="metric-label" id="metric-depth-label">Макс. глубина / толщина</span>
               <strong id="metric-depth" class="metric-val tabular-val">19.6 см</strong>
               <span id="metric-size" class="metric-sub">Ширина: 35 см</span>
             </div>
@@ -841,11 +1037,11 @@
           </div>
 
           <!-- График 1: АЧХ -->
-          <div class="chart-card">
+          <div class="chart-card" id="card-fr">
             <div class="chart-head">
-              <h3>АЧХ в точке микрофона θᵣ</h3>
+              <h3>АЧХ в точке микрофона </h3>
               <div class="chart-legend">
-                <span class="leg-item"><i class="swatch sw-main"></i>Диффузор</span>
+                <span class="leg-item"><i class="swatch sw-main"></i>Выбрано</span>
                 <span class="leg-item"><i class="swatch sw-ref"></i>Плоская стена</span>
               </div>
             </div>
@@ -855,7 +1051,7 @@
           </div>
 
           <!-- График 2: Диаграмма направленности -->
-          <div class="chart-card">
+          <div class="chart-card" id="card-polar">
             <div class="chart-head">
               <h3>Диаграмма направленности (на f)</h3>
               <span id="polar-angle-note" class="chart-note tabular-val">−90° … +90°</span>
@@ -866,7 +1062,7 @@
           </div>
 
           <!-- График 3: RT60 / Эхограмма (EDC) -->
-          <div class="chart-card">
+          <div class="chart-card" id="card-rt60">
             <div class="chart-head">
               <h3>Спад реверберации EDC и флаттер-эхо</h3>
               <span id="edc-note" class="chart-note tabular-val">0 … 600 мс</span>
@@ -888,6 +1084,15 @@
        1. ФИЗИКО-МАТЕМАТИЧЕСКОЕ ЯДРО (ACOUSTICS)
        ======================================================================== */
     const SPEED_OF_SOUND = 343.0; // м/с при ~20°C
+
+    function isAbsorberType(type) {
+      return (
+        type === 'absorber50' ||
+        type === 'absorber100' ||
+        type === 'absorber150' ||
+        type === 'foam'
+      );
+    }
 
     function modPow(base, exp, mod) {
       let res = 1;
@@ -926,6 +1131,39 @@
       return 2;
     }
 
+    /**
+     * Физическая кривая поглощения α(f) для пористых и поролоновых панелей.
+     */
+    function getPanelAbsorption(type, freq, thetaIDeg = 0) {
+      const cosI = Math.max(0.25, Math.cos((thetaIDeg * Math.PI) / 180));
+      // При наклонном падении эффективный путь через слой немного увеличивается (до предела угла)
+      const oblFactor = Math.min(1.35, 1 / Math.pow(cosI, 0.35));
+
+      if (type === 'absorber50') {
+        const fEff = 420 / oblFactor;
+        return 0.96 * (1 - Math.exp(-Math.pow(freq / fEff, 1.65)));
+      }
+      if (type === 'absorber100') {
+        const fEff = 230 / oblFactor;
+        return 0.97 * (1 - Math.exp(-Math.pow(freq / fEff, 1.6)));
+      }
+      if (type === 'absorber150') {
+        const fEff = 145 / oblFactor;
+        return 0.98 * (1 - Math.exp(-Math.pow(freq / fEff, 1.55)));
+      }
+      if (type === 'foam') {
+        // Пирамидальный поролон 50 мм: слабый на НЧ/нижней СЧ, активный выше 1 кГц
+        const fEff = 1080 / oblFactor;
+        return 0.91 * (1 - Math.exp(-Math.pow(freq / fEff, 1.85)));
+      }
+      if (type === 'hybrid') {
+        // Поглощение ватой 70 мм за перфорированными/щелевыми зазорами
+        const fEff = 320 / oblFactor;
+        return 0.88 * (1 - Math.exp(-Math.pow(freq / fEff, 1.5)));
+      }
+      return 0.03;
+    }
+
     function buildDiffuserModel(params) {
       const { type, primeN, designFreq, cellWidthCm } = params;
       const w = cellWidthCm / 100;
@@ -938,14 +1176,22 @@
       let seq1D = [];
       let maxS = 0;
 
-      if (type === 'flat') {
+      if (type === 'flat' || isAbsorberType(type)) {
         cols = primeN;
         rows = 1;
+        const thickness =
+          type === 'absorber150'
+            ? 0.15
+            : type === 'absorber100'
+              ? 0.10
+              : type === 'absorber50' || type === 'foam'
+                ? 0.05
+                : 0.0;
         seq1D = Array(cols).fill(0);
         const totalW = cols * w;
         for (let i = 0; i < cols; i++) {
           const x = (i - (cols - 1) / 2) * w;
-          cells.push({ ix: i, iy: 0, x, y: 0, s: 0, depth: 0 });
+          cells.push({ ix: i, iy: 0, x, y: 0, s: 0, depth: 0, isOpen: type !== 'flat' });
         }
         return {
           type,
@@ -953,11 +1199,45 @@
           rows,
           w,
           totalWidth: totalW,
-          totalHeight: 0.65,
+          totalHeight: Math.max(0.62, totalW * 0.9),
           lambda0,
           fDesign: designFreq,
           fHigh,
-          maxDepth: 0,
+          maxDepth: thickness,
+          sequence: seq1D,
+          cells,
+        };
+      }
+
+      if (type === 'hybrid') {
+        // Бинарная амплитудно-дифракционная панель BAD: 1 = отражающая деревянная рейка, 0 = щель с минватой
+        cols = Math.max(primeN, 7);
+        rows = 1;
+        const half = Math.floor(cols / 2);
+        for (let i = 0; i < cols; i++) {
+          // Детерминированная псевдослучайная бинарная маска на основе квадратичного вычета (Legendre symbol)
+          const n = i - half;
+          const q = ((n * n) % cols + cols) % cols;
+          const bit = n === 0 ? 1 : q <= Math.floor(cols / 2) ? 1 : 0;
+          seq1D.push(bit);
+        }
+        const totalW = cols * w;
+        for (let i = 0; i < cols; i++) {
+          const x = (i - (cols - 1) / 2) * w;
+          const bit = seq1D[i];
+          cells.push({ ix: i, iy: 0, x, y: 0, s: bit, depth: bit ? 0 : 0.07, isOpen: bit === 0 });
+        }
+        return {
+          type,
+          cols,
+          rows,
+          w,
+          totalWidth: totalW,
+          totalHeight: Math.max(0.62, totalW * 0.9),
+          lambda0,
+          fDesign: 400,
+          fHigh,
+          maxDepth: 0.07,
           sequence: seq1D,
           cells,
         };
@@ -978,7 +1258,7 @@
           const s = seq1D[i];
           const depth = (s * lambda0) / (2 * primeN);
           const x = (i - (cols - 1) / 2) * w;
-          cells.push({ ix: i, iy: 0, x, y: 0, s, depth });
+          cells.push({ ix: i, iy: 0, x, y: 0, s, depth, isOpen: false });
         }
         return {
           type,
@@ -1011,7 +1291,7 @@
           const s = seq1D[i];
           const depth = (s * lambda0) / (2 * p);
           const x = (i - (cols - 1) / 2) * w;
-          cells.push({ ix: i, iy: 0, x, y: 0, s, depth });
+          cells.push({ ix: i, iy: 0, x, y: 0, s, depth, isOpen: false });
         }
         return {
           type,
@@ -1044,7 +1324,7 @@
           const depth = (s * lambda0) / (2 * n2d);
           const x = (ix - (cols - 1) / 2) * w;
           const y = (iy - (rows - 1) / 2) * w;
-          cells.push({ ix, iy, x, y, s, depth });
+          cells.push({ ix, iy, x, y, s, depth, isOpen: false });
         }
       }
 
@@ -1071,8 +1351,7 @@
     }
 
     /**
-     * Комплексная амплитуда рассеяния в конвенции exp(+i*k*L - i*omega*t).
-     * thetaI = -30° (слева) -> зеркальный луч при thetaR = +30° (справа).
+     * Комплексная амплитуда рассеяния/отражения в конвенции exp(+i*k*L - i*omega*t).
      */
     function computeComplexScattering(model, freq, thetaIDeg, thetaRDeg) {
       const k = (2 * Math.PI * freq) / SPEED_OF_SOUND;
@@ -1089,11 +1368,31 @@
       let im = 0;
       const nCells = model.cells.length;
       const viskFactor = (0.045 / Math.max(model.w, 0.02)) * Math.sqrt(freq / 1000);
+      const panelAlpha = isAbsorberType(model.type) ? getPanelAbsorption(model.type, freq, thetaIDeg) : 0;
+      const hybridAlpha = model.type === 'hybrid' ? getPanelAbsorption('hybrid', freq, thetaIDeg) : 0;
 
       for (let idx = 0; idx < nCells; idx++) {
         const c = model.cells[idx];
-        const amp = Math.exp(-viskFactor * c.depth);
-        const phaseDepth = k * c.depth * (cosI + cosR);
+        let amp = 1.0;
+        let phaseDepth = 0;
+
+        if (isAbsorberType(model.type)) {
+          amp = Math.sqrt(Math.max(0.01, 1 - panelAlpha));
+          // Небольшой фазовый сдвиг внутри мягкого слоя на СЧ/НЧ
+          phaseDepth = k * model.maxDepth * 0.6 * (1 - panelAlpha) * (cosI + cosR);
+        } else if (model.type === 'hybrid') {
+          if (c.isOpen) {
+            amp = Math.sqrt(Math.max(0.01, 1 - hybridAlpha));
+            phaseDepth = k * 0.03 * (cosI + cosR);
+          } else {
+            amp = 0.96;
+            phaseDepth = 0;
+          }
+        } else {
+          amp = Math.exp(-viskFactor * c.depth);
+          phaseDepth = k * c.depth * (cosI + cosR);
+        }
+
         const phaseGeom = -k * c.x * sinSum;
         const totalPhase = phaseDepth + phaseGeom;
         re += amp * Math.cos(totalPhase);
@@ -1139,7 +1438,23 @@
       return { angles, magnitudes, maxMag, diffusionCoeff };
     }
 
-    function computeFrequencyResponse(model, thetaIDeg, thetaRDeg, numPoints = 110) {
+    /**
+     * Вычисляет реальную геометрическую разность хода (м) и вес отражения (1/r)
+     * в зависимости от угла падения, угла микрофона и дистанции до стены L.
+     */
+    function computePathGeometry(thetaIDeg, thetaRDeg, wallDistM, srcDistM) {
+      const Rsrc = srcDistM;
+      const L = wallDistM;
+      const deltaAngle = ((thetaRDeg - thetaIDeg) * Math.PI) / 180;
+      const dDir = Math.sqrt(Math.max(0.09, Rsrc * Rsrc + L * L - 2 * Rsrc * L * Math.cos(deltaAngle)));
+      const dRef = Rsrc + L;
+      const pathDelta = Math.max(0.04, dRef - dDir);
+      // Затухание отражения относительно прямого звука по закону 1/r
+      const distanceWeight = Math.min(0.9, dDir / dRef);
+      return { pathDelta, distanceWeight, dDir, dRef };
+    }
+
+    function computeFrequencyResponse(model, thetaIDeg, thetaRDeg, wallDistM, srcDistM, numPoints = 720) {
       const fMin = 80;
       const fMax = 5000;
       const freqs = [];
@@ -1153,7 +1468,10 @@
         cellWidthCm: model.w * 100,
       });
 
-      const pathDelta = 1.4;
+      const geom = computePathGeometry(thetaIDeg, thetaRDeg, wallDistM, srcDistM);
+      const pathDelta = geom.pathDelta;
+      const baseWeight = geom.distanceWeight;
+
       let minD = Infinity;
       let maxD = -Infinity;
 
@@ -1168,14 +1486,13 @@
         const sinDel = Math.sin(delayPhase);
 
         const rDiff = computeComplexScattering(model, f, thetaIDeg, thetaRDeg);
-        const diffRe = 1 + 0.72 * (rDiff.re * cosDel - rDiff.im * sinDel);
-        const diffIm = 0.72 * (rDiff.re * sinDel + rDiff.im * cosDel);
+        const diffRe = 1 + baseWeight * (rDiff.re * cosDel - rDiff.im * sinDel);
+        const diffIm = baseWeight * (rDiff.re * sinDel + rDiff.im * cosDel);
         const splDiff = 20 * Math.log10(Math.max(0.05, Math.hypot(diffRe, diffIm)));
 
         const rFlat = computeComplexScattering(flatModel, f, thetaIDeg, thetaRDeg);
-        const flatWeight = 0.78;
-        const flatRe = 1 + flatWeight * (rFlat.re * cosDel - rFlat.im * sinDel);
-        const flatIm = flatWeight * (rFlat.re * sinDel + rFlat.im * cosDel);
+        const flatRe = 1 + baseWeight * (rFlat.re * cosDel - rFlat.im * sinDel);
+        const flatIm = baseWeight * (rFlat.re * sinDel + rFlat.im * cosDel);
         const splFlat = 20 * Math.log10(Math.max(0.05, Math.hypot(flatRe, flatIm)));
 
         dbDiffuser.push(splDiff);
@@ -1190,6 +1507,7 @@
         dbDiffuser,
         dbFlat,
         ripplePlusMinus: (maxD - minD) / 2,
+        pathDelta,
       };
     }
 
@@ -1202,11 +1520,18 @@
       const freqRatio = freq / model.fDesign;
       const isFlat = model.type === 'flat';
 
-      const wellAbsorption = isFlat
-        ? 0.03
-        : 0.04 + 0.22 * Math.exp(-Math.pow(Math.log2(Math.max(freqRatio, 0.2)), 2) / 2.5);
+      let constructionAlpha = 0.03;
+      if (isAbsorberType(model.type)) {
+        constructionAlpha = getPanelAbsorption(model.type, freq, 20);
+      } else if (model.type === 'hybrid') {
+        // ~50% открытых щелей с ватой + небольшое трение о края
+        constructionAlpha = 0.52 * getPanelAbsorption('hybrid', freq, 20) + 0.05;
+      } else if (!isFlat) {
+        constructionAlpha =
+          0.04 + 0.22 * Math.exp(-Math.pow(Math.log2(Math.max(freqRatio, 0.2)), 2) / 2.5);
+      }
 
-      const avgAlphaDiff = baseAlpha * (1 - coverage) + wellAbsorption * coverage;
+      const avgAlphaDiff = baseAlpha * (1 - coverage) + constructionAlpha * coverage;
       const avgAlphaFlat = baseAlpha * (1 - coverage) + 0.03 * coverage;
 
       const eyringDiff =
@@ -1216,7 +1541,14 @@
         (0.161 * roomVolume) /
         (-surfaceArea * Math.log(1 - Math.min(0.95, avgAlphaFlat)) + 0.002 * roomVolume);
 
-      const rt60Diff = eyringDiff * (isFlat ? 1.32 : 1.0 + 0.12 * (1 - diffusionCoeff));
+      // Поглотители снижают флаттер пропорционально alpha; диффузоры — пропорционально d_theta
+      const flutterPenalty = isFlat
+        ? 1.32
+        : isAbsorberType(model.type)
+          ? 1.0 + 0.32 * Math.max(0, 1 - constructionAlpha)
+          : 1.0 + 0.12 * (1 - diffusionCoeff);
+
+      const rt60Diff = eyringDiff * flutterPenalty;
       const rt60Flat = eyringFlat * 1.32;
 
       const steps = 120;
@@ -1238,9 +1570,14 @@
         let dbF = -60 * (tSec / Math.max(0.08, rt60Flat));
 
         const flutterWave = Math.pow(Math.abs(Math.cos((Math.PI * tMs) / Math.max(18, mfpMs * 1.4))), 6);
-        const flutterAmp = isFlat ? 5.5 : 4.5 * (1 - diffusionCoeff * 0.9);
+        const flutterRatio = isFlat
+          ? 1.0
+          : isAbsorberType(model.type)
+            ? Math.max(0.05, 1 - constructionAlpha)
+            : Math.max(0.1, 1 - diffusionCoeff * 0.9);
+
         dbF += 5.5 * (flutterWave - 0.35);
-        dbD += flutterAmp * (flutterWave - 0.35) * 0.25;
+        dbD += 4.5 * flutterRatio * (flutterWave - 0.35) * 0.28;
 
         edcDiff.push(Math.max(-65, Math.min(0, dbD)));
         edcFlat.push(Math.max(-65, Math.min(0, dbF)));
@@ -1255,6 +1592,7 @@
         rt60Diff,
         rt60Flat,
         deltaRt60: rt60Diff - rt60Flat,
+        constructionAlpha,
         timesMs,
         edcDiff,
         edcFlat,
@@ -1273,6 +1611,8 @@
         bg: new THREE.Color('#070a10'),
         floor: new THREE.Color('#0d131f'),
         woodTint: new THREE.Color('#c98f5b'),
+        fabricTint: new THREE.Color('#273247'),
+        foamTint: new THREE.Color('#1c212c'),
         frameColor: new THREE.Color('#182132'),
         ambientInt: 0.45,
         keyInt: 2.3,
@@ -1285,6 +1625,8 @@
         bg: new THREE.Color('#e8edf5'),
         floor: new THREE.Color('#dde4ef'),
         woodTint: new THREE.Color('#d8a675'),
+        fabricTint: new THREE.Color('#475569'),
+        foamTint: new THREE.Color('#334155'),
         frameColor: new THREE.Color('#cbd5e1'),
         ambientInt: 0.72,
         keyInt: 2.1,
@@ -1327,6 +1669,31 @@
       return tex;
     }
 
+    function createFabricTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#7b879c';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      for (let y = 0; y < 256; y += 4) {
+        ctx.fillRect(0, y, 256, 2);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      for (let x = 0; x < 256; x += 4) {
+        ctx.fillRect(x, 0, 2, 256);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 6);
+      return tex;
+    }
+
     function createProtractorTexture(isDark) {
       const canvas = document.createElement('canvas');
       canvas.width = 1024;
@@ -1341,24 +1708,24 @@
       const accentCol = isDark ? 'rgba(56, 189, 248, 0.5)' : 'rgba(2, 132, 199, 0.5)';
       const textCol = isDark ? 'rgba(226, 232, 240, 0.75)' : 'rgba(15, 23, 42, 0.75)';
 
-      [160, 310, 460].forEach((r, idx) => {
+      [140, 260, 380, 480].forEach((r, idx) => {
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI, false);
-        ctx.strokeStyle = idx === 2 ? accentCol : lineCol;
-        ctx.lineWidth = idx === 2 ? 2.5 : 1.5;
+        ctx.strokeStyle = idx === 3 ? accentCol : lineCol;
+        ctx.lineWidth = idx === 3 ? 2.5 : 1.4;
         ctx.stroke();
       });
 
-      ctx.font = 'bold 24px Inter, sans-serif';
+      ctx.font = 'bold 22px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
       for (let deg = -90; deg <= 90; deg += 15) {
         const rad = Math.PI / 2 - (deg * Math.PI) / 180;
-        const x1 = cx + Math.cos(rad) * 70;
-        const y1 = cy + Math.sin(rad) * 70;
-        const x2 = cx + Math.cos(rad) * 460;
-        const y2 = cy + Math.sin(rad) * 460;
+        const x1 = cx + Math.cos(rad) * 60;
+        const y1 = cy + Math.sin(rad) * 60;
+        const x2 = cx + Math.cos(rad) * 480;
+        const y2 = cy + Math.sin(rad) * 480;
 
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -1368,8 +1735,8 @@
         ctx.stroke();
 
         if (deg % 30 === 0) {
-          const tx = cx + Math.cos(rad) * 488;
-          const ty = cy + Math.sin(rad) * 488;
+          const tx = cx + Math.cos(rad) * 498;
+          const ty = cy + Math.sin(rad) * 498;
           ctx.fillStyle = textCol;
           ctx.fillText(`${deg > 0 ? '+' : ''}${deg}°`, tx, ty);
         }
@@ -1460,8 +1827,6 @@
             float sinI = sin(uThetaI);
             float cosI = cos(uThetaI);
 
-            // Падающая плоская волна в конвенции exp(+i*k*L - i*omega*t):
-            // источник на thetaI -> вектор распространения (-sinI, -cosI)
             float incPhase = uK * (-x * sinI - z * cosI) - uTime;
             float incWave = cos(incPhase);
 
@@ -1473,7 +1838,7 @@
               if (i >= uCellCount) break;
               vec4 cell = uCells[i];
               float cx = cell.x;
-              float phaseDepth = cell.y; // +2 * k * depth * cosI
+              float phaseDepth = cell.y;
               float amp = cell.z;
 
               float dx = x - cx;
@@ -1490,7 +1855,7 @@
             float scatWave = scatRe * cos(uTime) + scatIm * sin(uTime);
 
             float distCenter = length(vec2(x, z - 0.1));
-            float radialMask = 1.0 - smoothstep(1.35, 1.85, distCenter);
+            float radialMask = 1.0 - smoothstep(2.1, 3.2, distCenter);
             if (radialMask <= 0.005) discard;
 
             vec3 color = vec3(0.0);
@@ -1533,6 +1898,8 @@
 
         this.clock = new THREE.Clock();
         this.simTime = 0;
+        this.viewOffsetX = 0;
+        this.targetViewOffsetX = 0;
 
         this.currentModel = null;
         this.currentParams = null;
@@ -1566,19 +1933,19 @@
 
       _initSceneAndLights() {
         this.scene = new THREE.Scene();
-        this.scene.fog = new THREE.FogExp2('#070a10', 0.085);
+        this.scene.fog = new THREE.FogExp2('#070a10', 0.065);
 
         const w = this.container.clientWidth || window.innerWidth;
         const h = this.container.clientHeight || window.innerHeight;
-        this.camera = new THREE.PerspectiveCamera(42, w / h, 0.05, 40);
-        this.camera.position.set(1.45, 1.55, 2.35);
+        this.camera = new THREE.PerspectiveCamera(42, w / h, 0.05, 45);
+        this.camera.position.set(1.75, 1.95, 3.05);
 
         this.controls = new OrbitControls(this.camera, this.renderer.domElement);
         this.controls.enableDamping = true;
         this.controls.dampingFactor = 0.06;
-        this.controls.target.set(0, 0.28, 0.55);
+        this.controls.target.set(0, 0.28, 0.85);
         this.controls.minDistance = 0.9;
-        this.controls.maxDistance = 6.5;
+        this.controls.maxDistance = 8.5;
         this.controls.maxPolarAngle = Math.PI * 0.48;
 
         this.envTex = createStudioEnv(this.renderer);
@@ -1592,8 +1959,8 @@
         this.keyLight.castShadow = true;
         this.keyLight.shadow.mapSize.set(1024, 1024);
         this.keyLight.shadow.camera.near = 0.5;
-        this.keyLight.shadow.camera.far = 12;
-        const d = 2.2;
+        this.keyLight.shadow.camera.far = 14;
+        const d = 2.6;
         this.keyLight.shadow.camera.left = -d;
         this.keyLight.shadow.camera.right = d;
         this.keyLight.shadow.camera.top = d;
@@ -1606,11 +1973,24 @@
         this.scene.add(this.rimLight);
 
         this.woodTex = createWoodTexture();
+        this.fabricTex = createFabricTexture();
+
         this.woodMat = new THREE.MeshStandardMaterial({
           map: this.woodTex,
           roughness: 0.55,
           metalness: 0.06,
           color: new THREE.Color('#c98f5b'),
+        });
+        this.fabricMat = new THREE.MeshStandardMaterial({
+          map: this.fabricTex,
+          roughness: 0.92,
+          metalness: 0.02,
+          color: new THREE.Color('#273247'),
+        });
+        this.foamMat = new THREE.MeshStandardMaterial({
+          roughness: 0.95,
+          metalness: 0.0,
+          color: new THREE.Color('#1c212c'),
         });
         this.frameMat = new THREE.MeshStandardMaterial({
           roughness: 0.42,
@@ -1620,7 +2000,7 @@
       }
 
       _initStaticHelpers() {
-        const floorGeo = new THREE.CircleGeometry(9, 64);
+        const floorGeo = new THREE.CircleGeometry(12, 64);
         this.floorMat = new THREE.MeshStandardMaterial({
           color: '#0d131f',
           roughness: 0.88,
@@ -1633,23 +2013,23 @@
 
         this.protractorTexDark = createProtractorTexture(true);
         this.protractorTexLight = createProtractorTexture(false);
-        const protGeo = new THREE.PlaneGeometry(3.8, 3.8);
+        const protGeo = new THREE.PlaneGeometry(6.6, 6.6);
         this.protMat = new THREE.MeshBasicMaterial({
           map: this.protractorTexDark,
           transparent: true,
           depthWrite: false,
-          opacity: 0.9,
+          opacity: 0.88,
         });
         this.protMesh = new THREE.Mesh(protGeo, this.protMat);
         this.protMesh.rotation.x = -Math.PI / 2;
         this.protMesh.position.set(0, 0.004, 0);
         this.scene.add(this.protMesh);
 
-        const waveGeo = new THREE.PlaneGeometry(4.0, 2.4);
+        const waveGeo = new THREE.PlaneGeometry(6.6, 3.6);
         this.waveMat = createWaveFieldMaterial();
         this.waveMesh = new THREE.Mesh(waveGeo, this.waveMat);
         this.waveMesh.rotation.x = -Math.PI / 2;
-        this.waveMesh.position.set(0, 0.015, 1.2);
+        this.waveMesh.position.set(0, 0.015, 1.8);
         this.scene.add(this.waveMesh);
 
         this.diffuserGroup = new THREE.Group();
@@ -1667,7 +2047,7 @@
         this.polarLine.position.y = 0.06;
         this.scene.add(this.polarLine);
 
-        const markerGeo = new THREE.ConeGeometry(0.055, 0.14, 16);
+        const markerGeo = new THREE.ConeGeometry(0.06, 0.15, 16);
         this.srcMat = new THREE.MeshStandardMaterial({
           color: '#f59e0b',
           emissive: '#b45309',
@@ -1677,7 +2057,7 @@
         this.srcMesh = new THREE.Mesh(markerGeo, this.srcMat);
         this.scene.add(this.srcMesh);
 
-        const micGeo = new THREE.SphereGeometry(0.048, 20, 16);
+        const micGeo = new THREE.SphereGeometry(0.055, 20, 16);
         this.micMat = new THREE.MeshStandardMaterial({
           color: '#34d399',
           emissive: '#059669',
@@ -1688,12 +2068,12 @@
         this.scene.add(this.micMesh);
 
         this.incRayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-        this.incRayMat = new THREE.LineDashedMaterial({ color: '#f59e0b', dashSize: 0.06, gapSize: 0.04 });
+        this.incRayMat = new THREE.LineDashedMaterial({ color: '#f59e0b', dashSize: 0.07, gapSize: 0.04 });
         this.incRay = new THREE.Line(this.incRayGeo, this.incRayMat);
         this.scene.add(this.incRay);
 
         this.micRayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-        this.micRayMat = new THREE.LineDashedMaterial({ color: '#34d399', dashSize: 0.05, gapSize: 0.04 });
+        this.micRayMat = new THREE.LineDashedMaterial({ color: '#34d399', dashSize: 0.06, gapSize: 0.04 });
         this.micRay = new THREE.Line(this.micRayGeo, this.micRayMat);
         this.scene.add(this.micRay);
       }
@@ -1719,14 +2099,23 @@
         const h = this.container.clientHeight;
         if (w === 0 || h === 0) return;
         this.camera.aspect = w / h;
+        if (Math.abs(this.viewOffsetX) > 0.35) {
+          this.camera.setViewOffset(w, h, this.viewOffsetX, 0, w, h);
+        } else {
+          this.camera.clearViewOffset();
+        }
         this.camera.updateProjectionMatrix();
         this.renderer.setSize(w, h);
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       }
 
+      setViewOffsetX(offsetPx) {
+        this.targetViewOffsetX = offsetPx;
+      }
+
       resetCamera() {
-        this.camera.position.set(1.45, 1.55, 2.35);
-        this.controls.target.set(0, 0.28, 0.55);
+        this.camera.position.set(1.75, 1.95, 3.05);
+        this.controls.target.set(0, 0.28, 0.85);
         this.controls.update();
       }
 
@@ -1752,6 +2141,8 @@
         this.scene.fog.color.copy(bg);
         this.floorMat.color.copy(d.floor).lerp(l.floor, t);
         this.woodMat.color.copy(d.woodTint).lerp(l.woodTint, t);
+        this.fabricMat.color.copy(d.fabricTint).lerp(l.fabricTint, t);
+        this.foamMat.color.copy(d.foamTint).lerp(l.foamTint, t);
         this.frameMat.color.copy(d.frameColor).lerp(l.frameColor, t);
 
         this.hemiLight.intensity = THREE.MathUtils.lerp(d.ambientInt, l.ambientInt, t);
@@ -1770,10 +2161,11 @@
       rebuildDiffuser(model) {
         this.currentModel = model;
 
+        const sharedMats = new Set([this.woodMat, this.fabricMat, this.foamMat, this.frameMat]);
         while (this.diffuserGroup.children.length > 0) {
           const child = this.diffuserGroup.children.pop();
           if (child.geometry) child.geometry.dispose();
-          if (child.material && child.material !== this.woodMat && child.material !== this.frameMat) {
+          if (child.material && !sharedMats.has(child.material)) {
             if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
             else child.material.dispose();
           }
@@ -1802,6 +2194,73 @@
           slab.castShadow = true;
           slab.receiveShadow = true;
           this.diffuserGroup.add(slab);
+        } else if (
+          model.type === 'absorber50' ||
+          model.type === 'absorber100' ||
+          model.type === 'absorber150'
+        ) {
+          // Деревянная рама + тканевая акустическая панель
+          const frameBorder = 0.022;
+          const backGeo = new THREE.BoxGeometry(W + frameBorder * 2, H + frameBorder * 2, maxD + 0.01);
+          const frameMesh = new THREE.Mesh(backGeo, this.woodMat);
+          frameMesh.position.set(0, yBase + H / 2, -maxD / 2 - 0.006);
+          frameMesh.castShadow = true;
+          frameMesh.receiveShadow = true;
+          this.diffuserGroup.add(frameMesh);
+
+          const fabricGeo = new THREE.BoxGeometry(W, H, maxD);
+          const fabricMesh = new THREE.Mesh(fabricGeo, this.fabricMat);
+          fabricMesh.position.set(0, yBase + H / 2, -maxD / 2);
+          fabricMesh.castShadow = true;
+          fabricMesh.receiveShadow = true;
+          this.diffuserGroup.add(fabricMesh);
+        } else if (model.type === 'foam') {
+          // Поролон «Пирамида»: базовая подложка + матрица пирамидок
+          const baseH = 0.018;
+          const backGeo = new THREE.BoxGeometry(W, H, baseH);
+          const backMesh = new THREE.Mesh(backGeo, this.foamMat);
+          backMesh.position.set(0, yBase + H / 2, -maxD + baseH / 2);
+          backMesh.castShadow = true;
+          backMesh.receiveShadow = true;
+          this.diffuserGroup.add(backMesh);
+
+          const pyW = w;
+          const rowsY = Math.max(4, Math.round(H / pyW));
+          const pyLen = maxD - baseH;
+          const coneGeo = new THREE.ConeGeometry(pyW * 0.68, pyLen, 4);
+          coneGeo.rotateY(Math.PI / 4);
+          coneGeo.rotateX(Math.PI / 2);
+
+          for (let iy = 0; iy < rowsY; iy++) {
+            const py = yBase + (iy + 0.5) * (H / rowsY);
+            for (let ix = 0; ix < model.cols; ix++) {
+              const px = -W / 2 + (ix + 0.5) * pyW;
+              const pyr = new THREE.Mesh(coneGeo, this.foamMat);
+              pyr.position.set(px, py, -maxD + baseH + pyLen / 2);
+              pyr.castShadow = true;
+              pyr.receiveShadow = true;
+              this.diffuserGroup.add(pyr);
+            }
+          }
+        } else if (model.type === 'hybrid') {
+          // Гибридная панель BAD: тёмная основа из минваты + деревянные рейки по бинарной маске
+          const woolGeo = new THREE.BoxGeometry(W, H, maxD);
+          const woolMesh = new THREE.Mesh(woolGeo, this.fabricMat);
+          woolMesh.position.set(0, yBase + H / 2, -maxD / 2);
+          woolMesh.castShadow = true;
+          woolMesh.receiveShadow = true;
+          this.diffuserGroup.add(woolMesh);
+
+          const slatGeo = new THREE.BoxGeometry(w * 0.92, H + 0.01, 0.018);
+          for (const cell of model.cells) {
+            if (!cell.isOpen) {
+              const slat = new THREE.Mesh(slatGeo, this.woodMat);
+              slat.position.set(cell.x, yBase + H / 2, 0.008);
+              slat.castShadow = true;
+              slat.receiveShadow = true;
+              this.diffuserGroup.add(slat);
+            }
+          }
         } else if (model.type === 'qrd2d') {
           const backGeo = new THREE.BoxGeometry(W + 0.04, H + 0.04, 0.025);
           const back = new THREE.Mesh(backGeo, this.frameMat);
@@ -1896,8 +2355,14 @@
         const cellsUniform = this.waveMat.uniforms.uCells.value;
         let srcCount = 0;
 
+        const panelAlpha = isAbsorberType(model.type)
+          ? getPanelAbsorption(model.type, params.freq, params.thetaI)
+          : 0;
+        const hybridAlpha = model.type === 'hybrid'
+          ? getPanelAbsorption('hybrid', params.freq, params.thetaI)
+          : 0;
+
         if (model.type === 'qrd2d') {
-          // Для горизонтального среза волнового поля агрегируем столбцы 2D Skyline
           srcCount = Math.min(model.cols, MAX_SHADER_CELLS);
           for (let ix = 0; ix < srcCount; ix++) {
             let re = 0;
@@ -1918,33 +2383,48 @@
           srcCount = Math.min(model.cells.length, MAX_SHADER_CELLS);
           for (let i = 0; i < srcCount; i++) {
             const c = model.cells[i];
-            const phaseDepth = 2 * k * c.depth * cosI;
-            cellsUniform[i].set(c.x, phaseDepth, 1.0, 0);
+            let amp = 1.0;
+            let phaseDepth = 2 * k * c.depth * cosI;
+
+            if (isAbsorberType(model.type)) {
+              amp = Math.sqrt(Math.max(0.01, 1 - panelAlpha));
+              phaseDepth = k * model.maxDepth * 0.6 * (1 - panelAlpha) * 2 * cosI;
+            } else if (model.type === 'hybrid') {
+              if (c.isOpen) {
+                amp = Math.sqrt(Math.max(0.01, 1 - hybridAlpha));
+                phaseDepth = k * 0.03 * 2 * cosI;
+              } else {
+                amp = 0.96;
+                phaseDepth = 0;
+              }
+            }
+            cellsUniform[i].set(c.x, phaseDepth, amp, 0);
           }
         }
         this.waveMat.uniforms.uCellCount.value = srcCount;
 
-        const rSrc = 1.65;
+        // Позиционируем 3D-излучатель (с мягким ограничением по краю платформы) и микрофон на дистанции L
+        const rSrc = Math.min(3.55, params.srcDist);
         const sx = Math.sin(thetaIRad) * rSrc;
         const sz = Math.cos(thetaIRad) * rSrc;
-        this.srcMesh.position.set(sx, 0.32, sz);
-        this.srcMesh.lookAt(0, 0.32, 0);
+        this.srcMesh.position.set(sx, 0.34, sz);
+        this.srcMesh.lookAt(0, 0.34, 0);
         this.srcMesh.rotateX(Math.PI / 2);
 
         const incPos = this.incRayGeo.attributes.position;
-        incPos.setXYZ(0, sx, 0.32, sz);
-        incPos.setXYZ(1, 0, 0.32, 0);
+        incPos.setXYZ(0, sx, 0.34, sz);
+        incPos.setXYZ(1, 0, 0.34, 0);
         incPos.needsUpdate = true;
         this.incRay.computeLineDistances();
 
-        const rMic = 1.45;
+        const rMic = params.wallDist;
         const mx = Math.sin(thetaRRad) * rMic;
         const mz = Math.cos(thetaRRad) * rMic;
-        this.micMesh.position.set(mx, 0.32, mz);
+        this.micMesh.position.set(mx, 0.34, mz);
 
         const micPos = this.micRayGeo.attributes.position;
-        micPos.setXYZ(0, 0, 0.32, 0);
-        micPos.setXYZ(1, mx, 0.32, mz);
+        micPos.setXYZ(0, 0, 0.34, 0);
+        micPos.setXYZ(1, mx, 0.34, mz);
         micPos.needsUpdate = true;
         this.micRay.computeLineDistances();
 
@@ -1953,7 +2433,7 @@
         for (let i = 0; i < polarData.angles.length; i++) {
           const angRad = (polarData.angles[i] * Math.PI) / 180;
           const normMag = polarData.magnitudes[i] / maxM;
-          const rad = 0.35 + normMag * 1.15;
+          const rad = 0.4 + normMag * 1.45;
           polarPts.push(new THREE.Vector3(Math.sin(angRad) * rad, 0.04, Math.cos(angRad) * rad));
         }
         this.polarGeo.dispose();
@@ -1966,6 +2446,19 @@
         if (!this.isVisible || !this.isTabActive) return;
 
         const dt = Math.min(this.clock.getDelta(), 0.05);
+
+        if (Math.abs(this.viewOffsetX - this.targetViewOffsetX) > 0.25) {
+          this.viewOffsetX = THREE.MathUtils.damp(this.viewOffsetX, this.targetViewOffsetX, 9.0, dt);
+          const cw = this.container.clientWidth || window.innerWidth;
+          const ch = this.container.clientHeight || window.innerHeight;
+          if (Math.abs(this.viewOffsetX) <= 0.35 && this.targetViewOffsetX === 0) {
+            this.viewOffsetX = 0;
+            this.camera.clearViewOffset();
+          } else {
+            this.camera.setViewOffset(cw, ch, this.viewOffsetX, 0, cw, ch);
+          }
+          this.camera.updateProjectionMatrix();
+        }
 
         const targetMix = this.targetTheme === 'dark' ? 0 : 1;
         if (Math.abs(this.themeMix - targetMix) > 0.002) {
@@ -2016,6 +2509,7 @@
         });
 
         this.woodTex.dispose();
+        this.fabricTex.dispose();
         this.protractorTexDark.dispose();
         this.protractorTexLight.dispose();
         this.envTex.dispose();
@@ -2057,35 +2551,39 @@
     function drawFrequencyResponseChart(canvas, frData, currentFreq, model) {
       const { ctx, w, h } = prepCanvas(canvas);
       const col = getThemeColors();
+      const isLarge = h > 190;
 
-      const padL = 34;
-      const padR = 10;
-      const padT = 10;
-      const padB = 20;
+      const padL = isLarge ? 40 : 34;
+      const padR = 12;
+      const padT = isLarge ? 24 : 10;
+      const padB = isLarge ? 24 : 20;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
 
       const fMin = 80;
       const fMax = 5000;
-      const dbMin = -22;
-      const dbMax = 8;
+      const dbMin = -12;
+      const dbMax = 6;
 
       const xOfF = (f) => padL + (Math.log10(f / fMin) / Math.log10(fMax / fMin)) * plotW;
       const yOfDb = (db) => padT + ((dbMax - Math.max(dbMin, Math.min(dbMax, db))) / (dbMax - dbMin)) * plotH;
 
-      const xF0 = xOfF(Math.max(fMin, model.fDesign));
-      const xFh = xOfF(Math.min(fMax, model.fHigh));
-      if (model.type !== 'flat' && xFh > xF0) {
-        ctx.fillStyle = col.accent + '18';
-        ctx.fillRect(xF0, padT, xFh - xF0, plotH);
+      const showBand = !isAbsorberType(model.type) && model.type !== 'flat';
+      if (showBand) {
+        const xF0 = xOfF(Math.max(fMin, model.fDesign));
+        const xFh = xOfF(Math.min(fMax, model.fHigh));
+        if (xFh > xF0) {
+          ctx.fillStyle = col.accent + '18';
+          ctx.fillRect(xF0, padT, xFh - xF0, plotH);
+        }
       }
 
-      ctx.font = '10px Inter, sans-serif';
+      ctx.font = isLarge ? '11px Inter, sans-serif' : '10px Inter, sans-serif';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
-      [-18, -12, -6, 0, 6].forEach((db) => {
+      [-12, -9, -6, -3, 0, 3, 6].forEach((db) => {
         const y = yOfDb(db);
-        ctx.strokeStyle = db === 0 ? col.muted + '55' : col.grid;
+        ctx.strokeStyle = db === 0 ? col.muted + '66' : col.grid;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(padL, y);
@@ -2093,7 +2591,7 @@
         ctx.stroke();
 
         ctx.fillStyle = col.muted;
-        ctx.fillText(`${db}`, padL - 5, y);
+        ctx.fillText(`${db}`, padL - 6, y);
       });
 
       ctx.textAlign = 'center';
@@ -2107,12 +2605,13 @@
         ctx.stroke();
 
         ctx.fillStyle = col.muted;
-        ctx.fillText(f >= 1000 ? `${f / 1000}k` : `${f}`, x, padT + plotH + 4);
+        ctx.fillText(f >= 1000 ? `${f / 1000}k` : `${f}`, x, padT + plotH + 5);
       });
 
+      // Эталон плоской стены
       ctx.strokeStyle = col.ref;
-      ctx.lineWidth = 1.3;
-      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = isLarge ? 1.4 : 1.15;
+      ctx.setLineDash([5, 4]);
       ctx.beginPath();
       frData.freqs.forEach((f, i) => {
         const x = xOfF(f);
@@ -2123,8 +2622,9 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Выбранная конструкция
       ctx.strokeStyle = col.accent;
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = isLarge ? 2.1 : 1.65;
       ctx.beginPath();
       frData.freqs.forEach((f, i) => {
         const x = xOfF(f);
@@ -2134,6 +2634,7 @@
       });
       ctx.stroke();
 
+      // Маркер текущей частоты
       const xCur = xOfF(Math.max(fMin, Math.min(fMax, currentFreq)));
       ctx.strokeStyle = col.warm;
       ctx.lineWidth = 1.5;
@@ -2141,15 +2642,29 @@
       ctx.moveTo(xCur, padT);
       ctx.lineTo(xCur, padT + plotH);
       ctx.stroke();
+
+      // Инженерная подсказка отображается только при увеличенном графике (×2)
+      if (isLarge) {
+        const fFirstNotch = SPEED_OF_SOUND / (2 * frData.pathDelta);
+        ctx.fillStyle = col.text;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText(
+          `ΔL = ${frData.pathDelta.toFixed(2)} м · 1-й провал ≈ ${Math.round(fFirstNotch)} Гц`,
+          w - padR,
+          2
+        );
+      }
     }
 
     function drawPolarChart(canvas, polarDiff, polarFlat, thetaIDeg, thetaRDeg) {
       const { ctx, w, h } = prepCanvas(canvas);
       const col = getThemeColors();
+      const isLarge = h > 210;
 
       const cx = w / 2;
-      const cy = h - 18;
-      const R = Math.min(w * 0.44, h - 28);
+      const cy = h - (isLarge ? 22 : 18);
+      const R = Math.min(w * 0.44, h - (isLarge ? 38 : 28));
 
       [0.33, 0.66, 1.0].forEach((frac) => {
         ctx.beginPath();
@@ -2159,7 +2674,7 @@
         ctx.stroke();
       });
 
-      ctx.font = '10px Inter, sans-serif';
+      ctx.font = isLarge ? '11px Inter, sans-serif' : '10px Inter, sans-serif';
       ctx.fillStyle = col.muted;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -2178,16 +2693,16 @@
         if (Math.abs(deg) <= 60) {
           ctx.fillText(
             `${deg > 0 ? '+' : ''}${deg}°`,
-            cx + (R + 11) * Math.sin(rad),
-            cy - (R + 11) * Math.cos(rad)
+            cx + (R + (isLarge ? 14 : 11)) * Math.sin(rad),
+            cy - (R + (isLarge ? 14 : 11)) * Math.cos(rad)
           );
         }
       }
 
       const radIn = (thetaIDeg * Math.PI) / 180;
       ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = isLarge ? 2.0 : 1.6;
+      ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx + R * Math.sin(radIn), cy - R * Math.cos(radIn));
@@ -2195,7 +2710,7 @@
 
       const radMic = (thetaRDeg * Math.PI) / 180;
       ctx.strokeStyle = col.ok;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = isLarge ? 2.0 : 1.6;
       ctx.setLineDash([]);
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -2204,8 +2719,8 @@
 
       const flatMax = Math.max(0.05, polarFlat.maxMag);
       ctx.strokeStyle = col.ref;
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = isLarge ? 1.5 : 1.2;
+      ctx.setLineDash([5, 3]);
       ctx.beginPath();
       polarFlat.angles.forEach((deg, i) => {
         const rad = (deg * Math.PI) / 180;
@@ -2218,15 +2733,16 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      const diffMax = Math.max(0.05, polarDiff.maxMag);
-      ctx.fillStyle = col.accent + '28';
+      // Масштабируем относительно плоской стены, чтобы на поглотителях было видно снижение энергии!
+      const refScale = Math.max(flatMax, polarDiff.maxMag, 0.05);
+      ctx.fillStyle = col.accent + '2c';
       ctx.strokeStyle = col.accent;
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = isLarge ? 2.6 : 2.1;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       polarDiff.angles.forEach((deg, i) => {
         const rad = (deg * Math.PI) / 180;
-        const r = (polarDiff.magnitudes[i] / diffMax) * R * 0.95;
+        const r = (polarDiff.magnitudes[i] / refScale) * R * 0.95;
         ctx.lineTo(cx + r * Math.sin(rad), cy - r * Math.cos(rad));
       });
       ctx.closePath();
@@ -2237,11 +2753,12 @@
     function drawRT60Chart(canvas, edcData) {
       const { ctx, w, h } = prepCanvas(canvas);
       const col = getThemeColors();
+      const isLarge = h > 190;
 
-      const padL = 34;
-      const padR = 10;
-      const padT = 8;
-      const padB = 20;
+      const padL = isLarge ? 40 : 34;
+      const padR = 12;
+      const padT = isLarge ? 14 : 8;
+      const padB = isLarge ? 24 : 20;
       const plotW = w - padL - padR;
       const plotH = h - padT - padB;
 
@@ -2252,7 +2769,7 @@
       const xOfT = (t) => padL + (t / maxT) * plotW;
       const yOfDb = (db) => padT + ((dbMax - Math.max(dbMin, Math.min(dbMax, db))) / (dbMax - dbMin)) * plotH;
 
-      ctx.font = '10px Inter, sans-serif';
+      ctx.font = isLarge ? '11px Inter, sans-serif' : '10px Inter, sans-serif';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       [-60, -40, -20, 0].forEach((db) => {
@@ -2265,7 +2782,7 @@
         ctx.stroke();
 
         ctx.fillStyle = col.muted;
-        ctx.fillText(`${db}`, padL - 5, y);
+        ctx.fillText(`${db}`, padL - 6, y);
       });
 
       ctx.textAlign = 'center';
@@ -2273,7 +2790,7 @@
       [0, 150, 300, 450, 600].forEach((t) => {
         const x = xOfT(t);
         ctx.fillStyle = col.muted;
-        ctx.fillText(`${t}`, x, padT + plotH + 4);
+        ctx.fillText(`${t}`, x, padT + plotH + 5);
       });
 
       const barW = Math.max(1.5, plotW / edcData.timesMs.length - 0.5);
@@ -2285,8 +2802,8 @@
       });
 
       ctx.strokeStyle = col.ref;
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = isLarge ? 1.7 : 1.4;
+      ctx.setLineDash([5, 4]);
       ctx.beginPath();
       edcData.timesMs.forEach((t, i) => {
         const x = xOfT(t);
@@ -2298,7 +2815,7 @@
       ctx.setLineDash([]);
 
       ctx.strokeStyle = col.ok;
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = isLarge ? 2.6 : 2.1;
       ctx.beginPath();
       edcData.timesMs.forEach((t, i) => {
         const x = xOfT(t);
@@ -2310,7 +2827,7 @@
     }
 
     /* ========================================================================
-       4. КОНТРОЛЛЕР ПРИЛОЖЕНИЯ (UI, ПЕРЕСЧЁТ, AUDIO, ТЕМЫ)
+       4. КОНТРОЛЛЕР ПРИЛОЖЕНИЯ (UI, ПЕРЕСЧЁТ, AUDIO, ТЕМЫ, ZOOM)
        ======================================================================== */
     const state = {
       type: 'qrd1d',
@@ -2321,6 +2838,8 @@
       cellWidthCm: 5.0,
       thetaI: -15,
       thetaR: 30,
+      wallDist: 1.4,
+      srcDist: 3.2,
       roomVolume: 65,
       coveragePct: 28,
     };
@@ -2334,6 +2853,8 @@
         cellWidthCm: 5.0,
         thetaI: -15,
         thetaR: 30,
+        wallDist: 1.4,
+        srcDist: 3.2,
       },
       'low-cutoff': {
         type: 'qrd1d',
@@ -2343,6 +2864,8 @@
         cellWidthCm: 5.0,
         thetaI: -25,
         thetaR: 25,
+        wallDist: 1.4,
+        srcDist: 3.2,
       },
       skyline: {
         type: 'qrd2d',
@@ -2352,6 +2875,8 @@
         cellWidthCm: 5.0,
         thetaI: 0,
         thetaR: 35,
+        wallDist: 1.6,
+        srcDist: 3.2,
       },
       prd: {
         type: 'prd',
@@ -2361,6 +2886,30 @@
         cellWidthCm: 4.5,
         thetaI: 0,
         thetaR: 0,
+        wallDist: 1.5,
+        srcDist: 3.2,
+      },
+      absorber50: {
+        type: 'absorber50',
+        primeN: 7,
+        freq: 1200,
+        designFreq: 500,
+        cellWidthCm: 5.0,
+        thetaI: -25,
+        thetaR: 25,
+        wallDist: 1.2,
+        srcDist: 3.2,
+      },
+      hybrid: {
+        type: 'hybrid',
+        primeN: 11,
+        freq: 1450,
+        designFreq: 500,
+        cellWidthCm: 5.0,
+        thetaI: -20,
+        thetaR: 25,
+        wallDist: 1.4,
+        srcDist: 3.2,
       },
       flat: {
         type: 'flat',
@@ -2370,10 +2919,13 @@
         cellWidthCm: 5.0,
         thetaI: -25,
         thetaR: 25,
+        wallDist: 1.4,
+        srcDist: 3.2,
       },
     };
 
     const el = {
+      hudLayout: document.getElementById('hud-layout'),
       stage: document.getElementById('canvas-stage'),
       fallback: document.getElementById('webgl-fallback'),
       type: document.getElementById('diffuser-type'),
@@ -2383,26 +2935,35 @@
       freqOut: document.getElementById('freq-out'),
       designFreq: document.getElementById('design-freq-slider'),
       designFreqOut: document.getElementById('design-freq-out'),
+      groupDesignFreq: document.getElementById('group-design-freq'),
       cellWidth: document.getElementById('cell-width-slider'),
       cellWidthOut: document.getElementById('cell-width-out'),
       angleIn: document.getElementById('angle-in-slider'),
       angleInOut: document.getElementById('angle-in-out'),
       angleMic: document.getElementById('angle-mic-slider'),
       angleMicOut: document.getElementById('angle-mic-out'),
+      wallDist: document.getElementById('wall-dist-slider'),
+      wallDistOut: document.getElementById('wall-dist-out'),
+      srcDist: document.getElementById('src-dist-slider'),
+      srcDistOut: document.getElementById('src-dist-out'),
       roomVol: document.getElementById('room-vol-slider'),
       roomVolOut: document.getElementById('room-vol-out'),
       coverage: document.getElementById('coverage-slider'),
       coverageOut: document.getElementById('coverage-out'),
       markF0: document.getElementById('mark-f0'),
       markFh: document.getElementById('mark-fh'),
+      seqTitle: document.getElementById('sequence-title'),
       seqValues: document.getElementById('sequence-values'),
       playPauseBtn: document.getElementById('play-pause-btn'),
       audioBtn: document.getElementById('audio-btn'),
       resetCamBtn: document.getElementById('reset-cam-btn'),
+      zoomAllBtn: document.getElementById('zoom-all-btn'),
+      metricDiffLabel: document.getElementById('metric-diff-label'),
       metricDiff: document.getElementById('metric-diffusion'),
       metricBand: document.getElementById('metric-band-status'),
       metricRt60: document.getElementById('metric-rt60'),
       metricRt60Delta: document.getElementById('metric-rt60-delta'),
+      metricDepthLabel: document.getElementById('metric-depth-label'),
       metricDepth: document.getElementById('metric-depth'),
       metricSize: document.getElementById('metric-size'),
       metricRipple: document.getElementById('metric-ripple'),
@@ -2513,11 +3074,12 @@
       if (!audioActive || !audioCtx || !audioOsc || !audioGain || !currentModel) return;
       audioOsc.frequency.setTargetAtTime(state.freq, audioCtx.currentTime, 0.02);
 
+      const geom = computePathGeometry(state.thetaI, state.thetaR, state.wallDist, state.srcDist);
       const k = (2 * Math.PI * state.freq) / SPEED_OF_SOUND;
-      const delayPhase = k * 1.4;
+      const delayPhase = k * geom.pathDelta;
       const rDiff = computeComplexScattering(currentModel, state.freq, state.thetaI, state.thetaR);
-      const re = 1 + 0.72 * (rDiff.re * Math.cos(delayPhase) - rDiff.im * Math.sin(delayPhase));
-      const im = 0.72 * (rDiff.re * Math.sin(delayPhase) + rDiff.im * Math.cos(delayPhase));
+      const re = 1 + geom.distanceWeight * (rDiff.re * Math.cos(delayPhase) - rDiff.im * Math.sin(delayPhase));
+      const im = geom.distanceWeight * (rDiff.re * Math.sin(delayPhase) + rDiff.im * Math.cos(delayPhase));
       const amp = Math.min(1.8, Math.hypot(re, im));
 
       audioGain.gain.setTargetAtTime(0.035 * amp, audioCtx.currentTime, 0.03);
@@ -2532,6 +3094,8 @@
       el.cellWidth.value = String(state.cellWidthCm);
       el.angleIn.value = String(state.thetaI);
       el.angleMic.value = String(state.thetaR);
+      el.wallDist.value = String(state.wallDist);
+      el.srcDist.value = String(state.srcDist);
       el.roomVol.value = String(state.roomVolume);
       el.coverage.value = String(state.coveragePct);
 
@@ -2540,8 +3104,14 @@
       el.cellWidthOut.textContent = `${state.cellWidthCm.toFixed(1)} см`;
       el.angleInOut.textContent = `${state.thetaI > 0 ? '+' : ''}${state.thetaI}°`;
       el.angleMicOut.textContent = `${state.thetaR > 0 ? '+' : ''}${state.thetaR}°`;
+      el.wallDistOut.textContent = `${state.wallDist.toFixed(2)} м`;
+      el.srcDistOut.textContent = `${state.srcDist.toFixed(2)} м`;
       el.roomVolOut.textContent = `${state.roomVolume} м³`;
       el.coverageOut.textContent = `${state.coveragePct}%`;
+
+      const hideDesignFreq = isAbsorberType(state.type) || state.type === 'flat' || state.type === 'hybrid';
+      el.groupDesignFreq.style.opacity = hideDesignFreq ? '0.45' : '1';
+      el.designFreq.disabled = hideDesignFreq;
     }
 
     function updateSimulation(rebuildGeometry = false) {
@@ -2560,7 +3130,14 @@
 
       const polarDiff = computePolarAndAES(currentModel, state.freq, state.thetaI, 3);
       const polarFlat = computePolarAndAES(cachedFlatModel, state.freq, state.thetaI, 3);
-      const frData = computeFrequencyResponse(currentModel, state.thetaI, state.thetaR, 110);
+      const frData = computeFrequencyResponse(
+        currentModel,
+        state.thetaI,
+        state.thetaR,
+        state.wallDist,
+        state.srcDist,
+        720
+      );
       const edcData = computeReverbAndEDC(
         currentModel,
         state.freq,
@@ -2571,25 +3148,46 @@
 
       lastAnalysis = { polarDiff, polarFlat, frData, edcData };
 
-      el.markF0.textContent = `f₀: ${Math.round(currentModel.fDesign)}`;
+      el.markF0.textContent = isAbsorberType(currentModel.type) ? 'Панель' : `f₀: ${Math.round(currentModel.fDesign)}`;
       el.markFh.textContent = `fₕ: ${Math.round(currentModel.fHigh)}`;
 
-      el.seqValues.textContent =
-        currentModel.type === 'flat'
-          ? '0, 0, 0, … (плоская поверхность)'
-          : currentModel.sequence.join(', ') +
-            (currentModel.type === 'qrd2d' ? ` (сетка ${currentModel.cols}×${currentModel.rows})` : '');
-
-      el.metricDiff.textContent = polarDiff.diffusionCoeff.toFixed(2);
-
       if (currentModel.type === 'flat') {
-        el.metricBand.textContent = 'Плоская панель (зеркало)';
-      } else if (state.freq < currentModel.fDesign * 0.85) {
-        el.metricBand.textContent = 'Ниже f₀ (малая фаза)';
-      } else if (state.freq > currentModel.fHigh) {
-        el.metricBand.textContent = 'Выше fₕ (лепестки)';
+        el.seqTitle.textContent = 'Профиль поверхности:';
+        el.seqValues.textContent = '0, 0, 0, … (жёсткая плоская стена)';
+      } else if (isAbsorberType(currentModel.type)) {
+        el.seqTitle.textContent = 'Поглощение α(f) на текущей частоте:';
+        const alpha = getPanelAbsorption(currentModel.type, state.freq, state.thetaI);
+        el.seqValues.textContent = `α = ${alpha.toFixed(2)} (${Math.round(alpha * 100)}% энергии переходит в тепло)`;
+      } else if (currentModel.type === 'hybrid') {
+        el.seqTitle.textContent = 'Бинарная маска BAD (1=рейка, 0=вата):';
+        el.seqValues.textContent = currentModel.sequence.join(' ');
       } else {
-        el.metricBand.textContent = 'Оптимальная диффузия';
+        el.seqTitle.textContent = 'Последовательность ячеек sₙ:';
+        el.seqValues.textContent =
+          currentModel.sequence.join(', ') +
+          (currentModel.type === 'qrd2d' ? ` (сетка ${currentModel.cols}×${currentModel.rows})` : '');
+      }
+
+      if (isAbsorberType(currentModel.type)) {
+        const alpha = getPanelAbsorption(currentModel.type, state.freq, state.thetaI);
+        el.metricDiffLabel.innerHTML = 'Поглощение α(f)';
+        el.metricDiff.textContent = alpha.toFixed(2);
+        el.metricBand.textContent =
+          alpha > 0.7 ? 'Сильное поглощение' : alpha > 0.35 ? 'Переходная зона' : 'Слабо на этой частоте';
+      } else {
+        el.metricDiffLabel.innerHTML = 'Диффузия d<sub>θ</sub> (AES)';
+        el.metricDiff.textContent = polarDiff.diffusionCoeff.toFixed(2);
+        if (currentModel.type === 'flat') {
+          el.metricBand.textContent = 'Плоская панель (зеркало)';
+        } else if (currentModel.type === 'hybrid') {
+          el.metricBand.textContent = `Гибрид · α = ${edcData.constructionAlpha.toFixed(2)}`;
+        } else if (state.freq < currentModel.fDesign * 0.85) {
+          el.metricBand.textContent = 'Ниже f₀ (малая фаза)';
+        } else if (state.freq > currentModel.fHigh) {
+          el.metricBand.textContent = 'Выше fₕ (лепестки)';
+        } else {
+          el.metricBand.textContent = 'Оптимальная диффузия';
+        }
       }
 
       el.metricRt60.textContent = `${edcData.rt60Diff.toFixed(2)} с`;
@@ -2599,6 +3197,7 @@
           ? 'Эталон (флаттер-эхо)'
           : `${delta <= 0 ? '−' : '+'}${Math.abs(delta).toFixed(2)} с vs стена`;
 
+      el.metricDepthLabel.textContent = isAbsorberType(currentModel.type) ? 'Толщина панели' : 'Макс. глубина';
       el.metricDepth.textContent = `${(currentModel.maxDepth * 100).toFixed(1)} см`;
       el.metricSize.textContent = `Ширина: ${(currentModel.totalWidth * 100).toFixed(0)} см`;
 
@@ -2626,6 +3225,47 @@
       );
       drawRT60Chart(el.chartRt60, lastAnalysis.edcData);
     }
+
+    /* ========================================================================
+       5. МАСШТАБИРОВАНИЕ ГРАФИКОВ ×2 И ЦЕНТРИРОВАНИЕ 3D-КАМЕРЫ
+       ======================================================================== */
+    let isZoomed2x = false;
+
+    function syncCameraCenterOffset() {
+      if (!scene3D) return;
+      if (!isZoomed2x || window.innerWidth <= 960) {
+        scene3D.setViewOffsetX(0);
+        return;
+      }
+      const stageRect = el.stage.getBoundingClientRect();
+      const leftPanel = document.querySelector('.panel-left');
+      const rightPanel = document.getElementById('panel-right');
+      if (!leftPanel || !rightPanel || stageRect.width === 0) return;
+
+      const leftRect = leftPanel.getBoundingClientRect();
+      const rightRect = rightPanel.getBoundingClientRect();
+      const freeCenter = (leftRect.right + rightRect.left) / 2;
+      const stageCenter = stageRect.left + stageRect.width / 2;
+      scene3D.setViewOffsetX(stageCenter - freeCenter);
+    }
+
+    el.zoomAllBtn.addEventListener('click', () => {
+      isZoomed2x = !isZoomed2x;
+      el.hudLayout.classList.toggle('is-right-zoomed', isZoomed2x);
+      document.querySelectorAll('.chart-card').forEach((card) => {
+        card.classList.toggle('is-zoomed', isZoomed2x);
+      });
+      el.zoomAllBtn.setAttribute('aria-pressed', isZoomed2x ? 'true' : 'false');
+      el.zoomAllBtn.textContent = isZoomed2x ? '×1' : '⤢ ×2';
+
+      requestAnimationFrame(() => {
+        syncCameraCenterOffset();
+        redrawAllCharts();
+      });
+      setTimeout(redrawAllCharts, 200);
+    });
+
+    window.addEventListener('resize', syncCameraCenterOffset);
 
     // События контролов
     el.type.addEventListener('change', () => {
@@ -2665,6 +3305,16 @@
 
     el.angleMic.addEventListener('input', () => {
       state.thetaR = Number(el.angleMic.value);
+      updateSimulation(false);
+    });
+
+    el.wallDist.addEventListener('input', () => {
+      state.wallDist = Number(el.wallDist.value);
+      updateSimulation(false);
+    });
+
+    el.srcDist.addEventListener('input', () => {
+      state.srcDist = Number(el.srcDist.value);
       updateSimulation(false);
     });
 
