@@ -106,6 +106,7 @@ html {
   font-size: 16px;
   background-color: var(--bg-primary);
   color: var(--text-body);
+  overflow-x: clip;
   transition: var(--transition-theme);
 }
 
@@ -115,8 +116,8 @@ body {
   background-color: var(--bg-primary);
   color: var(--text-body);
   width: 100%;
-  max-width: 100vw;
-  overflow-x: hidden;
+  max-width: 100%;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: var(--transition-theme);
@@ -182,7 +183,7 @@ main, header {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 100vw;
+  max-width: 100%;
 }
 
 main { padding-top: 3.9rem; }
@@ -1024,7 +1025,9 @@ body.is-3d-fullscreen .glass-header {
 
 .diagnostics-box { padding: 1.05rem 1.2rem; border-radius: var(--radius-md); display: flex; flex-direction: column; gap: 0.65rem; }
 .diagnostics-title { display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
-.diag-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.6rem; }
+.tele-card, .diagnostics-box, .diag-item { min-width: 0; max-width: 100%; }
+.tele-val, .tele-sub { overflow-wrap: anywhere; }
+.diag-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 0.6rem; }
 .diag-item { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.62rem 0.78rem; border-radius: 12px; background: var(--bg-input); border: 1px solid var(--border-subtle); font-size: 0.79rem; line-height: 1.4; }
 .diag-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
 .diag-dot--ok { background: var(--accent-success); box-shadow: 0 0 8px var(--accent-success); }
@@ -1032,6 +1035,8 @@ body.is-3d-fullscreen .glass-header {
 .diag-dot--bad { background: var(--accent-danger); box-shadow: 0 0 8px var(--accent-danger); }
 
 .control-deck {
+  min-width: 0;
+  max-width: 100%;
   padding: clamp(1.2rem, 1.85vw, 1.65rem);
   display: flex;
   flex-direction: column;
@@ -1101,6 +1106,11 @@ body.is-3d-fullscreen .glass-header {
 
 .styled-select {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   appearance: none;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
@@ -1490,11 +1500,11 @@ input[type="range"].spatial-range:focus-visible {
    ========================================================================== */
 @media (max-width: 1240px) {
   .simulator-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.35rem;
   }
   .split-resizer { display: none; }
-  .viewport-card { min-width: 0; }
+  .viewport-card { min-width: 0; max-width: 100%; }
 }
 
 @media (max-width: 1024px) {
@@ -1507,17 +1517,48 @@ input[type="range"].spatial-range:focus-visible {
   .theme-seg-btn span { display: none; }
   .theme-seg-btn { padding: 0.42rem 0.56rem; }
   .bom-summary-grid, .deck-row-2, .deck-actions, .inspector-card {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deck-row-2 > *, .deck-actions > *, .inspector-card > * {
+    min-width: 0;
   }
   .telemetry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .viewport-card {
     min-width: 0;
+    width: 100%;
+    max-width: 100%;
     aspect-ratio: 4 / 3;
-    min-height: clamp(260px, 46dvh, 400px);
+    min-height: clamp(240px, 44dvh, 380px);
     max-height: calc(100dvh - 110px);
   }
   .hud-fs-label { display: none; }
   .panel-size-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .top-budget-pill {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 520px) {
+  .control-deck {
+    padding: 0.95rem;
+  }
+  .control-deck .deck-tab-btn {
+    padding: 0.4rem 0.34rem;
+    font-size: 0.69rem;
+  }
+  #roomShapeGroupBody .room-shape-toolbar {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #openFloorplanImporterBtn {
+    width: 100%;
+  }
+  .catalog-cat-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .catalog-cat-controls .styled-select {
+    grid-column: 1 / -1;
+  }
 }
 
 @media print {
@@ -2445,9 +2486,10 @@ input[type="range"].spatial-range:focus-visible {
 }
 .catalog-cat-controls {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 0.35rem;
   align-items: center;
+  min-width: 0;
 }
 .catalog-price-inline {
   width: 92px;

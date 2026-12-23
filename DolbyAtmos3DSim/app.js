@@ -547,6 +547,32 @@ const StateStorage = (() => {
     }
   }
 
+  const ACTIVE_PRESET_KEY = 'acoustic_atmos_active_user_preset_v1';
+
+  function getActiveUserPresetMeta() {
+    try {
+      const raw = localStorage.getItem(ACTIVE_PRESET_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return (parsed && parsed.id) ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setActiveUserPresetMeta(meta) {
+    try {
+      if (meta && meta.id) {
+        localStorage.setItem(ACTIVE_PRESET_KEY, JSON.stringify({
+          id: String(meta.id),
+          snapshot: String(meta.snapshot || '')
+        }));
+      } else {
+        localStorage.removeItem(ACTIVE_PRESET_KEY);
+      }
+    } catch (e) {}
+  }
+
   function writeUserPresets(list) {
     try {
       localStorage.setItem(USER_PRESETS_KEY, JSON.stringify(list.slice(0, MAX_USER_PRESETS)));
@@ -596,12 +622,32 @@ const StateStorage = (() => {
     }
   }
 
-  function saveUserPreset(customName) {
+  function saveUserPreset(customName, overwriteId = '') {
     const presets = getUserPresets();
+    const cleanRaw = String(customName || '').trim();
+    const targetIdx = overwriteId ? presets.findIndex(p => p.id === overwriteId) : -1;
+
+    if (targetIdx !== -1) {
+      const existing = presets[targetIdx];
+      const nextName = (cleanRaw || existing.name || buildDefaultPresetName(state)).slice(0, 42);
+      const updated = {
+        ...existing,
+        name: nextName,
+        savedAt: Date.now(),
+        data: serializeState()
+      };
+      const next = presets.slice();
+      next[targetIdx] = updated;
+      if (!writeUserPresets(next)) {
+        return { ok: false, reason: 'storage' };
+      }
+      return { ok: true, updated: true, preset: updated, count: next.length, max: MAX_USER_PRESETS };
+    }
+
     if (presets.length >= MAX_USER_PRESETS) {
       return { ok: false, reason: 'limit', max: MAX_USER_PRESETS, count: presets.length };
     }
-    const cleanName = String(customName || '').trim() || buildDefaultPresetName(state);
+    const cleanName = cleanRaw || buildDefaultPresetName(state);
     const entry = {
       id: `up_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: cleanName.slice(0, 42),
@@ -612,7 +658,7 @@ const StateStorage = (() => {
     if (!writeUserPresets(next)) {
       return { ok: false, reason: 'storage' };
     }
-    return { ok: true, preset: entry, count: next.length, max: MAX_USER_PRESETS };
+    return { ok: true, updated: false, preset: entry, count: next.length, max: MAX_USER_PRESETS };
   }
 
   function loadUserPreset(id) {
@@ -631,12 +677,17 @@ const StateStorage = (() => {
     if (!target) return { ok: false };
     const next = presets.filter(p => p.id !== id);
     if (!writeUserPresets(next)) return { ok: false };
+    const activeMeta = getActiveUserPresetMeta();
+    if (activeMeta && activeMeta.id === id) {
+      setActiveUserPresetMeta(null);
+    }
     return { ok: true, deleted: target, remainingCount: next.length, max: MAX_USER_PRESETS };
   }
 
   function clear() {
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(ACTIVE_PRESET_KEY);
     } catch (e) {}
   }
 
@@ -648,6 +699,8 @@ const StateStorage = (() => {
     save,
     load,
     getUserPresets,
+    getActiveUserPresetMeta,
+    setActiveUserPresetMeta,
     saveUserPreset,
     loadUserPreset,
     deleteUserPreset,
@@ -2873,15 +2926,64 @@ const UIController = (() => {
     updateBlueprintPrintLayout(schedule);
   }
 
+  let activeUserPresetId = '';
+  let activeUserPresetSnapshot = '';
+  let isUserPresetDirty = false;
+  let isApplyingUserPreset = false;
+
+  function getComparablePresetSnapshot() {
+    const snap = StateStorage.serializeState();
+    delete snap.selectedNodeId;
+    return JSON.stringify(snap);
+  }
+
+  function setActiveUserPreset(id, snapshot = null) {
+    activeUserPresetId = id || '';
+    activeUserPresetSnapshot = activeUserPresetId
+      ? (snapshot !== null ? snapshot : getComparablePresetSnapshot())
+      : '';
+    isUserPresetDirty = false;
+    if (activeUserPresetId) {
+      StateStorage.setActiveUserPresetMeta({ id: activeUserPresetId, snapshot: activeUserPresetSnapshot });
+    } else {
+      StateStorage.setActiveUserPresetMeta(null);
+    }
+  }
+
+  function syncActiveUserPresetDirtyState() {
+    if (!activeUserPresetId || isApplyingUserPreset) return;
+    const presets = StateStorage.getUserPresets();
+    if (!presets.some(p => p.id === activeUserPresetId)) {
+      setActiveUserPreset('');
+      renderUserPresetsSelect('');
+      return;
+    }
+    const curSnap = getComparablePresetSnapshot();
+    const nextDirty = curSnap !== activeUserPresetSnapshot;
+    if (nextDirty !== isUserPresetDirty) {
+      isUserPresetDirty = nextDirty;
+      renderUserPresetsSelect(nextDirty ? '' : activeUserPresetId);
+    }
+  }
+
   function renderUserPresetsSelect(selectedId = '') {
     const select = el('userPresetSelect');
     const nameInput = el('userPresetNameInput');
     const delBtn = el('deleteUserPresetBtn');
+    const saveBtn = el('savePresetStateBtn');
     const presets = StateStorage.getUserPresets();
     const max = StateStorage.MAX_USER_PRESETS;
+    const activeObj = activeUserPresetId ? presets.find(p => p.id === activeUserPresetId) : null;
 
     if (nameInput) {
-      nameInput.placeholder = StateStorage.buildDefaultPresetName(state);
+      nameInput.placeholder = activeObj
+        ? `Обновить: ${activeObj.name}`
+        : StateStorage.buildDefaultPresetName(state);
+    }
+    if (saveBtn) {
+      saveBtn.title = activeObj
+        ? `Перезаписать пресет «${activeObj.name}» (или введите новое имя для копии)`
+        : 'Сохранить пресет';
     }
 
     if (!select) return;
@@ -2890,14 +2992,18 @@ const UIController = (() => {
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[ch]));
 
+    const placeholderOption = (activeObj && isUserPresetDirty)
+      ? `✎ Изменён: ${escapeHtml(activeObj.name)} (${presets.length}/${max})`
+      : `Сохранённые пресеты (${presets.length}/${max})`;
+
     select.innerHTML = [
-      `<option value="">Сохранённые пресеты (${presets.length}/${max})</option>`,
+      `<option value="">${placeholderOption}</option>`,
       ...presets.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`)
     ].join('');
 
     const hasMatch = presets.some(p => p.id === currentVal);
-    select.value = hasMatch ? currentVal : '';
-    if (delBtn) delBtn.disabled = !select.value;
+    select.value = (activeObj && isUserPresetDirty) ? '' : (hasMatch ? currentVal : '');
+    if (delBtn) delBtn.disabled = !(select.value || activeObj);
   }
 
   let activePanelMeta = null;
@@ -2978,8 +3084,11 @@ const UIController = (() => {
       ChartsController.updateData(sim);
       window.Viewport3D?.syncScene?.();
       const nameInput = el('userPresetNameInput');
-      if (nameInput) nameInput.placeholder = StateStorage.buildDefaultPresetName(state);
+      if (nameInput && !activeUserPresetId) {
+        nameInput.placeholder = StateStorage.buildDefaultPresetName(state);
+      }
       StateStorage.save();
+      syncActiveUserPresetDirtyState();
     } catch (err) {
       console.error('Ошибка пересчёта акустической сцены:', err);
     }
@@ -4080,6 +4189,7 @@ const UIController = (() => {
       generateStandardDolbyPositions(state);
       el('compareRawBtn').classList.remove('is-raw');
       el('compareRawLabel').textContent = 'С отделкой';
+      setActiveUserPreset('');
       renderUserPresetsSelect('');
       syncControlsFromState();
       recalculate();
@@ -4173,9 +4283,10 @@ const UIController = (() => {
     if (userPresetSelect) {
       userPresetSelect.addEventListener('change', () => {
         const id = userPresetSelect.value;
-        if (deleteUserPresetBtn) deleteUserPresetBtn.disabled = !id;
+        if (deleteUserPresetBtn) deleteUserPresetBtn.disabled = !(id || activeUserPresetId);
         if (!id) return;
 
+        isApplyingUserPreset = true;
         const loaded = StateStorage.loadUserPreset(id);
         if (loaded) {
           state.compareRaw = false;
@@ -4183,10 +4294,14 @@ const UIController = (() => {
           el('compareRawLabel').textContent = 'С отделкой';
           syncControlsFromState();
           recalculate();
+          setActiveUserPreset(loaded.id);
+          isApplyingUserPreset = false;
           renderUserPresetsSelect(loaded.id);
           Viewport3D.triggerPulse();
           showToast(`Загружен пресет: ${loaded.name}`);
         } else {
+          isApplyingUserPreset = false;
+          setActiveUserPreset('');
           renderUserPresetsSelect('');
           showToast('Не удалось загрузить выбранный пресет');
         }
@@ -4195,7 +4310,12 @@ const UIController = (() => {
 
     const handleSaveUserPreset = () => {
       const rawName = userPresetNameInput ? userPresetNameInput.value : '';
-      const res = StateStorage.saveUserPreset(rawName);
+      const cleanName = rawName.trim();
+      const presets = StateStorage.getUserPresets();
+      const activeObj = activeUserPresetId ? presets.find(p => p.id === activeUserPresetId) : null;
+      const shouldOverwrite = Boolean(activeObj && (!cleanName || cleanName === activeObj.name));
+
+      const res = StateStorage.saveUserPreset(cleanName, shouldOverwrite ? activeObj.id : '');
       if (!res.ok) {
         if (res.reason === 'limit') {
           showToast(`Лимит ${res.max} пресетов — удалите один из списка`);
@@ -4205,8 +4325,13 @@ const UIController = (() => {
         return;
       }
       if (userPresetNameInput) userPresetNameInput.value = '';
+      setActiveUserPreset(res.preset.id);
       renderUserPresetsSelect(res.preset.id);
-      showToast(`Пресет сохранён (${res.count}/${res.max}): ${res.preset.name}`);
+      showToast(
+        res.updated
+          ? `Пресет перезаписан: ${res.preset.name}`
+          : `Пресет сохранён (${res.count}/${res.max}): ${res.preset.name}`
+      );
     };
 
     if (savePresetStateBtn) {
@@ -4223,10 +4348,11 @@ const UIController = (() => {
 
     if (deleteUserPresetBtn && userPresetSelect) {
       deleteUserPresetBtn.addEventListener('click', () => {
-        const id = userPresetSelect.value;
+        const id = userPresetSelect.value || activeUserPresetId;
         if (!id) return;
         const res = StateStorage.deleteUserPreset(id);
         if (res.ok) {
+          if (id === activeUserPresetId) setActiveUserPreset('');
           renderUserPresetsSelect('');
           showToast(`Пресет «${res.deleted.name}» удалён (${res.remainingCount}/${res.max})`);
         } else {
@@ -4419,6 +4545,8 @@ const UIController = (() => {
           state.compareRaw = false;
           el('compareRawBtn').classList.remove('is-raw');
           el('compareRawLabel').textContent = 'С отделкой';
+          setActiveUserPreset('');
+          renderUserPresetsSelect('');
           syncControlsFromState();
           recalculate();
           Viewport3D.triggerPulse();
@@ -4556,12 +4684,21 @@ function initSplitResizer() {
     if (!restored) {
       generateStandardDolbyPositions(PRESETS.atmos714);
     }
+    const activeMeta = restored ? StateStorage.getActiveUserPresetMeta() : null;
+    if (activeMeta && StateStorage.getUserPresets().some(p => p.id === activeMeta.id)) {
+      activeUserPresetId = activeMeta.id;
+      activeUserPresetSnapshot = activeMeta.snapshot || '';
+    }
     syncControlsFromState();
-    renderUserPresetsSelect('');
+    renderUserPresetsSelect(activeUserPresetId);
     initBindings();
     initSplitResizer();
     initRevealObserver();
     recalculate();
+    if (activeUserPresetId) {
+      syncActiveUserPresetDirtyState();
+      renderUserPresetsSelect(isUserPresetDirty ? '' : activeUserPresetId);
+    }
   }
 
   return { init, recalculate, syncInspector, selectPanel3D, closePanel3DInspector };
