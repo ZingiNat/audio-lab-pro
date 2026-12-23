@@ -34,6 +34,7 @@
 
     <!-- Styles -->
   <link rel="stylesheet" href="styles.css">
+  
 
   <script type="importmap">
     {
@@ -44,7 +45,9 @@
     }
   </script>
 
+  <script defer src="acoustic-catalog.js"></script>
   <script defer src="acoustic-engine.js"></script>
+  <script type="module" src="room-floorplan-importer.js"></script>
   <script type="module" src="viewport-3d.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -138,20 +141,31 @@
          SECTION 02: INTERACTIVE 3D DOLBY ATMOS SIMULATOR (.interactive-widget)
          ======================================================================== -->
     <section id="simulator" class="edge-section edge-section--base edge-section--compact-top">
-      <div class="section-header section-header--compact reveal">
-        <div class="section-header__main">
-          <div class="eyebrow"><span class="eyebrow-dot"></span>Интерактивный 3D-симулятор Dolby Atmos</div>
+      <!-- Compact Top Strip: Title + Config Dropdown + Always-Visible Project Budget -->
+      <div class="preset-bar-row reveal">
+        <div class="eyebrow eyebrow--sim-bar">
+          <span class="eyebrow-dot"></span>Интерактивный 3D-симулятор Dolby Atmos
         </div>
-      </div>
 
-      <!-- Quick Presets -->
-      <div class="preset-bar reveal" role="group" aria-label="Сценарии кинозала" style="margin-bottom: 1rem;">
-        <span class="preset-label">Конфигурации:</span>
-        <button type="button" class="preset-btn is-active" data-preset="atmos714">Dolby Atmos 7.1.4 (Эталон 6.8×4.8)</button>
-        <button type="button" class="preset-btn" data-preset="atmos916">Dolby Atmos 9.1.6 (Флагман 8.4×5.8)</button>
-        <button type="button" class="preset-btn" data-preset="atmos512">Dolby Atmos 5.1.2 (Гостиная 5.2×3.9)</button>
-        <button type="button" class="preset-btn" data-preset="atmosStudio">Atmos-студия 7.1.4 (6.0×4.6)</button>
-        <button type="button" class="preset-btn" data-preset="cubeBad">Проблемный зал «Куб» (4.4×4.4×4.4)</button>
+        <div class="sim-top-right">
+          <select id="presetSelect" class="styled-select preset-select" aria-label="Конфигурация кинозала" title="Выбрать готовую конфигурацию кинозала">
+            <option value="" disabled hidden>Своя конфигурация (изменена)</option>
+            <option value="atmos714" selected>Dolby Atmos 7.1.4 (Эталон 6.8×4.8)</option>
+            <option value="atmos916">Dolby Atmos 9.1.6 (Флагман 8.4×5.8)</option>
+            <option value="atmos512">Dolby Atmos 5.1.2 (Гостиная 5.2×3.9)</option>
+            <option value="atmosStudio">Atmos-студия 7.1.4 (6.0×4.6)</option>
+            <option value="cubeBad">Проблемный зал «Куб» (4.4×4.4×4.4)</option>
+          </select>
+
+          <div class="top-budget-pill" id="topBudgetPill" aria-label="Текущая сметная стоимость проекта">
+            <span class="top-budget-lbl">Смета:</span>
+            <strong class="top-budget-val tabular-nums" id="topBudgetTotal" title="Справочная сметная стоимость проекта">0 ₽</strong>
+            <div class="catalog-mini-actions">
+              <button type="button" class="catalog-mini-btn" id="topBudgetOpenCatalogBtn" title="Открыть вкладку «4. Каталог ₽»">Каталог</button>
+              <button type="button" class="catalog-mini-btn" id="topBudgetEditBtn" title="Техническое меню моделей, α(f) и цен" aria-label="Техническое меню моделей и цен">✎</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="simulator-shell interactive-widget">
@@ -212,6 +226,35 @@
                 <span id="hudSelectedText">Выбрано: MLP • Ряд 1 Центр</span>
               </div>
             </div>
+
+            <!-- 3D Acoustic Panel / Diffuser / Trap Inspector -->
+            <div class="panel-3d-inspector" id="panel3DInspector" role="region" aria-label="Инспектор выбранного акустического объекта" hidden>
+              <div class="p3d-head">
+                <div>
+                  <strong id="p3dTitle">1-е отражение — Стена</strong>
+                  <div class="p3d-meta tabular-nums">
+                    <span id="p3dIdBadge">panel_0</span>
+                    <span>•</span>
+                    <span id="p3dDims">1200×600×50 мм</span>
+                    <span>•</span>
+                    <span id="p3dPrice">3 900 ₽</span>
+                  </div>
+                </div>
+                <button type="button" class="hud-btn" id="p3dCloseBtn" style="padding: 0.16rem 0.45rem;" aria-label="Закрыть инспектор объекта">✕</button>
+              </div>
+              <div>
+                <span class="badge-pill badge-pill--ok tabular-nums" id="p3dRecoBadge">Рекомендуется 50 мм</span>
+              </div>
+              <div class="opening-field" style="margin: 0;">
+                <label for="p3dModelSelect">Заменить модель из каталога РФ</label>
+                <select id="p3dModelSelect" class="styled-select opening-select"></select>
+              </div>
+              <div class="p3d-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="p3dApplyZoneBtn">Ко всем в зоне</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="p3dResetBtn" title="Сбросить к авто-подбору">Авто</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="p3dHideBtn" style="color: var(--accent-danger);" title="Скрыть панель с 3D-сцены и сметы">Убрать</button>
+              </div>
+            </div>
           </div>
 
           <!-- Live Telemetry Strip -->
@@ -269,6 +312,7 @@
             <button type="button" class="deck-tab-btn" data-tab="room" role="tab" aria-selected="false">1. Зал</button>
             <button type="button" class="deck-tab-btn is-active" data-tab="speakers" role="tab" aria-selected="true">2. Колонки и MLP</button>
             <button type="button" class="deck-tab-btn" data-tab="materials" role="tab" aria-selected="false">3. Материалы</button>
+            <button type="button" class="deck-tab-btn" data-tab="catalog" role="tab" aria-selected="false">4. Каталог ₽</button>
           </div>
 
           <!-- TAB 1: ROOM & ATMOS ARCHITECTURE -->
@@ -327,53 +371,94 @@
               </div>
             </div>
 
-            <div class="deck-group">
+            <div class="deck-group deck-group--collapsible" id="openingsGroup">
               <div class="deck-heading">
-                <span>Габариты зала и ограждения</span>
-                <span class="tabular-nums" id="areaSummaryBadge" style="font-size: 0.72rem; color: var(--text-muted);">S = 137 м²</span>
-              </div>
-              <div class="slider-item">
-                <div class="slider-header"><span class="slider-title">Длина зала (L)</span><span class="slider-val tabular-nums" id="valLength">6.8 м</span></div>
-                <input type="range" class="spatial-range" id="ctrlLength" min="2" max="14.0" step="0.1" value="6.8">
-              </div>
-              <div class="slider-item">
-                <div class="slider-header"><span class="slider-title">Ширина зала (W)</span><span class="slider-val tabular-nums" id="valWidth">4.8 м</span></div>
-                <input type="range" class="spatial-range" id="ctrlWidth" min="3.0" max="11.0" step="0.1" value="4.8">
-              </div>
-              <div class="slider-item">
-                <div class="slider-header"><span class="slider-title">Высота потолка (H)</span><span class="slider-val tabular-nums" id="valHeight">3.1 м</span></div>
-                <input type="range" class="spatial-range" id="ctrlHeight" min="2.5" max="5.0" step="0.1" value="3.1">
-              </div>
-
-              <div class="deck-row-2">
-                <div>
-                  <label class="field-label" for="ctrlWallBase">Стены</label>
-                  <select id="ctrlWallBase" class="styled-select">
-                    <option value="concrete">Бетон / Штукатурка</option>
-                    <option value="brick">Кирпич / Газоблок</option>
-                    <option value="drywall" selected>ГКЛ на каркасе</option>
-                    <option value="glass">Остекление</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="field-label" for="ctrlFloorBase">Пол</label>
-                  <select id="ctrlFloorBase" class="styled-select">
-                    <option value="hardwood">Паркет / Ламинат</option>
-                    <option value="carpet" selected>Ковролин кинотеатра</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div class="deck-group">
-              <div class="deck-heading">
-                <span>Окна и двери (проёмы)</span>
+                <button type="button" class="deck-collapse-toggle" id="toggleOpeningsGroupBtn" aria-expanded="true" aria-controls="openingsGroupBody">
+                  <svg class="deck-collapse-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                  <span>Окна и двери (проёмы)</span>
+                  <span class="deck-count-pill tabular-nums" id="openingsCountBadge">0</span>
+                </button>
                 <div style="display: flex; gap: 0.35rem;">
                   <button type="button" class="preset-btn" id="addWindowBtn" style="padding: 0.24rem 0.58rem; font-size: 0.7rem;">+ Окно</button>
                   <button type="button" class="preset-btn" id="addDoorBtn" style="padding: 0.24rem 0.58rem; font-size: 0.7rem;">+ Дверь</button>
                 </div>
               </div>
-              <div class="openings-list" id="openingsList"></div>
+              <div class="deck-collapsible-body" id="openingsGroupBody">
+                <div class="deck-collapsible-inner">
+                  <div class="openings-list" id="openingsList"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="deck-group deck-group--collapsible" id="roomShapeGroup">
+              <div class="deck-heading">
+                <button type="button" class="deck-collapse-toggle" id="toggleRoomShapeGroupBtn" aria-expanded="true" aria-controls="roomShapeGroupBody">
+                  <svg class="deck-collapse-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                  <span>Форма помещения и габариты</span>
+                  <span class="deck-count-pill tabular-nums" id="roomShapeModeBadge" style="display: none;">N стен</span>
+                </button>
+                <span class="tabular-nums" id="areaSummaryBadge" style="font-size: 0.72rem; color: var(--text-muted);">S = 137 м²</span>
+              </div>
+
+              <div class="deck-collapsible-body" id="roomShapeGroupBody">
+                <div class="deck-collapsible-inner">
+                  <div class="room-shape-toolbar" style="display: grid; grid-template-columns: 1fr auto; gap: 0.45rem; align-items: center; margin-bottom: 0.45rem;">
+                    <select id="ctrlRoomShapeMode" class="styled-select" aria-label="Режим геометрии зала">
+                      <option value="rectangular" selected>Прямоугольный зал (L × W)</option>
+                      <option value="polygon">Нестандартный полигон (N стен)</option>
+                    </select>
+                    <button type="button" class="btn btn-primary btn-sm" id="openFloorplanImporterBtn" style="white-space: nowrap;">
+                      Импорт плана / N стен
+                    </button>
+                  </div>
+
+                  <div class="poly-metrics-pill tabular-nums" id="polyRoomSummary" style="display: none; font-size: 0.74rem; padding: 0.48rem 0.65rem; border-radius: 9px; background: rgba(var(--accent-primary-rgb), 0.08); border: 1px solid rgba(var(--accent-primary-rgb), 0.25); margin-bottom: 0.5rem;">
+                    Полигон: <strong id="polyWallsCountLbl">6 стен</strong> • S<sub>пол</sub> = <strong id="polyFloorAreaLbl">0 м²</strong> • P = <strong id="polyPerimLbl">0 м</strong> • V = <strong id="polyVolLbl">0 м³</strong>
+                  </div>
+
+                  <div class="deck-group" id="polyWallsPanel" style="margin-top: 0.45rem; display: none;">
+                    <div class="deck-heading">
+                      <span>Стены полигона (материал и экран)</span>
+                    </div>
+                    <div id="polyWallsList" class="openings-list" style="max-height: 185px; overflow-y: auto;"></div>
+                  </div>
+                  <div class="slider-item">
+                    <div class="slider-header"><span class="slider-title">Длина зала (L)</span><span class="slider-val tabular-nums" id="valLength">6.8 м</span></div>
+                    <input type="range" class="spatial-range" id="ctrlLength" min="2" max="14.0" step="0.1" value="6.8">
+                  </div>
+                  <div class="slider-item">
+                    <div class="slider-header"><span class="slider-title">Ширина зала (W)</span><span class="slider-val tabular-nums" id="valWidth">4.8 м</span></div>
+                    <input type="range" class="spatial-range" id="ctrlWidth" min="3.0" max="11.0" step="0.1" value="4.8">
+                  </div>
+                  <div class="slider-item">
+                    <div class="slider-header"><span class="slider-title">Высота потолка (H)</span><span class="slider-val tabular-nums" id="valHeight">3.1 м</span></div>
+                    <input type="range" class="spatial-range" id="ctrlHeight" min="2.5" max="5.0" step="0.1" value="3.1">
+                  </div>
+
+                  <div class="deck-row-2">
+                    <div>
+                      <label class="field-label" for="ctrlWallBase">Стены</label>
+                      <select id="ctrlWallBase" class="styled-select">
+                        <option value="concrete">Бетон / Штукатурка</option>
+                        <option value="brick">Кирпич / Газоблок</option>
+                        <option value="drywall" selected>ГКЛ на каркасе</option>
+                        <option value="glass">Остекление</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="ctrlFloorBase">Пол</label>
+                      <select id="ctrlFloorBase" class="styled-select">
+                        <option value="hardwood">Паркет / Ламинат</option>
+                        <option value="carpet" selected>Ковролин кинотеатра</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -445,6 +530,11 @@
               <div class="deck-heading">
                 <span>Акустические конструкции зала</span>
                 <span class="tabular-nums" id="coverageBadge" style="font-size: 0.72rem; color: var(--accent-primary);">Покрытие: 26%</span>
+              </div>
+
+              <div class="toggle-row" style="padding-top: 0;">
+                <span title="SBIR/тыл автоматически получают ≥100 мм, стандартные 1-е отражения — 50 мм">Авто-толщина по акустическим зонам (50 / 100 мм)</span>
+                <button type="button" class="switch-btn" id="ctrlAutoThickness" role="switch" aria-checked="true"></button>
               </div>
 
               <div>
@@ -550,7 +640,62 @@
                   </span>
                   <span class="panel-size-lbl">Pixels</span>
                 </label>
-              </div>             
+              </div>
+
+              <div id="panelOverridesStatusBar" style="display: none; align-items: center; justify-content: space-between; gap: 0.45rem; flex-wrap: wrap; padding: 0.42rem 0.58rem; border-radius: 9px; background: rgba(var(--accent-primary-rgb), 0.08); border: 1px solid rgba(var(--accent-primary-rgb), 0.25); font-size: 0.72rem;">
+                <span id="panelOverridesCountTxt" class="tabular-nums">Ручных правок: 0</span>
+                <div style="display: flex; gap: 0.35rem;">
+                  <button type="button" class="catalog-mini-btn" id="restoreHiddenPanelsBtn">Показать скрытые</button>
+                  <button type="button" class="catalog-mini-btn" id="resetAllPanelOverridesBtn">Сбросить все</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: RUSSIAN CATALOG, TECHNICAL SPECS & COST ESTIMATE -->
+          <div class="deck-panel" id="tabCatalog">
+            <div class="deck-group">
+              <div class="budget-widget" id="budgetSummaryWidget">
+                <div class="budget-widget-head">
+                  <div>
+                    <span class="field-label" style="margin:0;">Сметный бюджет проекта</span>
+                    <div class="budget-total-val tabular-nums" id="deckBudgetTotal">0 ₽</div>
+                  </div>
+                  <span class="badge-pill badge-pill--info tabular-nums" id="deckBudgetBadge">Справочные цены РФ</span>
+                </div>
+                <div class="budget-sub-row tabular-nums">
+                  <div class="budget-sub-cell"><span>Акустика</span><strong id="deckBudgetAcoustic">0 ₽</strong></div>
+                  <div class="budget-sub-cell"><span>Отделка зала</span><strong id="deckBudgetBase">0 ₽</strong></div>
+                  <div class="budget-sub-cell"><span>За 1 м² пола</span><strong id="deckBudgetPerSqm">0 ₽</strong></div>
+                </div>
+                <div class="toggle-row" style="padding: 0.25rem 0 0;">
+                  <span style="font-size: 0.76rem;">Включать отделку стен/пола/потолка в смету</span>
+                  <button type="button" class="switch-btn" id="ctrlIncludeBaseEstimate" role="switch" aria-checked="true"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="deck-group deck-group--collapsible" id="catalogModelsGroup">
+              <div class="deck-heading">
+                <button type="button" class="deck-collapse-toggle" id="toggleCatalogModelsGroupBtn" aria-expanded="true" aria-controls="catalogModelsGroupBody">
+                  <svg class="deck-collapse-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                  <span>Модели (РФ / DIY)</span>
+                  <span class="deck-count-pill tabular-nums" id="catalogModelsCountBadge">0</span>
+                </button>
+                <button type="button" class="preset-btn" id="openTechCatalogBtn" style="padding: 0.24rem 0.58rem; font-size: 0.7rem; flex-shrink: 0;">Тех. редактор α / мм</button>
+              </div>
+              <div class="deck-collapsible-body" id="catalogModelsGroupBody">
+                <div class="deck-collapsible-inner">
+                  <div id="catalogQuickList"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="deck-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
+              <button type="button" class="btn btn-ghost btn-sm" id="addCustomDiyModelBtn">+ Своя / DIY модель</button>
+              <a href="#specification" class="btn btn-ghost btn-sm" style="text-align: center;">К полной смете ↓</a>
             </div>
           </div>
 
@@ -680,9 +825,11 @@
             <h3 style="font-family: var(--font-display); font-size: 1.12rem;" id="bomProjectTitle">Кинотеатр Dolby Atmos 7.1.4 (6.8 × 4.8 × 3.1 м)</h3>
             <p style="font-size: 0.84rem; color: var(--text-muted);" id="bomSubtitle">AT-экран 135" • 2 ряда кресел • Стены: ГКЛ • Пол: Ковролин</p>
           </div>
-          <div class="no-print" style="display: flex; flex-wrap: wrap; gap: 0.65rem;">
+          <div class="no-print" style="display: flex; flex-wrap: wrap; gap: 0.55rem;">
             <button type="button" class="btn btn-primary btn-sm" id="printSpecPdfBtn">Печать ТЗ и 2D-чертежей (PDF)</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="copySpecBtn">Скопировать ТЗ (с координатами)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="exportCsvSpecBtn">Экспорт сметы (.CSV)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copySpecBtn">Скопировать ТЗ и смету</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="openCatalogFromSpecBtn">Модели и цены ₽</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick="window.print()">Печать всей страницы</button>
           </div>
         </div>
@@ -691,24 +838,31 @@
           <div class="bom-kpi"><span>Акустическая система</span><strong id="bomAtmosSummary">7.1.4 (13 точек)</strong></div>
           <div class="bom-kpi"><span>Площадь панелей</span><strong id="bomTotalArea">20.1 м² (24%)</strong></div>
           <div class="bom-kpi"><span>Масса отделки</span><strong id="bomTotalWeight">202 кг</strong></div>
+          <div class="bom-kpi"><span>Смета проекта</span><strong id="bomTotalCost" style="color: var(--accent-primary);">0 ₽</strong></div>
           <div class="bom-kpi"><span>Статус проекта</span><strong id="bomStatus" style="color: var(--accent-success);">Dolby + RT60 OK</strong></div>
         </div>
 
         <div class="modes-table-wrap" style="max-height: none;">
-          <table class="eng-table" aria-label="Ведомость материалов кинотеатра">
+          <table class="eng-table" aria-label="Ведомость материалов и смета кинотеатра">
             <thead>
               <tr>
-                <th>Позиция / Акустическое решение</th>
+                <th>Позиция / Модель РФ</th>
                 <th>Зона монтажа</th>
                 <th>Габариты</th>
                 <th>Кол-во</th>
                 <th>Площадь</th>
                 <th>Масса</th>
                 <th>Крепление / Узел</th>
+                <th>Цена / ед.</th>
+                <th>Сумма</th>
               </tr>
             </thead>
             <tbody id="bomTableBody" class="tabular-nums"></tbody>
           </table>
+        </div>
+        <div class="bom-disclaimer">
+          <span id="bomPriceDisclaimer">Цены являются справочными по рынку РФ (не публичная оферта). Любую цену, размеры и α(f) можно отредактировать вручную.</span>
+          <span class="tabular-nums" id="bomCostBreakdown">Акустика: 0 ₽ • Отделка: 0 ₽</span>
         </div>
 
         <!-- Координатная ведомость каждой панели и точек крепления -->
@@ -772,6 +926,208 @@
     </section>
   </main>
 
+  <!-- Technical Catalog & Price/Alpha Editor Modal -->
+  <div class="tech-modal-backdrop no-print" id="techCatalogModal" role="dialog" aria-modal="true" aria-labelledby="techCatalogModalTitle" hidden>
+    <div class="tech-modal-dialog">
+      <div class="tech-modal-head">
+        <div>
+          <h2 id="techCatalogModalTitle">Техническое меню: модели РФ, коэффициенты α(f) и цены</h2>
+          <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.15rem;">
+            Цены ориентировочные (справочные). Правки α(f) и размеров сразу пересчитывают RT60 и смету проекта.
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="closeTechCatalogBtn" aria-label="Закрыть техническое меню">✕ Закрыть</button>
+      </div>
+
+      <div class="tech-modal-toolbar">
+        <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;" id="techCatFilterGroup" role="group" aria-label="Фильтр категорий">
+          <button type="button" class="preset-btn is-active" data-tech-cat="all" style="padding: 0.28rem 0.65rem; font-size: 0.74rem;">Все</button>
+          <button type="button" class="preset-btn" data-tech-cat="corner_trap" style="padding: 0.28rem 0.65rem; font-size: 0.74rem;">Бас-ловушки</button>
+          <button type="button" class="preset-btn" data-tech-cat="wall_absorber" style="padding: 0.28rem 0.65rem; font-size: 0.74rem;">Стеновые панели</button>
+          <button type="button" class="preset-btn" data-tech-cat="ceiling_cloud" style="padding: 0.28rem 0.65rem; font-size: 0.74rem;">Потолочные облака</button>
+          <button type="button" class="preset-btn" data-tech-cat="diffuser" style="padding: 0.28rem 0.65rem; font-size: 0.74rem;">Диффузоры</button>
+          <button type="button" class="preset-btn" data-tech-cat="base_material" style="padding: 0.28rem 0.65rem; font-size: 0.74rem;">Базовая отделка</button>
+        </div>
+        <div style="display: flex; gap: 0.45rem; align-items: center;">
+          <input type="search" id="techCatSearchInput" class="opening-input" placeholder="Поиск модели..." style="width: 185px;" aria-label="Поиск по каталогу">
+          <button type="button" class="btn btn-primary btn-sm" id="techCatNewModelBtn">+ Новая / DIY</button>
+        </div>
+      </div>
+
+      <div class="tech-modal-body">
+        <div class="tech-model-list" id="techCatModelList"></div>
+        <form class="tech-model-editor" id="techCatEditorForm">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+            <strong id="techEdHeading" style="font-size: 0.94rem;">Параметры модели</strong>
+            <div style="display: flex; gap: 0.35rem; align-items: center;">
+              <span class="badge-pill badge-pill--info tabular-nums" id="techEdNrcBadge">NRC 0.85</span>
+              <span class="badge-pill badge-pill--ok" id="techEdRefBadge">Справочная цена</span>
+            </div>
+          </div>
+
+          <div class="tech-form-grid-2">
+            <div class="opening-field">
+              <label for="techEdName">Название модели</label>
+              <input type="text" id="techEdName" class="opening-input" required maxlength="90">
+            </div>
+            <div class="opening-field">
+              <label for="techEdBrand">Бренд / Тип (РФ / DIY)</label>
+              <input type="text" id="techEdBrand" class="opening-input" maxlength="60">
+            </div>
+          </div>
+
+          <div class="opening-field">
+            <label for="techEdDesc">Техническое описание и состав</label>
+            <input type="text" id="techEdDesc" class="opening-input" maxlength="260">
+          </div>
+
+          <div class="tech-form-grid-3">
+            <div class="opening-field">
+              <label for="techEdCategory">Категория</label>
+              <select id="techEdCategory" class="styled-select opening-select">
+                <option value="corner_trap">Угловая бас-ловушка</option>
+                <option value="wall_absorber">Стеновой поглотитель</option>
+                <option value="ceiling_cloud">Потолочное облако</option>
+                <option value="diffuser">Диффузор</option>
+                <option value="base_material">Базовая отделка (₽/м²)</option>
+              </select>
+            </div>
+            <div class="opening-field" id="techEdSurfaceRoleWrap" style="display: none;">
+              <label for="techEdSurfaceRole">Поверхность (для отделки)</label>
+              <select id="techEdSurfaceRole" class="styled-select opening-select">
+                <option value="wall">Стены</option>
+                <option value="floor">Пол</option>
+                <option value="ceiling">Потолок</option>
+              </select>
+            </div>
+            <div class="opening-field">
+              <label for="techEdRenderStyle">Стиль отображения</label>
+              <select id="techEdRenderStyle" class="styled-select opening-select">
+                <option value="fabric">Ткань (гладкая панель)</option>
+                <option value="perforated">Перфорированный МДФ</option>
+                <option value="slats">Реечная панель (Slats на войлоке)</option>
+                <option value="foam_pyramid">Поролон «Пирамида»</option>
+                <option value="foam_wave">Поролон «Волна»</option>
+                <option value="qrd">QRD 1D (в 3D-коробе)</option>
+                <option value="pixels">Pixels 2D (в рамке)</option>
+                <option value="skyline">Skyline 2D (столбики)</option>
+                <option value="trap">Угловая ловушка</option>
+                <option value="trap_slats">Угловая ловушка с ламелями</option>
+                <option value="cloud">Потолочное облако</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tech-form-grid-3">
+            <div class="opening-field">
+              <label for="techEdPrice">Цена (₽)</label>
+              <input type="number" id="techEdPrice" class="opening-input tabular-nums" min="0" step="50" required>
+            </div>
+            <div class="opening-field">
+              <label for="techEdUnit">Единица измерения</label>
+              <select id="techEdUnit" class="styled-select opening-select">
+                <option value="шт">шт.</option>
+                <option value="м²">м²</option>
+                <option value="уп.">уп.</option>
+              </select>
+            </div>
+            <div class="opening-field" id="techEdPackWrap" style="display: none;">
+              <label for="techEdPackQty">Штук в упаковке</label>
+              <input type="number" id="techEdPackQty" class="opening-input tabular-nums" min="1" step="1" value="1">
+            </div>
+            <div class="opening-field" id="techEdWeightWrap">
+              <label for="techEdWeight">Масса (кг / м²)</label>
+              <input type="number" id="techEdWeight" class="opening-input tabular-nums" min="0.1" step="0.1" value="8.0">
+            </div>
+          </div>
+
+          <div class="tech-form-grid-3">
+            <div class="opening-field">
+              <label for="techEdWidth">Ширина (мм)</label>
+              <input type="number" id="techEdWidth" class="opening-input tabular-nums" min="100" max="5000" step="10" required>
+            </div>
+            <div class="opening-field">
+              <label for="techEdHeight">Высота / Длина (мм)</label>
+              <input type="number" id="techEdHeight" class="opening-input tabular-nums" min="100" max="5000" step="10" required>
+            </div>
+            <div class="opening-field">
+              <label for="techEdDepth">Толщина / Глубина (мм)</label>
+              <input type="number" id="techEdDepth" class="opening-input tabular-nums" min="5" max="1000" step="5" required>
+            </div>
+          </div>
+
+          <div class="opening-field">
+            <label for="techEdMount">Узел крепления / монтажа</label>
+            <input type="text" id="techEdMount" class="opening-input" maxlength="70">
+          </div>
+
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.32rem;">
+              <span class="field-label" style="margin: 0;">Коэффициенты звукопоглощения α(f) по октавам [0.00–1.05]</span>
+            </div>
+            <div class="tech-alpha-grid tabular-nums" id="techEdAlphaGrid"></div>
+          </div>
+
+          <div class="opening-field">
+            <label for="techEdShopUrl">Ссылка на карточку товара в магазине (опционально)</label>
+            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+              <input type="url" id="techEdShopUrl" class="opening-input" style="flex: 1; min-width: 180px;" placeholder="https://...">
+              <a href="#" target="_blank" rel="noopener noreferrer" id="techEdOpenShopLink" class="catalog-mini-btn" style="display: none;">Открыть магазин ↗</a>
+              <a href="#" target="_blank" rel="noopener noreferrer" id="techEdSearchGoogle" class="catalog-mini-btn">Найти в Google ↗</a>
+              <a href="#" target="_blank" rel="noopener noreferrer" id="techEdSearchOzon" class="catalog-mini-btn">Ozon ↗</a>
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding-top: 0.4rem; border-top: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));">
+            <div style="display: flex; gap: 0.45rem;">
+              <button type="button" class="btn btn-ghost btn-sm" id="techEdResetBtn">Сбросить к заводским</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="techEdDeleteBtn" style="color: var(--accent-danger); display: none;">Удалить DIY</button>
+            </div>
+            <div style="display: flex; gap: 0.45rem;">
+              <button type="submit" class="btn btn-ghost btn-sm" id="techEdSaveOnlyBtn">Сохранить параметры</button>
+              <button type="button" class="btn btn-primary btn-sm" id="techEdSaveUseBtn">Сохранить и выбрать в проект</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toastNotify" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var group = document.getElementById('catalogModelsGroup');
+      var toggleBtn = document.getElementById('toggleCatalogModelsGroupBtn');
+      var listEl = document.getElementById('catalogQuickList');
+      var countBadge = document.getElementById('catalogModelsCountBadge');
+      if (!group || !toggleBtn) return;
+
+      var STORAGE_KEY = 'acoustic_catalog_models_collapsed';
+      var setCollapsed = function (collapsed) {
+        group.classList.toggle('is-collapsed', collapsed);
+        toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        try { localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0'); } catch (e) {}
+      };
+
+      try {
+        if (localStorage.getItem(STORAGE_KEY) === '1') {
+          setCollapsed(true);
+        }
+      } catch (e) {}
+
+      toggleBtn.addEventListener('click', function () {
+        setCollapsed(!group.classList.contains('is-collapsed'));
+      });
+
+      if (listEl && countBadge && typeof MutationObserver !== 'undefined') {
+        var syncCount = function () {
+          countBadge.textContent = String(listEl.children.length);
+        };
+        syncCount();
+        new MutationObserver(syncCount).observe(listEl, { childList: true });
+      }
+    })();
+  </script>
 </body>
 </html>

@@ -244,12 +244,14 @@
     rt60Chart.update('none');
 
     const tabMat = document.getElementById('tabMaterials');
-    if (miniRt60Chart && tabMat && tabMat.classList.contains('is-active')) {
+    if (miniRt60Chart) {
       miniRt60Chart.data.datasets[0].data = sim.targetMax;
       miniRt60Chart.data.datasets[1].data = sim.targetMin;
       miniRt60Chart.data.datasets[2].data = sim.rt60Raw;
       miniRt60Chart.data.datasets[3].data = state.compareRaw ? sim.rt60Raw : sim.rt60Treated;
-      miniRt60Chart.update('none');
+      if (tabMat && tabMat.classList.contains('is-active')) {
+        miniRt60Chart.update('none');
+      }
     }
 
     modalChart.data.datasets[0].data = sim.modalRawCurve;
@@ -339,9 +341,14 @@ const StateStorage = (() => {
   }
 
   function serializeState() {
+    const geom = getActiveRoomGeometry(state);
     return {
-      version: 1,
+      version: 2,
       activePreset: state.activePreset,
+      roomShapeMode: state.roomShapeMode || 'rectangular',
+      polygon: geom.poly,
+      screenWallIndex: geom.screenWallIndex,
+      walls: geom.walls.map(w => ({ materialId: w.materialId })),
       atmosLayout: state.atmosLayout,
       subCount: state.subCount,
       seatingRows: state.seatingRows,
@@ -356,6 +363,10 @@ const StateStorage = (() => {
       wallType: state.wallType,
       allowedPanelSizes: { ...state.allowedPanelSizes },
       panelPriority: state.panelPriority || 'walls',
+      autoThickness: state.autoThickness !== false,
+      panelOverrides: JSON.parse(JSON.stringify(state.panelOverrides || {})),
+      catalogSelections: { ...(state.catalogSelections || {}) },
+      includeBaseInEstimate: state.includeBaseInEstimate !== false,
       wallPanels: state.wallPanels,
       lateDiffusers: state.lateDiffusers,
       clouds: state.clouds,
@@ -369,8 +380,13 @@ const StateStorage = (() => {
     };
   }
 
-  function applySavedObject(saved) {
-    if (!saved || typeof saved !== 'object') return false;
+  function applySavedObject(rawSaved) {
+    if (!rawSaved || typeof rawSaved !== 'object') return false;
+    const saved = migrateRoomState(rawSaved);
+    state.roomShapeMode = saved.roomShapeMode === 'polygon' ? 'polygon' : 'rectangular';
+    state.polygon = saved.polygon;
+    state.screenWallIndex = saved.screenWallIndex || 0;
+    state.walls = saved.walls;
 
     if (saved.atmosLayout && LAYOUT_CHANNELS[saved.atmosLayout]) state.atmosLayout = saved.atmosLayout;
     if ([1, 2].includes(Number(saved.subCount))) state.subCount = Number(saved.subCount);
@@ -382,14 +398,26 @@ const StateStorage = (() => {
     if (typeof saved.atScreen === 'boolean') state.atScreen = saved.atScreen;
     if (typeof saved.baffleWall === 'boolean') state.baffleWall = saved.baffleWall;
 
-    if (typeof saved.L === 'number') state.L = Math.max(2, Math.min(14, saved.L));
-    if (typeof saved.W === 'number') state.W = Math.max(3, Math.min(11, saved.W));
+    if (state.roomShapeMode === 'polygon') {
+      if (typeof saved.L === 'number') state.L = Math.max(1, Math.min(100, saved.L));
+      if (typeof saved.W === 'number') state.W = Math.max(1, Math.min(100, saved.W));
+    } else {
+      if (typeof saved.L === 'number') state.L = Math.max(2, Math.min(14, saved.L));
+      if (typeof saved.W === 'number') state.W = Math.max(3, Math.min(11, saved.W));
+    }
     if (typeof saved.H === 'number') state.H = Math.max(2.5, Math.min(5, saved.H));
 
     if (WALL_MATERIALS[saved.wallBase]) state.wallBase = saved.wallBase;
     if (FLOOR_MATERIALS[saved.floorBase]) state.floorBase = saved.floorBase;
     if (ACOUSTIC_PRODUCTS[saved.wallType]) state.wallType = saved.wallType;
     state.panelPriority = saved.panelPriority === 'ceiling' ? 'ceiling' : 'walls';
+    state.autoThickness = saved.autoThickness !== false;
+    state.panelOverrides = (saved.panelOverrides && typeof saved.panelOverrides === 'object') ? saved.panelOverrides : {};
+    state.selectedPanelId = null;
+    if (typeof window.AcousticCatalog !== 'undefined') {
+      state.catalogSelections = window.AcousticCatalog.resolveSelections(saved.catalogSelections || {});
+    }
+    state.includeBaseInEstimate = saved.includeBaseInEstimate !== false;
     if (saved.allowedPanelSizes && typeof saved.allowedPanelSizes === 'object') {
       state.allowedPanelSizes = {
         wallHoriz: saved.allowedPanelSizes.wallHoriz !== false,
@@ -408,18 +436,26 @@ const StateStorage = (() => {
       };
     }
 
+    if (state.catalogSelections?.diffuser === 'df_echoton_pixels_600') {
+      state.catalogSelections.diffuser = 'df_qrd7_wood_600';
+      state.allowedPanelSizes.diffuserPixels = true;
+    }
+
     if (typeof saved.wallPanels === 'number') state.wallPanels = Math.max(0, Math.min(44, Math.round(saved.wallPanels)));
+
     if (typeof saved.lateDiffusers === 'number') state.lateDiffusers = Math.max(0, Math.min(28, Math.round(saved.lateDiffusers)));
     if (typeof saved.clouds === 'number') state.clouds = Math.max(0, Math.min(12, Math.round(saved.clouds)));
     if (typeof saved.traps === 'number') state.traps = Math.max(0, Math.min(8, Math.round(saved.traps)));
     if (typeof saved.diffusers === 'number') state.diffusers = Math.max(0, Math.min(16, Math.round(saved.diffusers)));
 
     if (Array.isArray(saved.openings)) {
+      const maxWallIdx = Math.max(0, (state.walls?.length || 4) - 1);
       state.openings = saved.openings.map((op, i) => ({
         id: String(op.id || `op_${i + 1}`),
         kind: op.kind === 'door' ? 'door' : 'window',
         subtype: OPENING_TYPES[op.subtype] ? op.subtype : (op.kind === 'door' ? 'door_hollow' : 'window_std'),
-        wall: ['left', 'right', 'front', 'rear'].includes(op.wall) ? op.wall : 'left',
+        wall: ['left', 'right', 'front', 'rear'].includes(op.wall) ? op.wall : `wall_${Math.min(maxWallIdx, Number(op.wallIndex) || 0)}`,
+        wallIndex: Number.isInteger(op.wallIndex) ? Math.max(0, Math.min(maxWallIdx, op.wallIndex)) : 0,
         offset: Number(op.offset) || 1.5,
         width: Number(op.width) || (op.kind === 'door' ? 0.9 : 1.5),
         height: Number(op.height) || (op.kind === 'door' ? 2.1 : 1.5),
@@ -455,7 +491,8 @@ const StateStorage = (() => {
         'mlp',
         state.L,
         state.W,
-        state.H
+        state.H,
+        state.polygon
       );
     }
 
@@ -475,7 +512,8 @@ const StateStorage = (() => {
               DOLBY_SPECS[id].role,
               state.L,
               state.W,
-              state.H
+              state.H,
+              state.polygon
             )
           };
         }
@@ -673,15 +711,17 @@ const UIController = (() => {
       btn.classList.toggle('is-active', btn.dataset.selectNode === id);
     });
 
-    const { L, W, H } = state;
+    const { L, H } = state;
+    const b = getActiveRoomGeometry(state).bounds;
+    const nodeMargin = (!isMlp && DOLBY_SPECS[id]?.role === 'sub') ? 0.24 : 0.16;
     const xSlider = el('ctrlNodeX');
     const zSlider = el('ctrlNodeZ');
     const ySlider = el('ctrlNodeY');
 
-    xSlider.min = (-L / 2 + 0.16).toFixed(2);
-    xSlider.max = ( L / 2 - 0.16).toFixed(2);
-    zSlider.min = (-W / 2 + 0.16).toFixed(2);
-    zSlider.max = ( W / 2 - 0.16).toFixed(2);
+    xSlider.min = (b.minX + nodeMargin).toFixed(2);
+    xSlider.max = (b.maxX - nodeMargin).toFixed(2);
+    zSlider.min = (b.minZ + nodeMargin).toFixed(2);
+    zSlider.max = (b.maxZ - nodeMargin).toFixed(2);
     ySlider.min = (0.28).toFixed(2);
     ySlider.max = (H - 0.08).toFixed(2);
 
@@ -731,10 +771,40 @@ const UIController = (() => {
 
   let selectedOpeningId = null;
 
+  function setDeckGroupCollapsed(groupId, toggleBtnId, collapsed, storageKey) {
+    const groupEl = el(groupId);
+    const btnEl = el(toggleBtnId);
+    if (!groupEl || !btnEl) return;
+    groupEl.classList.toggle('is-collapsed', collapsed);
+    btnEl.setAttribute('aria-expanded', String(!collapsed));
+    if (storageKey) {
+      try { localStorage.setItem(storageKey, collapsed ? '1' : '0'); } catch (_) {}
+    }
+  }
+
+  function updateRoomShapeBadge(geom = getActiveRoomGeometry(state)) {
+    const badge = el('roomShapeModeBadge');
+    const group = el('roomShapeGroup');
+    if (!badge) return;
+    const isPoly = state.roomShapeMode === 'polygon';
+    const isCollapsed = Boolean(group && group.classList.contains('is-collapsed'));
+    if (isPoly) {
+      badge.style.display = 'inline-flex';
+      badge.textContent = `${geom.walls.length} стен`;
+    } else if (isCollapsed) {
+      badge.style.display = 'inline-flex';
+      badge.textContent = `${state.L.toFixed(1)}×${state.W.toFixed(1)} м`;
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
   function renderOpeningsList() {
     const listEl = el('openingsList');
     if (!listEl) return;
     const openings = Array.isArray(state.openings) ? state.openings : [];
+    const countBadge = el('openingsCountBadge');
+    if (countBadge) countBadge.textContent = String(openings.length);
     if (openings.length === 0) {
       selectedOpeningId = null;
       listEl.innerHTML = `<div class="opening-empty">Проёмы не добавлены — зал рассчитывается как герметичный контур. Нажмите «+ Окно» или «+ Дверь».</div>`;
@@ -747,8 +817,18 @@ const UIController = (() => {
       selectedOpeningId = openings[0].id;
     }
 
-    const wallLabels = { left: 'Левая стена', right: 'Правая стена', front: 'Передняя (экран)', rear: 'Задняя (тыл)' };
-    const wallShort = { left: 'Лев', right: 'Прав', front: 'Фронт', rear: 'Тыл' };
+    const geom = getActiveRoomGeometry(state);
+    const walls = geom.walls;
+    const legacyToIdx = { front: 0, right: 1, rear: 2, back: 2, left: 3 };
+    const getOpWallIdx = item => {
+      const idx = Number.isInteger(item.wallIndex) ? item.wallIndex : (legacyToIdx[item.wall] ?? 0);
+      return Math.max(0, Math.min(walls.length - 1, idx));
+    };
+    const wallNameFull = idx => {
+      const wObj = walls[idx];
+      const base = `Стена #${idx + 1} (${wObj.length.toFixed(2)}м)`;
+      return wObj.isScreenWall ? `${base} • Экран` : base;
+    };
 
     const getChipKindClass = item => (
       item.kind === 'door'
@@ -757,7 +837,7 @@ const UIController = (() => {
     );
 
     const formatChipLabel = (item, idx) =>
-      `${item.kind === 'door' ? 'Дверь' : 'Окно'} #${idx + 1} · ${wallShort[item.wall] || item.wall} · ${item.width.toFixed(1)}×${item.height.toFixed(1)}`;
+      `${item.kind === 'door' ? 'Дверь' : 'Окно'} #${idx + 1} · Ст.#${getOpWallIdx(item) + 1} · ${item.width.toFixed(1)}×${item.height.toFixed(1)}`;
 
     const chipsHtml = openings.map((item, idx) => {
       const isSelected = item.id === selectedOpeningId;
@@ -774,9 +854,11 @@ const UIController = (() => {
     }).join('');
 
     const op = openings[activeIdx];
+    const opWallIdx = getOpWallIdx(op);
+    op.wallIndex = opWallIdx;
     const isDoor = op.kind === 'door';
-    const span = (op.wall === 'left' || op.wall === 'right') ? state.L : state.W;
-    const offsetLabel = (op.wall === 'left' || op.wall === 'right') ? 'От фронта (м)' : 'От левой (м)';
+    const span = walls[opWallIdx].length;
+    const offsetLabel = 'От лев. края (м)';
     const spec = OPENING_TYPES[op.subtype] || OPENING_TYPES[isDoor ? 'door_hollow' : 'window_std'];
     const subtypeOptions = Object.entries(OPENING_TYPES)
       .filter(([, v]) => v.kind === op.kind)
@@ -799,8 +881,8 @@ const UIController = (() => {
           </div>
           <div class="opening-field">
             <label>Стена</label>
-            <select class="styled-select opening-select" data-op-field="wall">
-              ${Object.entries(wallLabels).map(([wk, wl]) => `<option value="${wk}" ${op.wall === wk ? 'selected' : ''}>${wl}</option>`).join('')}
+            <select class="styled-select opening-select" data-op-field="wallIndex">
+              ${walls.map((wObj, wi) => `<option value="${wi}" ${opWallIdx === wi ? 'selected' : ''}>${wallNameFull(wi)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -895,13 +977,16 @@ const UIController = (() => {
         const evtName = ctrl.tagName === 'SELECT' ? 'change' : 'input';
         ctrl.addEventListener(evtName, () => {
           const field = ctrl.dataset.opField;
-          if (field === 'subtype' || field === 'wall' || field === 'swing') {
-            op[field] = ctrl.value;
-            if (field === 'wall') {
-              const curSpan = (op.wall === 'left' || op.wall === 'right') ? state.L : state.W;
+          if (field === 'subtype' || field === 'wallIndex' || field === 'swing') {
+            if (field === 'wallIndex') {
+              const wi = Math.max(0, Math.min(walls.length - 1, parseInt(ctrl.value, 10) || 0));
+              op.wallIndex = wi;
+              op.wall = walls[wi].legacyWall || `wall_${wi}`;
+              const curSpan = walls[wi].length;
               op.offset = Math.max(op.width * 0.5 + 0.05, Math.min(curSpan - op.width * 0.5 - 0.05, op.offset));
               renderOpeningsList();
             } else {
+              op[field] = ctrl.value;
               syncActiveMetaAndChip();
             }
           } else {
@@ -914,7 +999,8 @@ const UIController = (() => {
             }
             syncActiveMetaAndChip();
           }
-          document.querySelectorAll('.preset-btn[data-preset]').forEach(b => b.classList.remove('is-active'));
+          state.activePreset = '';
+          if (el('presetSelect')) el('presetSelect').value = '';
           recalculate();
         });
       });
@@ -964,6 +1050,22 @@ const UIController = (() => {
       const chip = chk.closest('.panel-size-chip');
       if (chip) chip.classList.toggle('is-checked', enabled);
     });
+    if (el('ctrlAutoThickness')) {
+      el('ctrlAutoThickness').setAttribute('aria-checked', String(state.autoThickness !== false));
+    }
+    const ovEntries = Object.values(state.panelOverrides || {});
+    const ovCount = ovEntries.filter(v => v && (v.modelId || v.hidden)).length;
+    const hiddenCount = ovEntries.filter(v => v && v.hidden).length;
+    const ovBar = el('panelOverridesStatusBar');
+    if (ovBar) {
+      ovBar.style.display = ovCount > 0 ? 'flex' : 'none';
+      const ovTxt = el('panelOverridesCountTxt');
+      if (ovTxt) ovTxt.textContent = `Ручных правок: ${ovCount}${hiddenCount ? ` (скрыто: ${hiddenCount})` : ''}`;
+    }
+    if (el('ctrlIncludeBaseEstimate')) {
+      el('ctrlIncludeBaseEstimate').setAttribute('aria-checked', String(state.includeBaseInEstimate !== false));
+    }
+    renderCatalogQuickList();
 
     ['ctrlLength', 'ctrlWidth', 'ctrlHeight', 'ctrlWallPanels', 'ctrlLateDiffusers', 'ctrlClouds', 'ctrlTraps', 'ctrlDiffusers'].forEach(id => {
       syncSliderFill(el(id));
@@ -978,12 +1080,85 @@ const UIController = (() => {
       }
     });
 
-    document.querySelectorAll('.preset-btn[data-preset]').forEach(btn => {
-      btn.classList.toggle('is-active', btn.dataset.preset === state.activePreset);
-    });
+    const presetSel = el('presetSelect');
+    if (presetSel) {
+      presetSel.value = (state.activePreset && PRESETS[state.activePreset]) ? state.activePreset : '';
+    }
+
+    const geom = getActiveRoomGeometry(state);
+    const isPoly = state.roomShapeMode === 'polygon';
+    if (el('ctrlRoomShapeMode')) el('ctrlRoomShapeMode').value = isPoly ? 'polygon' : 'rectangular';
+    if (el('ctrlLength')) el('ctrlLength').disabled = isPoly;
+    if (el('ctrlWidth')) el('ctrlWidth').disabled = isPoly;
+    if (el('polyRoomSummary')) el('polyRoomSummary').style.display = isPoly ? 'block' : 'none';
+    if (el('polyWallsPanel')) el('polyWallsPanel').style.display = isPoly ? 'block' : 'none';
+    if (isPoly) {
+      if (el('polyWallsCountLbl')) el('polyWallsCountLbl').textContent = `${geom.walls.length} стен`;
+      if (el('polyFloorAreaLbl')) el('polyFloorAreaLbl').textContent = `${geom.areaFloor.toFixed(1)} м²`;
+      if (el('polyPerimLbl')) el('polyPerimLbl').textContent = `${geom.perimeter.toFixed(1)} м`;
+      if (el('polyVolLbl')) el('polyVolLbl').textContent = `${(geom.areaFloor * state.H).toFixed(1)} м³`;
+      renderPolyWallsList(geom);
+    }
+    updateRoomShapeBadge(geom);
+
+    const surfFilterContainer = document.querySelector('[data-surf-filter]')?.parentElement;
+    if (surfFilterContainer) {
+      const btnCls = surfFilterContainer.querySelector('[data-surf-filter]')?.className.replace(/\bis-active\b/g, '').trim() || 'hud-btn';
+      const opts = isPoly
+        ? [
+            { k: 'all', lbl: 'Все' },
+            { k: 'ceiling', lbl: 'Потолок' },
+            ...geom.walls.map((wObj, wi) => ({ k: `wall_${wi}`, lbl: `Стена #${wi + 1}${wObj.isScreenWall ? '★' : ''}` })),
+            { k: 'corner', lbl: 'Углы' }
+          ]
+        : [
+            { k: 'all', lbl: 'Все' },
+            { k: 'ceiling', lbl: 'Потолок' },
+            { k: 'front', lbl: 'Фронт' },
+            { k: 'left', lbl: 'Левая' },
+            { k: 'right', lbl: 'Правая' },
+            { k: 'rear', lbl: 'Тыл' },
+            { k: 'corner', lbl: 'Углы' }
+          ];
+      if (!opts.some(o => o.k === activeSurfaceFilter)) activeSurfaceFilter = 'all';
+      surfFilterContainer.innerHTML = opts.map(o =>
+        `<button type="button" class="${btnCls}${activeSurfaceFilter === o.k ? ' is-active' : ''}" data-surf-filter="${o.k}">${o.lbl}</button>`
+      ).join('');
+    }
 
     renderOpeningsList();
     buildNodePicker();
+  }
+
+  function renderPolyWallsList(geom) {
+    const list = el('polyWallsList');
+    if (!list) return;
+    list.innerHTML = geom.walls.map(wObj => `
+      <div class="poly-wall-row">
+        <span class="poly-wall-tag tabular-nums">#${wObj.index + 1} (${wObj.length.toFixed(2)}м)</span>
+        <select class="styled-select opening-select" data-poly-wall-mat="${wObj.index}">
+          ${Object.entries(WALL_MATERIALS).map(([k, v]) => `<option value="${k}" ${wObj.materialId === k ? 'selected' : ''}>${v.name}</option>`).join('')}
+        </select>
+        <button type="button" class="preset-btn ${wObj.isScreenWall ? 'is-active' : ''}" data-poly-wall-scr="${wObj.index}" style="padding:0.24rem 0.55rem; font-size:0.7rem;">Экран</button>
+      </div>
+    `).join('');
+
+    list.querySelectorAll('[data-poly-wall-mat]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const idx = parseInt(sel.dataset.polyWallMat, 10);
+        if (state.walls[idx]) state.walls[idx].materialId = sel.value;
+        recalculate();
+      });
+    });
+    list.querySelectorAll('[data-poly-wall-scr]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.screenWallIndex = parseInt(btn.dataset.polyWallScr, 10) || 0;
+        state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, state.screenWallIndex);
+        generateStandardDolbyPositions(state);
+        syncControlsFromState();
+        recalculate();
+      });
+    });
   }
 
   function updateTelemetryAndTables(sim) {
@@ -997,7 +1172,7 @@ const UIController = (() => {
     const placedClouds = (sim.panels3D || []).filter(p => p.kind === 'cloud');
     const placedTraps = (sim.panels3D || []).filter(p => p.kind === 'basstrap');
     const placedLateDiff = (sim.panels3D || []).filter(p => p.kind === 'diffuser' && p.lateRole);
-    const placedRearDiff = (sim.panels3D || []).filter(p => p.kind === 'diffuser' && !p.lateRole);
+    const placedRearDiff = (sim.panels3D || []).filter(p => p.kind === 'diffuser' && p.zoneRole === 'rear_qrd');
     const wallCntLbl = placedWalls.length < state.wallPanels ? `${placedWalls.length}/${state.wallPanels}` : `${state.wallPanels}`;
     const lateDiffLbl = placedLateDiff.length < state.lateDiffusers ? `${placedLateDiff.length}/${state.lateDiffusers}` : `${state.lateDiffusers}`;
     const cloudCntLbl = placedClouds.length < state.clouds ? `${placedClouds.length}/${state.clouds}` : `${state.clouds}`;
@@ -1054,7 +1229,8 @@ const UIController = (() => {
       miniPill.className = rtStatusCls;
       miniPill.textContent = `${activeRT.toFixed(2)} с • ${rtOk ? 'Норма' : (activeRT > sim.targetMidMax ? 'Гулко' : 'Переглушено')}`;
     }
-    el('modalPeakPill').textContent = `Равномерность в MLP: ${sim.bassUniformity}%`;
+    const modalMethodTxt = sim.modalMethodLabel ? ` • ${sim.modalMethodLabel}` : '';
+    el('modalPeakPill').textContent = `Равномерность в MLP: ${sim.bassUniformity}%${modalMethodTxt}`;
 
     const etcPill = el('etcPeakPill');
     etcPill.textContent = `Макс. пик: ${sim.maxEtcPeak.toFixed(1)} дБ`;
@@ -1099,94 +1275,88 @@ const UIController = (() => {
     }).join('');
 
     const chTotal = LAYOUT_CHANNELS[state.atmosLayout].length + state.subCount;
-    el('bomProjectTitle').textContent = `Кинотеатр Dolby Atmos ${state.atmosLayout} (${state.L.toFixed(1)} × ${state.W.toFixed(1)} × ${state.H.toFixed(1)} м)`;
+    const isPolyMode = state.roomShapeMode === 'polygon' && sim.geom;
+    el('bomProjectTitle').textContent = isPolyMode
+      ? `Кинотеатр Dolby Atmos ${state.atmosLayout} (Полигон ${sim.geom.walls.length} стен • ${sim.geom.areaFloor.toFixed(1)} м² × ${state.H.toFixed(1)} м)`
+      : `Кинотеатр Dolby Atmos ${state.atmosLayout} (${state.L.toFixed(1)} × ${state.W.toFixed(1)} × ${state.H.toFixed(1)} м)`;
     const scrFullLbl = state.screenDiag < 100 ? `ТВ ${state.screenDiag}"` : `${state.atScreen ? 'AT-экран' : 'Экран'} ${state.screenDiag}"`;
     const seatsLbl = state.seatingRows === 'solo' ? '1 кресло (Solo)' : `${state.seatingRows} ряд(а) кресел`;
     el('bomSubtitle').textContent = `${scrFullLbl}${state.baffleWall ? ' • Baffle Wall' : ''} • ${seatsLbl} • Стены: ${WALL_MATERIALS[state.wallBase].name} • Пол: ${FLOOR_MATERIALS[state.floorBase].name}`;
     el('bomAtmosSummary').textContent = `${state.atmosLayout} (${chTotal} каналов)`;
 
-    const rows = [];
-    if (placedWalls.length > 0) {
-      const base = ACOUSTIC_PRODUCTS[state.wallType];
-      const thickness = base.dims.split('×').pop().trim();
-      const wallGroups = { std: 0, horiz: 0, mini: 0 };
-      placedWalls.forEach(w => {
-        if (w.w > 0.9 && w.h < 0.9) wallGroups.horiz++;
-        else if (w.w < 0.9 && w.h < 0.9) wallGroups.mini++;
-        else wallGroups.std++;
-      });
-      if (wallGroups.std > 0) {
-        rows.push({ name: base.name, zone: 'Стены: ранние отражения и тыл', dims: base.dims, qty: wallGroups.std, area: wallGroups.std * base.area, weight: wallGroups.std * base.weight, mount: base.mount });
-      }
-      if (wallGroups.horiz > 0) {
-        rows.push({ name: `${base.name} (горизонт.)`, zone: 'Стены: проёмы над экраном/ТВ и АС', dims: `1200 × 600 × ${thickness} (гориз.)`, qty: wallGroups.horiz, area: wallGroups.horiz * base.area, weight: wallGroups.horiz * base.weight, mount: base.mount });
-      }
-      if (wallGroups.mini > 0) {
-        rows.push({ name: `${base.name.split(' ')[0]} мини-модуль 600×600`, zone: 'Узкие простенки и точки Atmos', dims: `600 × 600 × ${thickness}`, qty: wallGroups.mini, area: wallGroups.mini * 0.36, weight: wallGroups.mini * base.weight * 0.5, mount: base.mount });
-      }
-    }
-    if (placedLateDiff.length > 0) {
-      const p = ACOUSTIC_PRODUCTS.diffuser;
-      rows.push({ name: 'Рассеиватель QRD-7 (поздние отражения)', zone: 'Незанятые зоны стен и потолка (по лучам)', dims: p.dims, qty: placedLateDiff.length, area: placedLateDiff.length * p.area, weight: placedLateDiff.length * p.weight, mount: 'Силовая рейка / потолочный подвес' });
-    }
-    if (placedClouds.length > 0) {
-      const p = ACOUSTIC_PRODUCTS.cloud;
-      const cloudGroups = { full: 0, compact: 0, mini: 0 };
-      placedClouds.forEach(c => {
-        const a = c.w * c.h;
-        if (a >= 1.2) cloudGroups.full++;
-        else if (a >= 0.6) cloudGroups.compact++;
-        else cloudGroups.mini++;
-      });
-      if (cloudGroups.full > 0) {
-        rows.push({ name: p.name, zone: 'Потолок над MLP и LCR', dims: p.dims, qty: cloudGroups.full, area: cloudGroups.full * 1.44, weight: cloudGroups.full * p.weight, mount: p.mount });
-      }
-      if (cloudGroups.compact > 0) {
-        rows.push({ name: `${p.name} (компактное)`, zone: 'Потолок (между АС Atmos)', dims: '1200 × 600 × 60 мм', qty: cloudGroups.compact, area: cloudGroups.compact * 0.72, weight: cloudGroups.compact * p.weight * 0.5, mount: p.mount });
-      }
-      if (cloudGroups.mini > 0) {
-        rows.push({ name: `${p.name} (мини)`, zone: 'Потолок (тесные зоны Atmos)', dims: '600 × 600 × 60 мм', qty: cloudGroups.mini, area: cloudGroups.mini * 0.36, weight: cloudGroups.mini * p.weight * 0.25, mount: p.mount });
-      }
-    }
-    if (placedTraps.length > 0) {
-      const p = ACOUSTIC_PRODUCTS.basstrap;
-      const fullTraps = placedTraps.filter(t => t.h >= 0.9).length;
-      const miniTraps = placedTraps.length - fullTraps;
-      if (fullTraps > 0) {
-        rows.push({ name: p.name, zone: 'Углы зала (LFE коррекция)', dims: p.dims, qty: fullTraps, area: fullTraps * p.area, weight: fullTraps * p.weight, mount: p.mount });
-      }
-      if (miniTraps > 0) {
-        rows.push({ name: `${p.name} (половинка)`, zone: 'Углы: 2-й ярус под потолок / над плинтусом', dims: '600 × 450 × 450 мм', qty: miniTraps, area: miniTraps * p.area * 0.5, weight: miniTraps * p.weight * 0.5, mount: p.mount });
-      }
-    }
-    if (placedRearDiff.length > 0) {
-      const p = ACOUSTIC_PRODUCTS.diffuser;
-      rows.push({ name: p.name, zone: 'Тыльная стена за креслами', dims: p.dims, qty: placedRearDiff.length, area: placedRearDiff.length * p.area, weight: placedRearDiff.length * p.weight, mount: p.mount });
-    }
+    const catApi = window.AcousticCatalog;
+    const estimate = catApi
+      ? catApi.calculateProjectEstimate(sim, state)
+      : { acousticRows: [], baseRows: [], acousticSubtotalRub: 0, baseSubtotalRub: 0, totalRub: 0, costPerSqmRub: 0, hasCustomPrices: false, hasReferencePrices: true };
+    state._lastEstimate = estimate;
 
-    const totalArea = rows.reduce((s, r) => s + r.area, 0);
-    const totalWeight = rows.reduce((s, r) => s + r.weight, 0);
-    el('bomTotalArea').textContent = `${totalArea.toFixed(1)} м² (${sim.coveragePct}%)`;
+    const acRows = estimate.acousticRows;
+    const baseRows = estimate.baseRows;
+    const totalAcousticArea = acRows.reduce((s, r) => s + r.area, 0);
+    const totalWeight = acRows.reduce((s, r) => s + r.weight, 0) + baseRows.reduce((s, r) => s + r.weight, 0);
+    el('bomTotalArea').textContent = `${totalAcousticArea.toFixed(1)} м² (${sim.coveragePct}%)`;
     el('bomTotalWeight').textContent = `${Math.round(totalWeight)} кг`;
+
+    const fmtRub = v => catApi ? catApi.formatRub(v) : `${Math.round(v)} ₽`;
+    if (el('bomTotalCost')) el('bomTotalCost').textContent = fmtRub(estimate.totalRub);
+    if (el('topBudgetTotal')) el('topBudgetTotal').textContent = fmtRub(estimate.totalRub);
+    if (el('deckBudgetTotal')) el('deckBudgetTotal').textContent = fmtRub(estimate.totalRub);
+    if (el('deckBudgetAcoustic')) el('deckBudgetAcoustic').textContent = fmtRub(estimate.acousticSubtotalRub);
+    if (el('deckBudgetBase')) el('deckBudgetBase').textContent = fmtRub(estimate.baseSubtotalRub);
+    if (el('deckBudgetPerSqm')) el('deckBudgetPerSqm').textContent = fmtRub(estimate.costPerSqmRub);
+    if (el('deckBudgetBadge')) {
+      el('deckBudgetBadge').textContent = estimate.hasCustomPrices ? 'Смешанные / свои цены' : 'Справочные цены РФ';
+    }
+    if (el('bomCostBreakdown')) {
+      el('bomCostBreakdown').textContent = `Акустика: ${fmtRub(estimate.acousticSubtotalRub)} • Базовая отделка: ${fmtRub(estimate.baseSubtotalRub)} • ${fmtRub(estimate.costPerSqmRub)}/м² пола`;
+    }
 
     const bomSt = el('bomStatus');
     const allOk = rtOk && sim.atmosCompliancePct >= 90;
     bomSt.textContent = allOk ? 'Dolby + RT60 OK' : 'Требует калибровки';
     bomSt.style.color = allOk ? 'var(--accent-success)' : 'var(--accent-warning)';
 
-    el('bomTableBody').innerHTML = rows.length === 0
-      ? `<tr><td colspan="7" style="text-align:center; color: var(--text-muted); padding: 1.4rem;">Материалы не выбраны — используйте вкладку «Материалы» или «Авто-подбор».</td></tr>`
-      : rows.map(r => `
+    const renderBomRow = r => {
+      const qtyTxt = r.unitLabel === 'м²' ? `${r.displayQty.toFixed(1)} м²` : `${r.displayQty} ${r.unitLabel}`;
+      const priceTag = r.model && !r.model.isReferencePrice ? ' <span title="Цена задана вручную" style="color:var(--accent-primary);">★</span>' : '';
+      return `
         <tr>
-          <td><strong>${r.name}</strong></td>
+          <td><strong>${r.name}</strong>${priceTag}<div style="font-size:0.71rem;color:var(--text-muted);">${r.brand || ''}</div></td>
           <td>${r.zone}</td>
           <td>${r.dims}</td>
-          <td><strong>${r.qty} шт.</strong></td>
+          <td><strong>${qtyTxt}</strong></td>
           <td>${r.area.toFixed(2)} м²</td>
           <td>${r.weight.toFixed(1)} кг</td>
           <td>${r.mount}</td>
-        </tr>
-      `).join('');
+          <td>${fmtRub(r.unitPriceRub)}</td>
+          <td><strong>${fmtRub(r.totalRub)}</strong></td>
+        </tr>`;
+    };
+
+    const htmlParts = [];
+    if (acRows.length > 0) {
+      htmlParts.push(`<tr class="bom-section-sep"><td colspan="9">1. Акустическая коррекция зала (${fmtRub(estimate.acousticSubtotalRub)})</td></tr>`);
+      acRows.forEach(r => htmlParts.push(renderBomRow(r)));
+    }
+    if (baseRows.length > 0) {
+      htmlParts.push(`<tr class="bom-section-sep"><td colspan="9">2. Базовая отделка и звукоизоляция (${fmtRub(estimate.baseSubtotalRub)})</td></tr>`);
+      baseRows.forEach(r => htmlParts.push(renderBomRow(r)));
+    }
+    if (htmlParts.length > 0) {
+      htmlParts.push(`
+        <tr class="bom-total-row">
+          <td colspan="4">ИТОГО СМЕТА ПРОЕКТА (${estimate.hasCustomPrices ? 'с учётом ваших цен ★' : 'справочно по РФ'})</td>
+          <td>${totalAcousticArea.toFixed(1)} м² акус.</td>
+          <td>${Math.round(totalWeight)} кг</td>
+          <td>${fmtRub(estimate.costPerSqmRub)} / м² пола</td>
+          <td>—</td>
+          <td style="color:var(--accent-primary);font-size:0.95rem;">${fmtRub(estimate.totalRub)}</td>
+        </tr>`);
+    }
+
+    el('bomTableBody').innerHTML = htmlParts.length === 0
+      ? `<tr><td colspan="9" style="text-align:center; color: var(--text-muted); padding: 1.4rem;">Материалы не выбраны — используйте вкладку «Материалы», «Каталог ₽» или «Авто-подбор».</td></tr>`
+      : htmlParts.join('');
 
     const schedule = buildPanelSchedule(sim, state);
     state._panelSchedule = schedule;
@@ -1233,10 +1403,14 @@ const UIController = (() => {
   }
 
   function buildPanelSchedule(sim, cfg) {
-    const Lmm = Math.round(cfg.L * 1000);
-    const Wmm = Math.round(cfg.W * 1000);
+    const geom = sim.geom || getActiveRoomGeometry(cfg);
+    const isPoly = cfg.roomShapeMode === 'polygon' && geom.isPoly;
+    const Lmm = Math.round((isPoly ? geom.bounds.L : cfg.L) * 1000);
+    const Wmm = Math.round((isPoly ? geom.bounds.W : cfg.W) * 1000);
     const Hmm = Math.round(cfg.H * 1000);
-    const hx = cfg.L / 2, hy = cfg.H / 2, hz = cfg.W / 2;
+    const hx = isPoly ? -geom.bounds.minX : cfg.L / 2;
+    const hz = isPoly ? -geom.bounds.minZ : cfg.W / 2;
+    const hy = cfg.H / 2;
 
     const counters = { left: 0, right: 0, front: 0, rear: 0, ceiling: 0, corner: 0 };
     const wallOrder = { ceiling: 1, front: 2, left: 3, right: 4, rear: 5, corner: 6 };
@@ -1247,6 +1421,48 @@ const UIController = (() => {
       const fromFloor = Math.round((p.center[1] + hy) * 1000);
       const wMm = Math.round(p.w * 1000);
       const hMm = Math.round(p.h * 1000);
+
+      if (isPoly && p.kind !== 'basstrap' && p.wall !== 'ceiling') {
+        const wIdx = Number.isInteger(p.wallIndex) ? p.wallIndex : 0;
+        const wObj = geom.walls[wIdx] || geom.walls[0];
+        const fromEdge = Math.round(((p.center[0] - wObj.p0.x) * wObj.tangent.x + (p.center[2] - wObj.p0.z) * wObj.tangent.z) * 1000);
+        const isDiffuser = p.kind === 'diffuser';
+        const halfW = wMm / 2, halfH = hMm / 2;
+        const bot = fromFloor - halfH, top = fromFloor + halfH;
+        const ax = Math.max(100, Math.round(wMm * 0.30));
+        const ay = hMm >= 1000 ? 150 : 100;
+        const anchors = isDiffuser
+          ? [{ h: fromEdge - 200, v: top - 100 }, { h: fromEdge + 200, v: top - 100 }]
+          : [
+              { h: fromEdge - ax, v: top - ay }, { h: fromEdge + ax, v: top - ay },
+              { h: fromEdge - ax, v: bot + ay }, { h: fromEdge + ax, v: bot + ay }
+            ];
+        return {
+          surface: `wall_${wIdx}`,
+          wallIndex: wIdx,
+          surfaceName: `Стена #${wIdx + 1}${wObj.isScreenWall ? ' (Экран)' : ''}`,
+          sortA: 10000 + wIdx * 10000 + fromEdge,
+          sortB: fromFloor,
+          kind: p.kind,
+          productName: p.modelName
+            ? `${p.modelName.split('(')[0].trim()} (${wMm}×${hMm}×${p.thicknessMm || 50})`
+            : (isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`),
+          wMm, hMm,
+          hCenter: fromEdge,
+          hMin: fromEdge - halfW,
+          hMax: fromEdge + halfW,
+          hRefLabel: 'от лев. края стены',
+          vCenter: fromFloor,
+          vMin: bot,
+          vMax: top,
+          horizText: `От лев. края стены #${wIdx + 1}: ${fromEdge} мм (края ${fromEdge - halfW}–${fromEdge + halfW})`,
+          vertText: `От пола: низ ${bot} / центр ${fromFloor} / верх ${top}`,
+          mountText: isDiffuser
+            ? `Силовая рейка (2 дюбеля): U = ${fromEdge - 200} / ${fromEdge + 200} мм; H = ${top - 100} мм`
+            : `4 анкера (Z-планки): U = ${fromEdge - ax} / ${fromEdge + ax} мм; H = ${bot + ay} / ${top - ay} мм`,
+          anchors
+        };
+      }
 
       if (p.wall === 'left' || p.wall === 'right') {
         const isDiffuser = p.kind === 'diffuser';
@@ -1268,7 +1484,9 @@ const UIController = (() => {
           sortA: fromFront,
           sortB: fromFloor,
           kind: p.kind,
-          productName: isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`,
+          productName: p.modelName
+            ? `${p.modelName.split('(')[0].trim()} (${wMm}×${hMm}×${p.thicknessMm || 50})`
+            : (isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`),
           wMm, hMm,
           hCenter: fromFront,
           hMin: fromFront - halfW,
@@ -1306,7 +1524,9 @@ const UIController = (() => {
           sortA: fromLeft,
           sortB: fromFloor,
           kind: p.kind,
-          productName: isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`,
+          productName: p.modelName
+            ? `${p.modelName.split('(')[0].trim()} (${wMm}×${hMm}×${p.thicknessMm || 50})`
+            : (isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`),
           wMm, hMm,
           hCenter: fromLeft,
           hMin: fromLeft - halfW,
@@ -1344,7 +1564,9 @@ const UIController = (() => {
           sortA: fromLeft,
           sortB: fromFloor,
           kind: p.kind,
-          productName: isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`,
+          productName: p.modelName
+            ? `${p.modelName.split('(')[0].trim()} (${wMm}×${hMm}×${p.thicknessMm || 50})`
+            : (isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `${ACOUSTIC_PRODUCTS[cfg.wallType].name.split(' ')[0]} ${wMm}×${hMm}`),
           wMm, hMm,
           hCenter: fromLeft,
           hMin: fromLeft - halfW,
@@ -1380,7 +1602,9 @@ const UIController = (() => {
           sortA: fromFront,
           sortB: fromLeft,
           kind: p.kind,
-          productName: isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `Облако ${wMm}×${hMm}`,
+          productName: p.modelName
+            ? `${p.modelName.split('(')[0].trim()} (${wMm}×${hMm}×${p.thicknessMm || 60})`
+            : (isDiffuser ? `Диффузор QRD ${wMm}×${hMm}` : `Облако ${wMm}×${hMm}`),
           wMm, hMm,
           xCenter: fromFront,
           xMin: fromFront - halfW,
@@ -1400,11 +1624,33 @@ const UIController = (() => {
         };
       }
 
+      const bot = Math.max(0, fromFloor - Math.round(hMm / 2));
+      const top = Math.min(Hmm, fromFloor + Math.round(hMm / 2));
+      if (isPoly) {
+        const wPrev = Number.isInteger(p.prevWallIndex) ? p.prevWallIndex + 1 : '?';
+        const wNext = Number.isInteger(p.nextWallIndex) ? p.nextWallIndex + 1 : '?';
+        return {
+          surface: 'corner',
+          surfaceName: `Угол (Стены #${wPrev} / #${wNext})`,
+          sortA: 50000 + (p.nextWallIndex || 0) * 1000,
+          sortB: fromFloor,
+          kind: 'basstrap',
+          productName: `НЧ-ловушка 450×450×${hMm}`,
+          wMm: 450,
+          hMm,
+          prevWallIndex: p.prevWallIndex,
+          nextWallIndex: p.nextWallIndex,
+          vMin: bot,
+          vMax: top,
+          horizText: `Стык стен #${wPrev} и #${wNext} (плечо 450 мм); центр X = ${Math.round(p.center[0] * 1000)} мм, Z = ${Math.round(p.center[2] * 1000)} мм`,
+          vertText: `От пола: низ ${bot} / верх ${top} мм`,
+          mountText: `4 угловых зажима в стык стен на H = ${bot + (hMm < 900 ? 120 : 160)} мм и ${top - (hMm < 900 ? 120 : 160)} мм`,
+          anchors: []
+        };
+      }
       const isFront = p.center[0] < 0;
       const isLeft = p.center[2] < 0;
       const cornerName = `${isFront ? 'Передний' : 'Тыльный'} ${isLeft ? 'левый' : 'правый'} угол`;
-      const bot = Math.max(0, fromFloor - Math.round(hMm / 2));
-      const top = Math.min(Hmm, fromFloor + Math.round(hMm / 2));
       return {
         surface: 'corner',
         surfaceName: cornerName,
@@ -1425,13 +1671,15 @@ const UIController = (() => {
       };
     });
 
-    raw.sort((a, b) => (wallOrder[a.surface] - wallOrder[b.surface]) || (a.sortA - b.sortA) || (a.sortB - b.sortB));
+    raw.sort((a, b) => ((wallOrder[a.surface] || 3) - (wallOrder[b.surface] || 3)) || (a.sortA - b.sortA) || (a.sortB - b.sortB));
 
     const prefixCounters = {};
     const prefixMap = { left: 'W-L', right: 'W-R', front: 'W-F', rear: 'W-B', ceiling: 'C-', corner: 'BT-' };
     const diffPrefixMap = { left: 'D-L', right: 'D-R', front: 'D-F', rear: 'D-B', ceiling: 'D-C' };
     raw.forEach(item => {
-      const prefix = item.kind === 'diffuser' ? (diffPrefixMap[item.surface] || 'D-') : prefixMap[item.surface];
+      const prefix = item.kind === 'diffuser'
+        ? (diffPrefixMap[item.surface] || (Number.isInteger(item.wallIndex) ? `D${item.wallIndex + 1}-` : 'D-'))
+        : (prefixMap[item.surface] || (Number.isInteger(item.wallIndex) ? `W${item.wallIndex + 1}-` : 'W-'));
       prefixCounters[prefix] = (prefixCounters[prefix] || 0) + 1;
       item.id = `${prefix}${prefixCounters[prefix]}`;
     });
@@ -1465,35 +1713,48 @@ const UIController = (() => {
 
   function renderBlueprints2D(sim, cfg, schedule) {
     const grid = el('blueprintsGrid');
-    if (!grid) return;
+    if (!grid || !sim) return;
 
-    const Lmm = Math.round(cfg.L * 1000);
-    const Wmm = Math.round(cfg.W * 1000);
+    const geom = sim.geom || getActiveRoomGeometry(cfg);
+    const isPoly = cfg.roomShapeMode === 'polygon' && geom.isPoly;
+    const Lmm = Math.round((isPoly ? geom.bounds.L : cfg.L) * 1000);
+    const Wmm = Math.round((isPoly ? geom.bounds.W : cfg.W) * 1000);
     const Hmm = Math.round(cfg.H * 1000);
-    const hx = cfg.L / 2, hy = cfg.H / 2, hz = cfg.W / 2;
+    const hx = isPoly ? -geom.bounds.minX : cfg.L / 2;
+    const hz = isPoly ? -geom.bounds.minZ : cfg.W / 2;
+    const hy = cfg.H / 2;
+
+    const spkSource = cfg.speakers || state.speakers || {};
+    const mlpSource = cfg.mlp || state.mlp;
 
     const { scrW: _scrWm, scrH: _scrHm, scrY: _scrYm, isTv: _isTvBp } = getScreenDimensions(cfg);
     const scrWmm = Math.round(_scrWm * 1000);
     const scrHmm = Math.round(_scrHm * 1000);
-    const spkC = state.speakers.C;
-    const desiredScrZ = spkC ? (state.mlp.z * 0.65 + spkC.z * 0.35) : state.mlp.z;
+    const spkC = spkSource.C;
+    const desiredScrZ = spkC ? (mlpSource.z * 0.65 + spkC.z * 0.35) : mlpSource.z;
     const maxScrOff = Math.max(0, hz - 0.25 - scrWmm / 2000);
     const scrCenterZmm = Math.round((Math.max(-maxScrOff, Math.min(maxScrOff, desiredScrZ)) + hz) * 1000);
     const scrBottomMm = Math.round((_scrYm + hy) * 1000 - scrHmm / 2);
     const bpScrName = _isTvBp ? `ТВ ${cfg.screenDiag}"` : `ЭКРАН ${cfg.screenDiag}"`;
 
-    const spkMarkers = Object.values(state.speakers).map(s => ({
+    const spkMarkers = Object.values(spkSource).map(s => ({
       id: s.id,
-      role: DOLBY_SPECS[s.id].role,
+      role: DOLBY_SPECS[s.id]?.role || 'bed',
+      xM: s.x,
+      zM: s.z,
       xMm: Math.round((s.x + hx) * 1000),
       zMm: Math.round((s.z + hz) * 1000),
       yMm: Math.round((s.y + hy) * 1000)
     }));
     const mlpMm = {
-      xMm: Math.round((state.mlp.x + hx) * 1000),
-      zMm: Math.round((state.mlp.z + hz) * 1000),
-      yMm: Math.round((state.mlp.y + hy) * 1000)
+      xM: mlpSource.x,
+      zM: mlpSource.z,
+      xMm: Math.round((mlpSource.x + hx) * 1000),
+      zMm: Math.round((mlpSource.z + hz) * 1000),
+      yMm: Math.round((mlpSource.y + hy) * 1000)
     };
+
+    const escXml = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
     const makeAnchorCross = (cx, cy, r = 3.2) => `
       <g stroke="var(--bp-anchor)" stroke-width="${r < 2.5 ? '1.0' : '1.3'}">
@@ -1501,137 +1762,412 @@ const UIController = (() => {
         <line x1="${cx.toFixed(1)}" y1="${(cy - r).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + r).toFixed(1)}"/>
       </g>`;
 
-    const makeDimLine = (x1, y1, x2, y2, label, tx, ty, rotateDeg = 0) => `
+    const createSvgLabelPlacer = (baseW, baseH) => {
+      const placedBoxes = [];
+      const bounds = { minX: 0, minY: 0, maxX: baseW, maxY: baseH };
+
+      const expand = (x0, y0, x1, y1) => {
+        if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return;
+        const a = Math.min(x0, x1), b = Math.max(x0, x1);
+        const c = Math.min(y0, y1), d = Math.max(y0, y1);
+        if (a < bounds.minX) bounds.minX = a;
+        if (b > bounds.maxX) bounds.maxX = b;
+        if (c < bounds.minY) bounds.minY = c;
+        if (d > bounds.maxY) bounds.maxY = d;
+      };
+
+      const estimateSize = (text, fontSize) => {
+        const str = String(text ?? '');
+        const upperCount = (str.match(/[А-ЯЁA-Z]/g) || []).length;
+        const narrowCount = (str.match(/[0-9.,:;()\-°×\/ ]/g) || []).length;
+        const otherCount = Math.max(0, str.length - upperCount - narrowCount);
+        const w = Math.max(8, upperCount * fontSize * 0.72 + narrowCount * fontSize * 0.50 + otherCount * fontSize * 0.60 + 4);
+        const h = fontSize * 1.25;
+        return { w, h };
+      };
+
+      const estimateBox = (x, y, text, fontSize, anchor, rotateDeg, dominantBaseline = 'auto') => {
+        const { w: rawW, h: rawH } = estimateSize(text, fontSize);
+        if (rotateDeg) {
+          const rad = (Math.abs(rotateDeg) * Math.PI) / 180;
+          const rw = rawW * Math.abs(Math.cos(rad)) + rawH * Math.abs(Math.sin(rad));
+          const rh = rawW * Math.abs(Math.sin(rad)) + rawH * Math.abs(Math.cos(rad));
+          const cx = anchor === 'start' ? x + rw * 0.5 : (anchor === 'end' ? x - rw * 0.5 : x);
+          const cy = dominantBaseline === 'central' ? y : y - rawH * 0.3;
+          return { x0: cx - rw * 0.5, y0: cy - rh * 0.5, x1: cx + rw * 0.5, y1: cy + rh * 0.5 };
+        }
+        const x0 = anchor === 'start' ? x : (anchor === 'end' ? x - rawW : x - rawW * 0.5);
+        const x1 = x0 + rawW;
+        const y0 = dominantBaseline === 'central' ? y - rawH * 0.5 : y - fontSize * 0.92;
+        const y1 = dominantBaseline === 'central' ? y + rawH * 0.5 : y + fontSize * 0.28;
+        return { x0, y0, x1, y1 };
+      };
+
+      const overlapArea = (b1, b2, pad = 2) => {
+        const ox = Math.min(b1.x1 + pad, b2.x1 + pad) - Math.max(b1.x0 - pad, b2.x0 - pad);
+        const oy = Math.min(b1.y1 + pad, b2.y1 + pad) - Math.max(b1.y0 - pad, b2.y0 - pad);
+        return (ox > 0 && oy > 0) ? ox * oy : 0;
+      };
+
+      const reserve = (x0, y0, x1, y1) => {
+        const box = { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) };
+        placedBoxes.push(box);
+        expand(box.x0, box.y0, box.x1, box.y1);
+      };
+
+      const place = ({
+        x, y, text, fontSize = 8.5, minFontSize = 6.5, fontWeight = '700',
+        fill = 'var(--bp-dim)', anchor = 'middle', rotateDeg = 0,
+        dominantBaseline = 'auto', stepY = 11, preferDir = -1,
+        maxRings = 5, allowSideShift = true, leader = false,
+        leaderColor = null, pad = 2
+      }) => {
+        const cleanText = String(text ?? '');
+        if (!cleanText) return { svg: '', x, y, box: { x0: x, y0: y, x1: x, y1: y } };
+
+        const candidates = [{ dx: 0, dy: 0, fs: fontSize }];
+        for (let r = 1; r <= maxRings; r++) {
+          candidates.push({ dx: 0, dy: preferDir * r * stepY, fs: fontSize });
+          candidates.push({ dx: 0, dy: -preferDir * r * stepY, fs: fontSize });
+        }
+        if (allowSideShift) {
+          const sideX = anchor === 'start' ? [18, 34] : (anchor === 'end' ? [-18, -34] : [18, -18, 34, -34]);
+          sideX.forEach(sx => {
+            candidates.push({ dx: sx, dy: 0, fs: fontSize });
+            candidates.push({ dx: sx, dy: preferDir * stepY, fs: fontSize });
+            candidates.push({ dx: sx, dy: -preferDir * stepY, fs: fontSize });
+          });
+        }
+        if (minFontSize < fontSize) {
+          const smallFs = Math.max(minFontSize, fontSize - 1.5);
+          candidates.push({ dx: 0, dy: 0, fs: smallFs });
+          for (let r = 1; r <= 3; r++) {
+            candidates.push({ dx: 0, dy: preferDir * r * (stepY - 1.5), fs: smallFs });
+            candidates.push({ dx: 0, dy: -preferDir * r * (stepY - 1.5), fs: smallFs });
+          }
+        }
+
+        let best = null;
+        let bestPenalty = Infinity;
+        for (let i = 0; i < candidates.length; i++) {
+          const c = candidates[i];
+          const cx = x + c.dx;
+          const cy = y + c.dy;
+          const box = estimateBox(cx, cy, cleanText, c.fs, anchor, rotateDeg, dominantBaseline);
+          let pen = 0;
+          for (let j = 0; j < placedBoxes.length; j++) {
+            pen += overlapArea(box, placedBoxes[j], pad);
+          }
+          if (pen === 0) {
+            best = { cx, cy, fs: c.fs, box };
+            break;
+          }
+          const weighted = pen * 10 + Math.hypot(c.dx, c.dy) * 0.2;
+          if (weighted < bestPenalty) {
+            bestPenalty = weighted;
+            best = { cx, cy, fs: c.fs, box };
+          }
+        }
+
+        placedBoxes.push(best.box);
+        expand(best.box.x0, best.box.y0, best.box.x1, best.box.y1);
+
+        let svg = '';
+        const shiftDist = Math.hypot(best.cx - x, best.cy - y);
+        if (leader && shiftDist > 7.5) {
+          const lx = best.cx;
+          const ly = dominantBaseline === 'central' ? best.cy : (best.cy - best.fs * 0.3);
+          svg += `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="${leaderColor || fill}" stroke-width="0.75" stroke-dasharray="2,2" opacity="0.8"/>`;
+        }
+        const rotAttr = rotateDeg ? ` transform="rotate(${rotateDeg.toFixed(1)} ${best.cx.toFixed(1)} ${best.cy.toFixed(1)})"` : '';
+        const baseAttr = dominantBaseline !== 'auto' ? ` dominant-baseline="${dominantBaseline}"` : '';
+        svg += `<text x="${best.cx.toFixed(1)}" y="${best.cy.toFixed(1)}" fill="${fill}" font-size="${best.fs.toFixed(1)}" font-weight="${fontWeight}" text-anchor="${anchor}"${baseAttr}${rotAttr}>${escXml(cleanText)}</text>`;
+        return { svg, x: best.cx, y: best.cy, box: best.box };
+      };
+
+      const toViewBox = (pad = 16) => {
+        const x = bounds.minX - pad;
+        const y = bounds.minY - pad;
+        const w = (bounds.maxX - bounds.minX) + pad * 2;
+        const h = (bounds.maxY - bounds.minY) + pad * 2;
+        return `${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`;
+      };
+
+      return { estimateSize, estimateBox, reserve, place, expand, toViewBox };
+    };
+
+    const makeDimLine = (x1, y1, x2, y2, label, tx, ty, rotateDeg = 0, placer = null, opts = {}) => {
+      if (placer) {
+        placer.expand(Math.min(x1, x2) - 4, Math.min(y1, y2) - 4, Math.max(x1, x2) + 4, Math.max(y1, y2) + 4);
+      }
+      const lineSvg = `
       <g stroke="var(--bp-dim)" stroke-width="0.9">
         <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>
         <line x1="${(x1 - 3).toFixed(1)}" y1="${(y1 + 3).toFixed(1)}" x2="${(x1 + 3).toFixed(1)}" y2="${(y1 - 3).toFixed(1)}" stroke-width="1.3"/>
         <line x1="${(x2 - 3).toFixed(1)}" y1="${(y2 + 3).toFixed(1)}" x2="${(x2 + 3).toFixed(1)}" y2="${(y2 - 3).toFixed(1)}" stroke-width="1.3"/>
-      </g>
-      <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="var(--bp-dim)" font-size="9.5" font-weight="700" text-anchor="middle" ${rotateDeg ? `transform="rotate(${rotateDeg} ${tx.toFixed(1)} ${ty.toFixed(1)})"` : ''}>${label}</text>`;
+      </g>`;
+      if (placer) {
+        const lblRes = placer.place({
+          x: tx, y: ty, text: label,
+          fontSize: opts.fontSize || 9.2,
+          minFontSize: 7.2,
+          fontWeight: '700',
+          fill: 'var(--bp-dim)',
+          anchor: 'middle',
+          rotateDeg,
+          dominantBaseline: opts.dominantBaseline || 'auto',
+          preferDir: opts.preferDir ?? -1,
+          allowSideShift: opts.allowSideShift ?? false,
+          maxRings: opts.maxRings ?? 2,
+          leader: false
+        });
+        return lineSvg + lblRes.svg;
+      }
+      return lineSvg + `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="var(--bp-dim)" font-size="9.5" font-weight="700" text-anchor="middle" ${rotateDeg ? `transform="rotate(${rotateDeg} ${tx.toFixed(1)} ${ty.toFixed(1)})"` : ''}>${escXml(label)}</text>`;
+    };
 
-    // Раскладка выносных размеров по эшелонам без наложения текста
     const allocateTicks = (entries, toPx, tierOffsets, minGapPx, clusterTolMm = 20) => {
-      const sorted = [...entries].sort((a, b) => a.val - b.val);
+      const sortedByVal = [...entries].sort((a, b) => a.val - b.val);
       const deduped = [];
-      for (const item of sorted) {
+      for (const item of sortedByVal) {
         const prev = deduped[deduped.length - 1];
         if (!prev || Math.abs(item.val - prev.val) > clusterTolMm) {
-          deduped.push(item);
+          deduped.push({ ...item, px: toPx(item.val) });
         }
       }
-      const tierLastPx = tierOffsets.map(() => -Infinity);
+      deduped.sort((a, b) => a.px - b.px);
+
+      const dynOffsets = [...tierOffsets];
+      const tierLastPx = dynOffsets.map(() => -Infinity);
+      const tierStep = dynOffsets.length >= 2
+        ? Math.max(12, dynOffsets[1] - dynOffsets[0])
+        : 14;
+
       const placed = [];
       for (const item of deduped) {
-        const px = toPx(item.val);
-        for (let t = 0; t < tierOffsets.length; t++) {
-          if (px - tierLastPx[t] >= minGapPx) {
-            tierLastPx[t] = px;
-            placed.push({ ...item, px, offset: tierOffsets[t] });
+        let assigned = false;
+        for (let t = 0; t < dynOffsets.length; t++) {
+          if (item.px - tierLastPx[t] >= minGapPx) {
+            tierLastPx[t] = item.px;
+            placed.push({ ...item, offset: dynOffsets[t] });
+            assigned = true;
             break;
           }
+        }
+        if (!assigned) {
+          const nextOff = (dynOffsets[dynOffsets.length - 1] ?? 12) + tierStep;
+          dynOffsets.push(nextOff);
+          tierLastPx.push(item.px);
+          placed.push({ ...item, offset: nextOff });
         }
       }
       return placed;
     };
 
-    const drawRectBoxLabels = (x, y, w, h, idText, coordText) => {
+    const drawRectBoxLabels = (x, y, w, h, idText, line2Text, placer = null, strokeVar = 'var(--bp-text)', leader = true) => {
       const cx = x + w / 2;
       const cy = y + h / 2;
       const minSide = Math.min(w, h);
-      if (w >= 48 && h >= 28) {
+      if (w >= 48 && h >= 30) {
+        if (placer) {
+          const r1 = placer.place({ x: cx, y: cy - 2, text: idText, fontSize: 9.8, minFontSize: 7.5, fontWeight: '800', fill: 'var(--bp-text)', maxRings: 2, allowSideShift: false });
+          const r2 = placer.place({ x: cx, y: cy + 10, text: line2Text, fontSize: 7.3, minFontSize: 6.2, fontWeight: '600', fill: 'var(--bp-dim)', maxRings: 2, allowSideShift: false });
+          return r1.svg + r2.svg;
+        }
         return `
-          <text x="${cx.toFixed(1)}" y="${(cy - 2).toFixed(1)}" fill="var(--bp-text)" font-size="10" font-weight="800" text-anchor="middle">${idText}</text>
-          <text x="${cx.toFixed(1)}" y="${(cy + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="7.5" font-weight="600" text-anchor="middle">${coordText}</text>`;
+          <text x="${cx.toFixed(1)}" y="${(cy - 2).toFixed(1)}" fill="var(--bp-text)" font-size="10" font-weight="800" text-anchor="middle">${escXml(idText)}</text>
+          <text x="${cx.toFixed(1)}" y="${(cy + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="7.5" font-weight="600" text-anchor="middle">${escXml(line2Text)}</text>`;
       }
-      if (minSide >= 14 && w >= 18) {
-        const fs = minSide >= 24 ? 9 : (minSide >= 18 ? 7.5 : 6.5);
-        return `<text x="${cx.toFixed(1)}" y="${(cy + fs * 0.35).toFixed(1)}" fill="var(--bp-text)" font-size="${fs}" font-weight="800" text-anchor="middle">${idText}</text>`;
+      if (minSide >= 16 && w >= 22) {
+        const fs = minSide >= 24 ? 8.8 : 7.2;
+        if (placer) {
+          return placer.place({ x: cx, y: cy + fs * 0.34, text: idText, fontSize: fs, minFontSize: 6.0, fontWeight: '800', fill: 'var(--bp-text)', maxRings: 3, leader, leaderColor: strokeVar }).svg;
+        }
+        return `<text x="${cx.toFixed(1)}" y="${(cy + fs * 0.35).toFixed(1)}" fill="var(--bp-text)" font-size="${fs}" font-weight="800" text-anchor="middle">${escXml(idText)}</text>`;
       }
-      return `<text x="${cx.toFixed(1)}" y="${(cy + 2).toFixed(1)}" fill="var(--bp-text)" font-size="5.5" font-weight="800" text-anchor="middle">${idText}</text>`;
+      if (placer) {
+        return placer.place({ x: cx, y: cy - h * 0.5 - 4, text: idText, fontSize: 7.2, minFontSize: 6.0, fontWeight: '800', fill: strokeVar, maxRings: 4, leader: true, leaderColor: strokeVar }).svg;
+      }
+      return `<text x="${cx.toFixed(1)}" y="${(cy + 2).toFixed(1)}" fill="var(--bp-text)" font-size="5.5" font-weight="800" text-anchor="middle">${escXml(idText)}</text>`;
     };
 
-    // 1. ПЛАН ПОТОЛКА (Экран сверху, Тыл снизу)
+    const distToNearestWallMm = (xM, zM, wallList) => {
+      let best = Infinity;
+      for (let i = 0; i < wallList.length; i++) {
+        const hit = closestPointOnSegmentXZ(xM, zM, wallList[i].p0, wallList[i].p1);
+        if (hit.dist < best) best = hit.dist;
+      }
+      return Number.isFinite(best) ? Math.round(best * 1000) : 0;
+    };
+
+    const drawCloudPlacementsAndDimensions = ({ items, tx, ty, sc, wallList, placer }) => {
+      let out = '';
+      items.forEach(c => {
+        const x = tx(c.zMin), y = ty(c.xMin), w = c.hMm * sc, h = c.wMm * sc;
+        const cx = x + w * 0.5;
+        const cy = y + h * 0.5;
+        const isDiff = c.kind === 'diffuser';
+        const fillVar = isDiff ? 'var(--bp-diff-fill)' : 'var(--bp-cloud-fill)';
+        const strokeVar = isDiff ? 'var(--bp-diff-stroke)' : 'var(--bp-cloud-stroke)';
+
+        out += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.4"/>`;
+        if (Math.min(w, h) >= 22) {
+          const crossR = Math.min(3.2, Math.max(2.0, Math.min(w, h) * 0.11));
+          c.anchors.forEach(a => { out += makeAnchorCross(tx(a.h), ty(a.v), crossR); });
+        }
+
+        const dimTxt = `${c.wMm}×${c.hMm}${!isDiff ? ` (−${c.dropMm})` : ''}`;
+        out += drawRectBoxLabels(x, y, w, h, c.id, dimTxt, placer, strokeVar, true);
+
+        const baseMinX = isPoly ? geom.bounds.minX : -cfg.L / 2;
+        const baseMinZ = isPoly ? geom.bounds.minZ : -cfg.W / 2;
+        const cXM = (c.xCenter / 1000) + baseMinX;
+        const cZM = (c.zCenter / 1000) + baseMinZ;
+        let bestWallHit = null;
+        for (let wi = 0; wi < wallList.length; wi++) {
+          const hit = closestPointOnSegmentXZ(cXM, cZM, wallList[wi].p0, wallList[wi].p1);
+          if (!bestWallHit || hit.dist < bestWallHit.dist) {
+            bestWallHit = { ...hit, wall: wallList[wi] };
+          }
+        }
+        if (bestWallHit) {
+          const wxPx = tx((bestWallHit.z - baseMinZ) * 1000);
+          const wyPx = ty((bestWallHit.x - baseMinX) * 1000);
+          const dx = wxPx - cx, dy = wyPx - cy;
+          const tEdgeX = Math.abs(dx) > 1e-4 ? (w * 0.5) / Math.abs(dx) : Infinity;
+          const tEdgeY = Math.abs(dy) > 1e-4 ? (h * 0.5) / Math.abs(dy) : Infinity;
+          const tEdge = Math.min(1, tEdgeX, tEdgeY);
+          const ex = cx + dx * tEdge;
+          const ey = cy + dy * tEdge;
+          const edgeDistPx = Math.hypot(wxPx - ex, wyPx - ey);
+          const gapMm = Math.max(0, Math.round(edgeDistPx / sc));
+          if (edgeDistPx >= 12 && gapMm >= 40) {
+            out += `<line x1="${ex.toFixed(1)}" y1="${ey.toFixed(1)}" x2="${wxPx.toFixed(1)}" y2="${wyPx.toFixed(1)}" stroke="${strokeVar}" stroke-width="0.8" stroke-dasharray="3,2" opacity="0.72"/>`;
+            out += placer.place({
+              x: (ex + wxPx) * 0.5, y: (ey + wyPx) * 0.5, text: `${gapMm}`,
+              fontSize: 7.4, minFontSize: 6.2, fontWeight: '700',
+              fill: strokeVar, dominantBaseline: 'central',
+              maxRings: 3, leader: false, allowSideShift: true
+            }).svg;
+          }
+        }
+      });
+
+      const cloudOnly = items.filter(c => c.kind === 'cloud');
+      for (let i = 0; i < cloudOnly.length; i++) {
+        for (let j = i + 1; j < cloudOnly.length; j++) {
+          const a = cloudOnly[i], b = cloudOnly[j];
+          const sameRow = Math.abs(a.xCenter - b.xCenter) <= 180;
+          const sameCol = Math.abs(a.zCenter - b.zCenter) <= 180;
+          if (sameRow) {
+            const left = a.zCenter < b.zCenter ? a : b;
+            const right = a.zCenter < b.zCenter ? b : a;
+            const gapMm = Math.round(right.zMin - left.zMax);
+            if (gapMm >= 25 && gapMm <= 1600) {
+              const gx1 = tx(left.zMax), gx2 = tx(right.zMin);
+              const gy = ty((left.xCenter + right.xCenter) * 0.5);
+              out += `<line x1="${gx1.toFixed(1)}" y1="${gy.toFixed(1)}" x2="${gx2.toFixed(1)}" y2="${gy.toFixed(1)}" stroke="var(--bp-cloud-stroke)" stroke-width="0.9" stroke-dasharray="2,2"/>`;
+              out += placer.place({
+                x: (gx1 + gx2) * 0.5, y: gy - 5, text: `↔${gapMm}`,
+                fontSize: 7.2, minFontSize: 6.0, fontWeight: '700',
+                fill: 'var(--bp-cloud-stroke)', maxRings: 3, leader: true
+              }).svg;
+            }
+          } else if (sameCol) {
+            const top = a.xCenter < b.xCenter ? a : b;
+            const bot = a.xCenter < b.xCenter ? b : a;
+            const gapMm = Math.round(bot.xMin - top.xMax);
+            if (gapMm >= 25 && gapMm <= 1600) {
+              const gx = tx((top.zCenter + bot.zCenter) * 0.5);
+              const gy1 = ty(top.xMax), gy2 = ty(bot.xMin);
+              out += `<line x1="${gx.toFixed(1)}" y1="${gy1.toFixed(1)}" x2="${gx.toFixed(1)}" y2="${gy2.toFixed(1)}" stroke="var(--bp-cloud-stroke)" stroke-width="0.9" stroke-dasharray="2,2"/>`;
+              out += placer.place({
+                x: gx, y: (gy1 + gy2) * 0.5, text: `↕${gapMm}`,
+                fontSize: 7.2, minFontSize: 6.0, fontWeight: '700',
+                fill: 'var(--bp-cloud-stroke)', dominantBaseline: 'central', maxRings: 3, leader: true
+              }).svg;
+            }
+          }
+        }
+      }
+      return out;
+    };
+
+    // 1. ПЛАН ПОТОЛКА ДЛЯ ПРЯМОУГОЛЬНОЙ КОМНАТЫ (Экран сверху, Тыл снизу)
     const buildCeilingSvg = () => {
-      const VW = 820, VH = 480, padL = 134, padR = 70, padT = 96, padB = 48;
+      const VW = 820, VH = 500, padL = 136, padR = 72, padT = 104, padB = 56;
       const sc = Math.min((VW - padL - padR) / Wmm, (VH - padT - padB) / Lmm);
       const bw = Wmm * sc, bh = Lmm * sc;
       const ox = padL + (VW - padL - padR - bw) / 2;
       const oy = padT + (VH - padT - padB - bh) / 2;
       const tx = zMm => ox + zMm * sc;
       const ty = xMm => oy + xMm * sc;
+      const placer = createSvgLabelPlacer(VW, VH);
 
       const clouds = schedule.filter(i => i.surface === 'ceiling');
       const traps = schedule.filter(i => i.surface === 'corner');
 
       let inner = '';
-      // Сетка 1000 мм
       for (let m = 1000; m < Wmm; m += 1000) inner += `<line x1="${tx(m).toFixed(1)}" y1="${oy.toFixed(1)}" x2="${tx(m).toFixed(1)}" y2="${(oy + bh).toFixed(1)}" stroke="var(--bp-grid)" stroke-width="1"/>`;
       for (let m = 1000; m < Lmm; m += 1000) inner += `<line x1="${ox.toFixed(1)}" y1="${ty(m).toFixed(1)}" x2="${(ox + bw).toFixed(1)}" y2="${ty(m).toFixed(1)}" stroke="var(--bp-grid)" stroke-width="1"/>`;
 
-      // Контур комнаты
       inner += `<rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="none" stroke="var(--bp-wall)" stroke-width="2"/>`;
-      // Полоса экрана / ТВ наверху
       const sx1 = tx(scrCenterZmm - scrWmm / 2), sw = scrWmm * sc;
       const bpScrStrokeTop = _isTvBp ? '#64748B' : 'var(--bp-screen-stroke)';
       inner += `<rect x="${sx1.toFixed(1)}" y="${(oy + 2).toFixed(1)}" width="${sw.toFixed(1)}" height="6" fill="${bpScrStrokeTop}" rx="2"/>`;
-      inner += `<text x="${(sx1 + sw / 2).toFixed(1)}" y="${(oy + 19).toFixed(1)}" fill="${bpScrStrokeTop}" font-size="9.5" font-weight="700" text-anchor="middle">${bpScrName} (ФРОНТ = 0 мм)</text>`;
-      inner += `<text x="${(ox + bw / 2).toFixed(1)}" y="${(oy + bh + 15).toFixed(1)}" fill="var(--bp-dim)" font-size="9.5" font-weight="700" text-anchor="middle">ТЫЛ (X = ${Lmm} мм)</text>`;
+      inner += placer.place({ x: sx1 + sw / 2, y: oy + 19, text: `${bpScrName} (ФРОНТ = 0 мм)`, fontSize: 9.2, fontWeight: '700', fill: bpScrStrokeTop, preferDir: 1, maxRings: 2 }).svg;
+      inner += placer.place({ x: ox + bw / 2, y: oy + bh + 15, text: `ТЫЛ (X = ${Lmm} мм) • Высота H = ${Hmm} мм`, fontSize: 9.2, fontWeight: '700', fill: 'var(--bp-dim)', preferDir: 1, maxRings: 2 }).svg;
 
-      // Угловые ловушки в плане
       traps.forEach(tr => {
         const leg = 450 * sc;
         const cx = tr.isLeft ? ox : ox + bw;
         const cy = tr.isFront ? oy : oy + bh;
         const dx = tr.isLeft ? leg : -leg;
         const dy = tr.isFront ? leg : -leg;
-        inner += `<polygon points="${cx},${cy} ${cx + dx},${cy} ${cx},${cy + dy}" fill="var(--bp-trap-fill)" stroke="var(--bp-trap-stroke)" stroke-width="1.3"/>`;
+        inner += `<polygon points="${cx.toFixed(1)},${cy.toFixed(1)} ${(cx + dx).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + dy).toFixed(1)}" fill="var(--bp-trap-fill)" stroke="var(--bp-trap-stroke)" stroke-width="1.3"/>`;
       });
 
-      // Потолочные облака и потолочные QRD + точки крепежа
       const zTickMap = new Map();
       const xTickMap = new Map();
-
       clouds.forEach(c => {
-        const isDiff = c.kind === 'diffuser';
-        const fillVar = isDiff ? 'var(--bp-diff-fill)' : 'var(--bp-cloud-fill)';
-        const strokeVar = isDiff ? 'var(--bp-diff-stroke)' : 'var(--bp-cloud-stroke)';
+        const strokeVar = c.kind === 'diffuser' ? 'var(--bp-diff-stroke)' : 'var(--bp-cloud-stroke)';
         if (!zTickMap.has(c.zCenter)) zTickMap.set(c.zCenter, strokeVar);
         if (!xTickMap.has(c.xCenter)) xTickMap.set(c.xCenter, strokeVar);
-
-        const x = tx(c.zMin), y = ty(c.xMin), w = c.hMm * sc, h = c.wMm * sc;
-        inner += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.4"/>`;
-        inner += drawRectBoxLabels(x, y, w, h, c.id, `${c.zCenter}×${c.xCenter}`);
-        if (Math.min(w, h) >= 22) {
-          const crossR = Math.min(3.2, Math.max(2.0, Math.min(w, h) * 0.11));
-          c.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v), crossR); });
-        }
       });
 
-      // Размерные цепочки по X (слева) и Z (сверху) с достаточным отступом от эшелонов
-      inner += makeDimLine(ox, oy - 68, ox + bw, oy - 68, `Ширина зала W = ${Wmm} мм (ось Z, мм)`, ox + bw / 2, oy - 74);
-      inner += makeDimLine(ox - 104, oy, ox - 104, oy + bh, `Длина зала L = ${Lmm} мм (ось X, мм)`, ox - 112, oy + bh / 2, -90);
+      inner += drawCloudPlacementsAndDimensions({ items: clouds, tx, ty, sc, wallList: geom.walls, placer });
 
       const zEntries = Array.from(zTickMap, ([val, color]) => ({ val, color }));
-      allocateTicks(zEntries, tx, [13, 29, 45], 28, 25).forEach(t => {
+      const placedZTicks = allocateTicks(zEntries, tx, [14, 30, 46], 28, 25);
+      let maxZTier = 0;
+      placedZTicks.forEach(t => {
+        if (t.offset > maxZTier) maxZTier = t.offset;
         const yTier = oy - t.offset;
         inner += `<line x1="${t.px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${t.px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${t.px.toFixed(1)}" y="${(yTier - 2.5).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="middle">${t.val}</text>`;
+        inner += placer.place({ x: t.px, y: yTier - 2.5, text: String(t.val), fontSize: 8.2, fontWeight: '700', fill: t.color, preferDir: -1, allowSideShift: false, maxRings: 2 }).svg;
       });
 
       const xEntries = Array.from(xTickMap, ([val, color]) => ({ val, color }));
-      allocateTicks(xEntries, ty, [10, 42, 74], 12, 25).forEach(t => {
+      const placedXTicks = allocateTicks(xEntries, ty, [10, 42, 74], 12, 25);
+      let maxXTier = 0;
+      placedXTicks.forEach(t => {
+        if (t.offset > maxXTier) maxXTier = t.offset;
         const xTier = ox - t.offset;
         inner += `<line x1="${ox.toFixed(1)}" y1="${t.px.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${t.px.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${(xTier - 2).toFixed(1)}" y="${(t.px + 3).toFixed(1)}" fill="${t.color}" font-size="8.2" font-weight="700" text-anchor="end">${t.val}</text>`;
+        inner += placer.place({ x: xTier - 2, y: t.px + 3, text: String(t.val), fontSize: 8.2, fontWeight: '700', fill: t.color, anchor: 'end', allowSideShift: false, maxRings: 2 }).svg;
       });
 
-      // Проёмы на плане (окна со шторами и двери с дугой открывания)
+      const dimTopY = oy - Math.max(66, maxZTier + 22);
+      const dimLeftX = ox - Math.max(98, maxXTier + 32);
+      inner += makeDimLine(ox, dimTopY, ox + bw, dimTopY, `Ширина зала W = ${Wmm} мм (ось Z, мм)`, ox + bw / 2, dimTopY - 6, 0, placer);
+      inner += makeDimLine(dimLeftX, oy, dimLeftX, oy + bh, `Длина зала L = ${Lmm} мм (ось X, мм)`, dimLeftX - 8, oy + bh / 2, -90, placer);
+
       (sim.openings || []).forEach(op => {
         const halfW = op.width * 500 * sc;
         const isCurtain = op.subtype === 'window_curtain';
         if (op.wall === 'left' || op.wall === 'right') {
           const xWall = op.wall === 'left' ? ox : (ox + bw);
-          const cy = ty(op.offset * 1000);
+          const cy = ty((op.center[0] + hx) * 1000);
           if (op.kind === 'window') {
             inner += `<rect x="${(xWall - 3).toFixed(1)}" y="${(cy - halfW).toFixed(1)}" width="6" height="${(halfW * 2).toFixed(1)}" fill="var(--bp-win-fill)" stroke="${isCurtain ? 'var(--bp-curtain-stroke)' : 'var(--bp-win-stroke)'}" stroke-width="1.5"/>`;
             inner += `<line x1="${xWall.toFixed(1)}" y1="${(cy - halfW).toFixed(1)}" x2="${xWall.toFixed(1)}" y2="${(cy + halfW).toFixed(1)}" stroke="var(--bp-win-stroke)" stroke-width="1"/>`;
@@ -1644,10 +2180,11 @@ const UIController = (() => {
             inner += `<line x1="${xWall.toFixed(1)}" y1="${yHinge.toFixed(1)}" x2="${(xWall + swDir * dLen).toFixed(1)}" y2="${yHinge.toFixed(1)}" stroke="var(--bp-door-stroke)" stroke-width="1.8"/>`;
             const sweepFlag = swDir > 0 ? 1 : 0;
             inner += `<path d="M ${(xWall + swDir * dLen).toFixed(1)} ${yHinge.toFixed(1)} A ${dLen.toFixed(1)} ${dLen.toFixed(1)} 0 0 ${sweepFlag} ${xWall.toFixed(1)} ${(yHinge + dLen).toFixed(1)}" fill="none" stroke="var(--bp-door-stroke)" stroke-width="1" stroke-dasharray="3,2"/>`;
+            placer.expand(Math.min(xWall, xWall + swDir * dLen), yHinge, Math.max(xWall, xWall + swDir * dLen), yHinge + dLen);
           }
         } else {
           const yWall = op.wall === 'front' ? oy : (oy + bh);
-          const cx = tx(op.offset * 1000);
+          const cx = tx((op.center[2] + hz) * 1000);
           if (op.kind === 'window') {
             inner += `<rect x="${(cx - halfW).toFixed(1)}" y="${(yWall - 3).toFixed(1)}" width="${(halfW * 2).toFixed(1)}" height="6" fill="var(--bp-win-fill)" stroke="${isCurtain ? 'var(--bp-curtain-stroke)' : 'var(--bp-win-stroke)'}" stroke-width="1.5"/>`;
             inner += `<line x1="${(cx - halfW).toFixed(1)}" y1="${yWall.toFixed(1)}" x2="${(cx + halfW).toFixed(1)}" y2="${yWall.toFixed(1)}" stroke="var(--bp-win-stroke)" stroke-width="1"/>`;
@@ -1660,36 +2197,38 @@ const UIController = (() => {
             inner += `<line x1="${xHinge.toFixed(1)}" y1="${yWall.toFixed(1)}" x2="${xHinge.toFixed(1)}" y2="${(yWall + swDir * dLen).toFixed(1)}" stroke="var(--bp-door-stroke)" stroke-width="1.8"/>`;
             const sweepFlag = swDir > 0 ? 0 : 1;
             inner += `<path d="M ${xHinge.toFixed(1)} ${(yWall + swDir * dLen).toFixed(1)} A ${dLen.toFixed(1)} ${dLen.toFixed(1)} 0 0 ${sweepFlag} ${(xHinge + dLen).toFixed(1)} ${yWall.toFixed(1)}" fill="none" stroke="var(--bp-door-stroke)" stroke-width="1" stroke-dasharray="3,2"/>`;
+            placer.expand(xHinge, Math.min(yWall, yWall + swDir * dLen), xHinge + dLen, Math.max(yWall, yWall + swDir * dLen));
           }
         }
       });
 
-      // Проекция потолочных колонок Atmos + MLP
       spkMarkers.filter(s => s.role === 'height').forEach(s => {
         const sx = tx(s.zMm), sy = ty(s.xMm);
         inner += `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="5" fill="none" stroke="var(--bp-trap-stroke)" stroke-width="1.5"/>`;
-        inner += `<text x="${sx.toFixed(1)}" y="${(sy - 8).toFixed(1)}" fill="var(--bp-trap-stroke)" font-size="8.5" font-weight="700" text-anchor="middle">${s.id}</text>`;
+        inner += placer.place({ x: sx, y: sy - 8, text: `${s.id} (${s.zMm}×${s.xMm})`, fontSize: 8.0, minFontSize: 6.5, fontWeight: '700', fill: 'var(--bp-trap-stroke)', leader: true }).svg;
       });
-      inner += `<circle cx="${tx(mlpMm.zMm).toFixed(1)}" cy="${ty(mlpMm.xMm).toFixed(1)}" r="6" fill="none" stroke="var(--bp-cloud-stroke)" stroke-width="1.6" stroke-dasharray="2,2"/>`;
-      inner += `<text x="${tx(mlpMm.zMm).toFixed(1)}" y="${(ty(mlpMm.xMm) + 16).toFixed(1)}" fill="var(--bp-cloud-stroke)" font-size="8.5" font-weight="800" text-anchor="middle">MLP</text>`;
+      const mxPx = tx(mlpMm.zMm), myPx = ty(mlpMm.xMm);
+      inner += `<circle cx="${mxPx.toFixed(1)}" cy="${myPx.toFixed(1)}" r="6" fill="none" stroke="var(--bp-cloud-stroke)" stroke-width="1.6" stroke-dasharray="2,2"/>`;
+      inner += placer.place({ x: mxPx, y: myPx + 16, text: `MLP (${mlpMm.zMm}×${mlpMm.xMm})`, fontSize: 8.2, minFontSize: 6.8, fontWeight: '800', fill: 'var(--bp-cloud-stroke)', preferDir: 1, leader: true }).svg;
 
       const cloudItems = clouds.filter(c => c.kind === 'cloud');
       const cloudCount = cloudItems.length;
       const hasCompactClouds = cloudItems.some(c => c.wMm !== c.hMm || c.wMm < 1200);
       const ceilQrdCount = clouds.filter(c => c.kind === 'diffuser').length;
+      const vb = placer.toViewBox(18);
       return `
         <article class="blueprint-card blueprint-card--wide">
           <div class="blueprint-title-row">
             <strong>Лист 1. План потолка (вид сверху) — облака, QRD и каналы Atmos</strong>
-            <span>${cloudCount} облак(а) ${hasCompactClouds ? '(адапт. размеры)' : '1200×1200 мм'}${ceilQrdCount ? ` + ${ceilQrdCount} QRD 600×600 мм` : ''} • Отступ облаков −180 мм • X от экрана, Z от левой стены</span>
+            <span>${cloudCount} облак(а) ${hasCompactClouds ? '(адапт. размеры)' : '1200×1200 мм'}${ceilQrdCount ? ` + ${ceilQrdCount} QRD 600×600 мм` : ''} • Отступ −180 мм • H = ${Hmm} мм</span>
           </div>
-          <svg class="blueprint-svg" viewBox="0 0 ${VW} ${VH}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>
+          <svg class="blueprint-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${inner}</svg>
         </article>`;
     };
 
-    // 2. УНИВЕРСАЛЬНАЯ РАЗВЁРТКА СТЕНЫ
+    // 2. УНИВЕРСАЛЬНАЯ РАЗВЁРТКА СТЕНЫ (с защитой от наложения на узких стенах и динамическим viewBox)
     const buildWallElevationSvg = ({ sheetTitle, sheetSub, surfaceKey, spanMm, flipX, leftEdgeLbl, rightEdgeLbl, drawExtras }) => {
-      const VW = 760, VH = 370, padL = 88, padR = 52, padT = 76, padB = 52;
+      const VW = 760, VH = 380, padL = 96, padR = 54, padT = 82, padB = 58;
       const sc = Math.min((VW - padL - padR) / spanMm, (VH - padT - padB) / Hmm);
       const bw = spanMm * sc, bh = Hmm * sc;
       const ox = padL + (VW - padL - padR - bw) / 2;
@@ -1697,23 +2236,54 @@ const UIController = (() => {
 
       const tx = hMm => ox + (flipX ? (spanMm - hMm) : hMm) * sc;
       const ty = vMm => oy + bh - vMm * sc;
+      const placer = createSvgLabelPlacer(VW, VH);
 
       const items = schedule.filter(i => i.surface === surfaceKey);
       let inner = '';
 
-      // Сетка 1000 мм
       for (let m = 1000; m < spanMm; m += 1000) inner += `<line x1="${tx(m).toFixed(1)}" y1="${oy.toFixed(1)}" x2="${tx(m).toFixed(1)}" y2="${(oy + bh).toFixed(1)}" stroke="var(--bp-grid)" stroke-width="1"/>`;
       for (let m = 1000; m < Hmm; m += 1000) inner += `<line x1="${ox.toFixed(1)}" y1="${ty(m).toFixed(1)}" x2="${(ox + bw).toFixed(1)}" y2="${ty(m).toFixed(1)}" stroke="var(--bp-grid)" stroke-width="1"/>`;
 
-      // Контур стены
       inner += `<rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="none" stroke="var(--bp-wall)" stroke-width="2"/>`;
-      inner += `<text x="${ox.toFixed(1)}" y="${(oy + bh + 16).toFixed(1)}" fill="var(--bp-dim)" font-size="9" font-weight="700" text-anchor="start">${leftEdgeLbl}</text>`;
-      inner += `<text x="${(ox + bw).toFixed(1)}" y="${(oy + bh + 16).toFixed(1)}" fill="var(--bp-dim)" font-size="9" font-weight="700" text-anchor="end">${rightEdgeLbl}</text>`;
-      inner += `<text x="${(ox + bw / 2).toFixed(1)}" y="${(oy + bh + 30).toFixed(1)}" fill="var(--bp-dim)" font-size="9" font-weight="600" text-anchor="middle">Уровень чистого пола (0 мм)</text>`;
 
-      if (drawExtras) inner += drawExtras({ tx, ty, ox, oy, bw, bh, sc });
+      const compactEdgeLbl = lbl => {
+        if (lbl.includes('ЛЕВЫЙ КРАЙ') || lbl.includes('ПРАВЫЙ КРАЙ')) {
+          const m = lbl.match(/\(([^)]+)\)/);
+          return m ? m[1] : lbl;
+        }
+        return lbl
+          .replace('ФРОНТ / ЭКРАН', 'ФРОНТ')
+          .replace('. СТЕНА', '.')
+          .replace('X=', '')
+          .replace('Z=', '')
+          .replace(' мм)', ')');
+      };
 
-      // Панели + крестики крепежа (индивидуально по типу: поглотитель или QRD-диффузор)
+      let useLeftLbl = leftEdgeLbl;
+      let useRightLbl = rightEdgeLbl;
+      let wL = placer.estimateSize(useLeftLbl, 9).w;
+      let wR = placer.estimateSize(useRightLbl, 9).w;
+      if (bw < wL + wR + 20) {
+        useLeftLbl = compactEdgeLbl(leftEdgeLbl);
+        useRightLbl = compactEdgeLbl(rightEdgeLbl);
+        wL = placer.estimateSize(useLeftLbl, 8.5).w;
+        wR = placer.estimateSize(useRightLbl, 8.5).w;
+      }
+
+      if (bw >= wL + wR + 18) {
+        inner += placer.place({ x: ox, y: oy + bh + 16, text: useLeftLbl, fontSize: 8.8, fontWeight: '700', fill: 'var(--bp-dim)', anchor: 'start', preferDir: 1, allowSideShift: false }).svg;
+        inner += placer.place({ x: ox + bw, y: oy + bh + 16, text: useRightLbl, fontSize: 8.8, fontWeight: '700', fill: 'var(--bp-dim)', anchor: 'end', preferDir: 1, allowSideShift: false }).svg;
+        inner += placer.place({ x: ox + bw / 2, y: oy + bh + 31, text: 'Уровень чистого пола (0 мм)', fontSize: 8.8, fontWeight: '600', fill: 'var(--bp-dim)', preferDir: 1, allowSideShift: false }).svg;
+      } else {
+        inner += `<line x1="${ox.toFixed(1)}" y1="${(oy + bh).toFixed(1)}" x2="${ox.toFixed(1)}" y2="${(oy + bh + 8).toFixed(1)}" stroke="var(--bp-dim)" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+        inner += `<line x1="${(ox + bw).toFixed(1)}" y1="${(oy + bh).toFixed(1)}" x2="${(ox + bw).toFixed(1)}" y2="${(oy + bh + 21).toFixed(1)}" stroke="var(--bp-dim)" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+        inner += placer.place({ x: ox, y: oy + bh + 15, text: useLeftLbl, fontSize: 8.4, minFontSize: 7.0, fontWeight: '700', fill: 'var(--bp-dim)', anchor: 'start', preferDir: 1, allowSideShift: false }).svg;
+        inner += placer.place({ x: ox + bw, y: oy + bh + 28, text: useRightLbl, fontSize: 8.4, minFontSize: 7.0, fontWeight: '700', fill: 'var(--bp-dim)', anchor: 'end', preferDir: 1, allowSideShift: false }).svg;
+        inner += placer.place({ x: ox + bw / 2, y: oy + bh + 43, text: 'Уровень чистого пола (0 мм)', fontSize: 8.5, minFontSize: 7.0, fontWeight: '600', fill: 'var(--bp-dim)', preferDir: 1, allowSideShift: true }).svg;
+      }
+
+      if (drawExtras) inner += drawExtras({ tx, ty, ox, oy, bw, bh, sc, placer });
+
       const hColorMap = new Map();
       const vColorMap = new Map();
 
@@ -1729,52 +2299,60 @@ const UIController = (() => {
         const yTop = ty(p.vMax);
         const w = p.wMm * sc, h = p.hMm * sc;
         inner += `<rect x="${xLeft.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fillVar}" stroke="${strokeVar}" stroke-width="1.5"/>`;
-        inner += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 - 2).toFixed(1)}" fill="var(--bp-text)" font-size="10" font-weight="800" text-anchor="middle">${p.id}</text>`;
-        inner += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="8" font-weight="600" text-anchor="middle">${p.hCenter}</text>`;
+        inner += drawRectBoxLabels(xLeft, yTop, w, h, p.id, String(p.hCenter), placer, strokeVar, true);
         p.anchors.forEach(a => { inner += makeAnchorCross(tx(a.h), ty(a.v)); });
       });
 
-      // Главные габаритные размеры стены
-      inner += makeDimLine(ox, oy - 48, ox + bw, oy - 48, `${spanMm} мм`, ox + bw / 2, oy - 54);
-      inner += makeDimLine(ox - 54, oy, ox - 54, oy + bh, `H = ${Hmm} мм`, ox - 62, oy + bh / 2, -90);
-
-      // Горизонтальные привязки центров (2 эшелона чтобы подписи не наезжали друг на друга)
-      const uniqH = [...hColorMap.keys()].sort((a, b) => a - b);
-      uniqH.forEach((hc, idx) => {
-        const px = tx(hc), yTier = oy - (idx % 2 === 0 ? 12 : 28);
-        const scColor = hColorMap.get(hc) || 'var(--bp-panel-stroke)';
-        inner += `<line x1="${px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${scColor}" stroke-width="0.9" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${px.toFixed(1)}" y="${(yTier - 3).toFixed(1)}" fill="${scColor}" font-size="8.5" font-weight="700" text-anchor="middle">${hc}</text>`;
+      const hEntries = Array.from(hColorMap, ([val, color]) => ({ val, color }));
+      const placedH = allocateTicks(hEntries, tx, [12, 26, 40], 28, 20);
+      let maxHTier = 0;
+      placedH.forEach(t => {
+        if (t.offset > maxHTier) maxHTier = t.offset;
+        const yTier = oy - t.offset;
+        inner += `<line x1="${t.px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${t.px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${t.color}" stroke-width="0.9" stroke-dasharray="2,2"/>`;
+        inner += placer.place({ x: t.px, y: yTier - 2.5, text: String(t.val), fontSize: 8.3, fontWeight: '700', fill: t.color, preferDir: -1, allowSideShift: false, maxRings: 2 }).svg;
       });
 
-      // Уникальные высотные отметки от пола слева с защитой от наложения
       const uniqV = [...vColorMap.keys()].sort((a, b) => a - b);
-      const lastTierY = [-999, -999];
+      const lastTierY = [-999, -999, -999];
+      let maxVTier = 0;
       uniqV.forEach(vm => {
         const py = ty(vm);
-        const tier = Math.abs(py - lastTierY[0]) >= 12 ? 0 : 1;
+        let tier = 0;
+        if (Math.abs(py - lastTierY[0]) < 12) tier = Math.abs(py - lastTierY[1]) >= 12 ? 1 : 2;
         lastTierY[tier] = py;
-        const xTier = ox - (tier === 0 ? 10 : 34);
+        const xOff = tier === 0 ? 10 : (tier === 1 ? 34 : 58);
+        if (xOff > maxVTier) maxVTier = xOff;
+        const xTier = ox - xOff;
         const scColor = vColorMap.get(vm) || 'var(--bp-panel-stroke)';
         inner += `<line x1="${ox.toFixed(1)}" y1="${py.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${py.toFixed(1)}" stroke="${scColor}" stroke-width="0.9" stroke-dasharray="2,2"/>`;
-        inner += `<text x="${(xTier - 2).toFixed(1)}" y="${(py + 3).toFixed(1)}" fill="${scColor}" font-size="8.5" font-weight="700" text-anchor="end">${vm}</text>`;
+        inner += placer.place({ x: xTier - 2, y: py + 3, text: String(vm), fontSize: 8.3, fontWeight: '700', fill: scColor, anchor: 'end', allowSideShift: false, maxRings: 2 }).svg;
       });
 
+      const topDimY = oy - Math.max(48, maxHTier + 20);
+      const leftDimX = ox - Math.max(54, maxVTier + 26);
+      inner += makeDimLine(ox, topDimY, ox + bw, topDimY, `${spanMm} мм`, ox + bw / 2, topDimY - 6, 0, placer);
+      inner += makeDimLine(leftDimX, oy, leftDimX, oy + bh, `H = ${Hmm} мм`, leftDimX - 8, oy + bh / 2, -90, placer);
+
+      const vb = placer.toViewBox(16);
       return `
         <article class="blueprint-card">
           <div class="blueprint-title-row">
             <strong>${sheetTitle}</strong>
             <span>${items.length} шт. • ${sheetSub}</span>
           </div>
-          <svg class="blueprint-svg" viewBox="0 0 ${VW} ${VH}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>
+          <svg class="blueprint-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${inner}</svg>
         </article>`;
     };
 
-    const drawOpeningsOnWall = surfaceKey => ({ tx, ty, sc }) => {
+    const drawOpeningsOnWall = surfaceKey => ({ tx, ty, sc, placer }) => {
       let out = '';
       (sim.openings || []).filter(op => op.wall === surfaceKey).forEach(op => {
-        const h1 = (op.offset - op.width * 0.5) * 1000;
-        const h2 = (op.offset + op.width * 0.5) * 1000;
+        const hCenterMm = (surfaceKey === 'left' || surfaceKey === 'right')
+          ? (op.center[0] + hx) * 1000
+          : (op.center[2] + hz) * 1000;
+        const h1 = hCenterMm - op.width * 500;
+        const h2 = hCenterMm + op.width * 500;
         const xLeft = Math.min(tx(h1), tx(h2));
         const yTop = ty((op.sill + op.height) * 1000);
         const w = op.width * 1000 * sc;
@@ -1787,18 +2365,17 @@ const UIController = (() => {
         out += `<rect x="${xLeft.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="1.6" stroke-dasharray="${isCurtain ? '4,2' : 'none'}"/>`;
         if (isDoor) {
           out += `<circle cx="${(xLeft + w * 0.85).toFixed(1)}" cy="${(yTop + h * 0.52).toFixed(1)}" r="2.2" fill="${stroke}"/>`;
-          out += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 - 2).toFixed(1)}" fill="${stroke}" font-size="8.5" font-weight="800" text-anchor="middle">ДВЕРЬ (${op.swing === 'in' ? 'внутрь' : 'наружу'})</text>`;
+          out += placer.place({ x: xLeft + w / 2, y: yTop + h / 2 - 2, text: `ДВЕРЬ (${op.swing === 'in' ? 'внутрь' : 'наружу'})`, fontSize: 8.4, minFontSize: 6.5, fontWeight: '800', fill: stroke, leader: true }).svg;
         } else {
           if (w >= 24) out += `<line x1="${(xLeft + w / 2).toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${(xLeft + w / 2).toFixed(1)}" y2="${(yTop + h).toFixed(1)}" stroke="${stroke}" stroke-width="0.9" stroke-opacity="0.6"/>`;
-          out += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 - 2).toFixed(1)}" fill="${stroke}" font-size="8.5" font-weight="800" text-anchor="middle">ОКНО${isCurtain ? ' + ШТОРА' : ''}</text>`;
+          out += placer.place({ x: xLeft + w / 2, y: yTop + h / 2 - 2, text: `ОКНО${isCurtain ? ' + ШТОРА' : ''}`, fontSize: 8.4, minFontSize: 6.5, fontWeight: '800', fill: stroke, leader: true }).svg;
         }
-        out += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 + 10).toFixed(1)}" fill="var(--bp-dim)" font-size="7.5" font-weight="600" text-anchor="middle">${Math.round(op.width * 1000)}×${Math.round(op.height * 1000)} (H₀=${Math.round(op.sill * 1000)})</text>`;
+        out += placer.place({ x: xLeft + w / 2, y: yTop + h / 2 + 10, text: `${Math.round(op.width * 1000)}×${Math.round(op.height * 1000)} (H₀=${Math.round(op.sill * 1000)})`, fontSize: 7.4, minFontSize: 6.0, fontWeight: '600', fill: 'var(--bp-dim)', preferDir: 1, leader: true }).svg;
       });
       return out;
     };
 
-
-    const drawCornerTrapsOnWall = (isFrontWall, isRearWall, isLeftWall, isRightWall) => ({ tx, ty, sc }) => {
+    const drawCornerTrapsOnWall = (isFrontWall, isRearWall, isLeftWall, isRightWall) => ({ tx, ty, sc, placer }) => {
       let out = '';
       schedule.filter(i => i.surface === 'corner').forEach(tr => {
         const show =
@@ -1821,7 +2398,7 @@ const UIController = (() => {
         const w = 450 * sc;
         const h = Math.max(2, (tr.vMax - tr.vMin) * sc);
         out += `<rect x="${xLeft.toFixed(1)}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--bp-trap-fill)" stroke="var(--bp-trap-stroke)" stroke-width="1.2" stroke-dasharray="3,2"/>`;
-        out += `<text x="${(xLeft + w / 2).toFixed(1)}" y="${(yTop + h / 2 + 3).toFixed(1)}" fill="var(--bp-trap-stroke)" font-size="8" font-weight="800" text-anchor="middle">${tr.id}</text>`;
+        out += placer.place({ x: xLeft + w / 2, y: yTop + h / 2 + 3, text: tr.id, fontSize: 8.0, minFontSize: 6.2, fontWeight: '800', fill: 'var(--bp-trap-stroke)', leader: true }).svg;
       });
       return out;
     };
@@ -1838,7 +2415,9 @@ const UIController = (() => {
         let s = drawCornerTrapsOnWall(false, false, true, false)(ctx);
         s += drawOpeningsOnWall('left')(ctx);
         spkMarkers.filter(m => m.zMm < Wmm * 0.35 && m.role !== 'height').forEach(m => {
-          s += `<circle cx="${ctx.tx(m.xMm).toFixed(1)}" cy="${ctx.ty(m.yMm).toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/><text x="${ctx.tx(m.xMm).toFixed(1)}" y="${(ctx.ty(m.yMm) - 7).toFixed(1)}" fill="var(--bp-dim)" font-size="8" font-weight="700" text-anchor="middle">${m.id}</text>`;
+          const cx = ctx.tx(m.xMm), cy = ctx.ty(m.yMm);
+          s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/>`;
+          s += ctx.placer.place({ x: cx, y: cy - 7, text: m.id, fontSize: 8.0, fontWeight: '700', fill: 'var(--bp-dim)', leader: true }).svg;
         });
         return s;
       }
@@ -1856,7 +2435,9 @@ const UIController = (() => {
         let s = drawCornerTrapsOnWall(false, false, false, true)(ctx);
         s += drawOpeningsOnWall('right')(ctx);
         spkMarkers.filter(m => m.zMm > Wmm * 0.65 && m.role !== 'height').forEach(m => {
-          s += `<circle cx="${ctx.tx(m.xMm).toFixed(1)}" cy="${ctx.ty(m.yMm).toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/><text x="${ctx.tx(m.xMm).toFixed(1)}" y="${(ctx.ty(m.yMm) - 7).toFixed(1)}" fill="var(--bp-dim)" font-size="8" font-weight="700" text-anchor="middle">${m.id}</text>`;
+          const cx = ctx.tx(m.xMm), cy = ctx.ty(m.yMm);
+          s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/>`;
+          s += ctx.placer.place({ x: cx, y: cy - 7, text: m.id, fontSize: 8.0, fontWeight: '700', fill: 'var(--bp-dim)', leader: true }).svg;
         });
         return s;
       }
@@ -1878,9 +2459,11 @@ const UIController = (() => {
         const bpScrFillFront = _isTvBp ? 'rgba(100, 116, 139, 0.22)' : 'var(--bp-screen-fill)';
         const bpScrStrokeFront = _isTvBp ? '#64748B' : 'var(--bp-screen-stroke)';
         s += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="${bpScrFillFront}" stroke="${bpScrStrokeFront}" stroke-width="${_isTvBp ? '2.0' : '1.4'}" stroke-dasharray="${_isTvBp ? 'none' : '5,3'}"/>`;
-        s += `<text x="${(sx + sw / 2).toFixed(1)}" y="${(sy + 14).toFixed(1)}" fill="${bpScrStrokeFront}" font-size="8.5" font-weight="700" text-anchor="middle">${bpScrName} (${scrWmm}×${scrHmm} мм, низ ${scrBottomMm})</text>`;
+        s += ctx.placer.place({ x: sx + sw / 2, y: sy + 14, text: `${bpScrName} (${scrWmm}×${scrHmm} мм, низ ${scrBottomMm})`, fontSize: 8.4, minFontSize: 6.5, fontWeight: '700', fill: bpScrStrokeFront, preferDir: 1, leader: true }).svg;
         spkMarkers.filter(m => ['L', 'C', 'R', 'Sub1'].includes(m.id)).forEach(m => {
-          s += `<circle cx="${ctx.tx(m.zMm).toFixed(1)}" cy="${ctx.ty(m.yMm).toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/><text x="${ctx.tx(m.zMm).toFixed(1)}" y="${(ctx.ty(m.yMm) - 7).toFixed(1)}" fill="var(--bp-dim)" font-size="8" font-weight="700" text-anchor="middle">${m.id}</text>`;
+          const cx = ctx.tx(m.zMm), cy = ctx.ty(m.yMm);
+          s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/>`;
+          s += ctx.placer.place({ x: cx, y: cy - 7, text: m.id, fontSize: 8.0, fontWeight: '700', fill: 'var(--bp-dim)', leader: true }).svg;
         });
         return s;
       }
@@ -1898,11 +2481,393 @@ const UIController = (() => {
         let s = drawCornerTrapsOnWall(false, true, false, false)(ctx);
         s += drawOpeningsOnWall('rear')(ctx);
         spkMarkers.filter(m => ['Lrs', 'Rrs', 'Sub2'].includes(m.id)).forEach(m => {
-          s += `<circle cx="${ctx.tx(m.zMm).toFixed(1)}" cy="${ctx.ty(m.yMm).toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/><text x="${ctx.tx(m.zMm).toFixed(1)}" y="${(ctx.ty(m.yMm) - 7).toFixed(1)}" fill="var(--bp-dim)" font-size="8" font-weight="700" text-anchor="middle">${m.id}</text>`;
+          const cx = ctx.tx(m.zMm), cy = ctx.ty(m.yMm);
+          s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/>`;
+          s += ctx.placer.place({ x: cx, y: cy - 7, text: m.id, fontSize: 8.0, fontWeight: '700', fill: 'var(--bp-dim)', leader: true }).svg;
         });
         return s;
       }
     });
+
+    if (isPoly) {
+      const b = geom.bounds;
+      const pLmm = Math.round(b.L * 1000);
+      const pWmm = Math.round(b.W * 1000);
+      const VW = 860, VH = 520, padL = 132, padR = 96, padT = 104, padB = 82;
+      const sc = Math.min((VW - padL - padR) / pWmm, (VH - padT - padB) / pLmm);
+      const bw = pWmm * sc, bh = pLmm * sc;
+      const ox = padL + (VW - padL - padR - bw) / 2;
+      const oy = padT + (VH - padT - padB - bh) / 2;
+      const ptx = zM => ox + (zM - b.minZ) * 1000 * sc;
+      const pty = xM => oy + (xM - b.minX) * 1000 * sc;
+      const txMm = zMm => ox + zMm * sc;
+      const tyMm = xMm => oy + xMm * sc;
+
+      const polyScrWall = geom.walls[geom.screenWallIndex] || geom.walls[0];
+      const polyMlpAlong = (mlpSource.x - polyScrWall.mid.x) * polyScrWall.tangent.x + (mlpSource.z - polyScrWall.mid.z) * polyScrWall.tangent.z;
+      const polyCAlong = spkC ? ((spkC.x - polyScrWall.mid.x) * polyScrWall.tangent.x + (spkC.z - polyScrWall.mid.z) * polyScrWall.tangent.z) : polyMlpAlong;
+      const polyMaxScrOff = Math.max(0, polyScrWall.length * 0.5 - 0.25 - _scrWm * 0.5);
+      const polyScrU = Math.max(-polyMaxScrOff, Math.min(polyMaxScrOff, polyMlpAlong * 0.65 + polyCAlong * 0.35));
+
+      const drawPolyBase = (placer, withWallDims = true, withAngles = true) => {
+        let out = '';
+        const ptsAttr = geom.poly.map(pt => `${ptx(pt.z).toFixed(1)},${pty(pt.x).toFixed(1)}`).join(' ');
+        const clipId = `polyClip_${Math.random().toString(36).slice(2, 8)}`;
+        out += `<defs><clipPath id="${clipId}"><polygon points="${ptsAttr}"/></clipPath></defs>`;
+        out += `<polygon points="${ptsAttr}" fill="rgba(56,189,248,0.05)" stroke="none"/>`;
+        let gridLines = '';
+        for (let m = 1000; m < pWmm; m += 1000) gridLines += `<line x1="${txMm(m).toFixed(1)}" y1="${oy.toFixed(1)}" x2="${txMm(m).toFixed(1)}" y2="${(oy + bh).toFixed(1)}" stroke="var(--bp-grid)" stroke-width="1"/>`;
+        for (let m = 1000; m < pLmm; m += 1000) gridLines += `<line x1="${ox.toFixed(1)}" y1="${tyMm(m).toFixed(1)}" x2="${(ox + bw).toFixed(1)}" y2="${tyMm(m).toFixed(1)}" stroke="var(--bp-grid)" stroke-width="1"/>`;
+        out += `<g clip-path="url(#${clipId})">${gridLines}</g>`;
+
+        let dimMinX = ox, dimMinY = oy, dimMaxX = ox + bw, dimMaxY = oy + bh;
+
+        geom.walls.forEach(w => {
+          const x1 = ptx(w.p0.z), y1 = pty(w.p0.x);
+          const x2 = ptx(w.p1.z), y2 = pty(w.p1.x);
+          const stroke = w.isScreenWall ? 'var(--bp-cloud-stroke)' : 'var(--bp-wall)';
+          out += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="${w.isScreenWall ? '3.2' : '2.0'}"/>`;
+          placer.expand(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2));
+
+          const mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+          const inNx = w.normal.z, inNy = w.normal.x;
+          const wallLenPx = Math.hypot(x2 - x1, y2 - y1);
+          if (wallLenPx >= 26) {
+            out += placer.place({
+              x: mx + inNx * 12, y: my + inNy * 12,
+              text: `С${w.index + 1}${w.isScreenWall ? ' ★' : ''}`,
+              fontSize: 8.2, minFontSize: 6.5, fontWeight: '800',
+              fill: w.isScreenWall ? 'var(--bp-cloud-stroke)' : 'var(--bp-dim)',
+              dominantBaseline: 'central', maxRings: 3, leader: false
+            }).svg;
+          }
+
+          if (withWallDims) {
+            const onx = -w.normal.z, ony = -w.normal.x;
+            let dimOff = 24;
+            const testMidX = (w.p0.x + w.p1.x) * 0.5 + (-w.normal.x) * (dimOff / (1000 * sc));
+            const testMidZ = (w.p0.z + w.p1.z) * 0.5 + (-w.normal.z) * (dimOff / (1000 * sc));
+            if (pointInPolygonXZ(testMidX, testMidZ, geom.poly)) {
+              dimOff = 13;
+            }
+            const dx1 = x1 + onx * dimOff, dy1 = y1 + ony * dimOff;
+            const dx2 = x2 + onx * dimOff, dy2 = y2 + ony * dimOff;
+            const ext = dimOff + 4;
+            out += `<g stroke="var(--bp-dim)" stroke-width="0.75" opacity="0.82">
+              <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${(x1 + onx * ext).toFixed(1)}" y2="${(y1 + ony * ext).toFixed(1)}" stroke-dasharray="2,2"/>
+              <line x1="${x2.toFixed(1)}" y1="${y2.toFixed(1)}" x2="${(x2 + onx * ext).toFixed(1)}" y2="${(y2 + ony * ext).toFixed(1)}" stroke-dasharray="2,2"/>
+              <line x1="${dx1.toFixed(1)}" y1="${dy1.toFixed(1)}" x2="${dx2.toFixed(1)}" y2="${dy2.toFixed(1)}"/>
+              <line x1="${(dx1 - 2.6).toFixed(1)}" y1="${(dy1 + 2.6).toFixed(1)}" x2="${(dx1 + 2.6).toFixed(1)}" y2="${(dy1 - 2.6).toFixed(1)}" stroke-width="1.2"/>
+              <line x1="${(dx2 - 2.6).toFixed(1)}" y1="${(dy2 + 2.6).toFixed(1)}" x2="${(dx2 + 2.6).toFixed(1)}" y2="${(dy2 - 2.6).toFixed(1)}" stroke-width="1.2"/>
+            </g>`;
+
+            let textDeg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+            if (textDeg > 90) textDeg -= 180;
+            if (textDeg < -90) textDeg += 180;
+            const txLbl = (dx1 + dx2) * 0.5 + onx * 8.5;
+            const tyLbl = (dy1 + dy2) * 0.5 + ony * 8.5;
+            const lenMm = Math.round(w.length * 1000);
+            const lblRes = placer.place({
+              x: txLbl, y: tyLbl,
+              text: `${lenMm} мм`,
+              fontSize: wallLenPx < 48 ? 7.6 : 8.5,
+              minFontSize: 6.5,
+              fontWeight: '700',
+              fill: w.isScreenWall ? 'var(--bp-cloud-stroke)' : 'var(--bp-text)',
+              rotateDeg: textDeg,
+              dominantBaseline: 'central',
+              preferDir: ony >= 0 ? 1 : -1,
+              maxRings: 3,
+              leader: true
+            });
+            out += lblRes.svg;
+            dimMinX = Math.min(dimMinX, dx1, dx2, lblRes.box.x0);
+            dimMaxX = Math.max(dimMaxX, dx1, dx2, lblRes.box.x1);
+            dimMinY = Math.min(dimMinY, dy1, dy2, lblRes.box.y0);
+            dimMaxY = Math.max(dimMaxY, dy1, dy2, lblRes.box.y1);
+            placer.expand(dimMinX, dimMinY, dimMaxX, dimMaxY);
+          }
+        });
+
+        if (withAngles) {
+          const nWalls = geom.walls.length;
+          for (let i = 0; i < nWalls; i++) {
+            const prevW = geom.walls[(i - 1 + nWalls) % nWalls];
+            const nextW = geom.walls[i];
+            const v = geom.poly[i];
+            const u1x = -prevW.tangent.x, u1z = -prevW.tangent.z;
+            const u2x = nextW.tangent.x, u2z = nextW.tangent.z;
+            const dotU = Math.max(-1, Math.min(1, u1x * u2x + u1z * u2z));
+            const rawAng = (Math.acos(dotU) * 180) / Math.PI;
+            const bx = u1x + u2x, bz = u1z + u2z;
+            const bl = Math.hypot(bx, bz) || 1;
+            const isConvex = bl < 1e-4 ? true : pointInPolygonXZ(v.x + (bx / bl) * 0.06, v.z + (bz / bl) * 0.06, geom.poly);
+            const interiorDeg = isConvex ? rawAng : (360 - rawAng);
+            if (Math.abs(interiorDeg - 90) > 1.0) {
+              const vx = ptx(v.z), vy = pty(v.x);
+              const u1SvgX = -prevW.tangent.z, u1SvgY = -prevW.tangent.x;
+              const u2SvgX = nextW.tangent.z, u2SvgY = nextW.tangent.x;
+              const r = Math.min(18, prevW.length * 1000 * sc * 0.28, nextW.length * 1000 * sc * 0.28);
+              if (r >= 6) {
+                const crossU = u1SvgX * u2SvgY - u1SvgY * u2SvgX;
+                const largeArc = isConvex ? 0 : 1;
+                const sweep = isConvex ? (crossU > 0 ? 1 : 0) : (crossU > 0 ? 0 : 1);
+                const sx = vx + u1SvgX * r, sy = vy + u1SvgY * r;
+                const ex = vx + u2SvgX * r, ey = vy + u2SvgY * r;
+                out += `<path d="M ${sx.toFixed(1)} ${sy.toFixed(1)} A ${r.toFixed(1)} ${r.toFixed(1)} 0 ${largeArc} ${sweep} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="var(--bp-diff-stroke)" stroke-width="1.1"/>`;
+              }
+              const bisSvgX = (isConvex ? 1 : -1) * (u1SvgX + u2SvgX);
+              const bisSvgY = (isConvex ? 1 : -1) * (u1SvgY + u2SvgY);
+              const bSvgL = Math.hypot(bisSvgX, bisSvgY) || 1;
+              out += placer.place({
+                x: vx + (bisSvgX / bSvgL) * 24,
+                y: vy + (bisSvgY / bSvgL) * 24,
+                text: `${Math.round(interiorDeg)}°`,
+                fontSize: 7.8, minFontSize: 6.4, fontWeight: '700',
+                fill: 'var(--bp-diff-stroke)', dominantBaseline: 'central', maxRings: 3, leader: true
+              }).svg;
+            }
+          }
+        }
+
+        const sxA = ptx(polyScrWall.mid.z + polyScrWall.tangent.z * (polyScrU - _scrWm * 0.5) + polyScrWall.normal.z * 0.06);
+        const syA = pty(polyScrWall.mid.x + polyScrWall.tangent.x * (polyScrU - _scrWm * 0.5) + polyScrWall.normal.x * 0.06);
+        const sxB = ptx(polyScrWall.mid.z + polyScrWall.tangent.z * (polyScrU + _scrWm * 0.5) + polyScrWall.normal.z * 0.06);
+        const syB = pty(polyScrWall.mid.x + polyScrWall.tangent.x * (polyScrU + _scrWm * 0.5) + polyScrWall.normal.x * 0.06);
+        out += `<line x1="${sxA.toFixed(1)}" y1="${syA.toFixed(1)}" x2="${sxB.toFixed(1)}" y2="${syB.toFixed(1)}" stroke="${_isTvBp ? '#64748B' : 'var(--bp-screen-stroke)'}" stroke-width="5" stroke-linecap="round"/>`;
+
+        return { out, dimMinX, dimMinY, dimMaxX, dimMaxY };
+      };
+
+      // ЛИСТ 1 (Полигон): План помещения (стены, длины, углы, проёмы, ловушки, АС, габариты)
+      const buildPolyFloorPlanCard = () => {
+        const placer = createSvgLabelPlacer(VW, VH);
+        const baseRes = drawPolyBase(placer, true, true);
+        let polyInner = baseRes.out;
+
+        const topBoxY = Math.min(oy - 44, baseRes.dimMinY - 20);
+        const leftBoxX = Math.min(ox - 54, baseRes.dimMinX - 24);
+        polyInner += makeDimLine(ox, topBoxY, ox + bw, topBoxY, `Общая ширина контура W = ${pWmm} мм`, ox + bw * 0.5, topBoxY - 6, 0, placer);
+        polyInner += makeDimLine(leftBoxX, oy, leftBoxX, oy + bh, `Общая глубина контура L = ${pLmm} мм`, leftBoxX - 8, oy + bh * 0.5, -90, placer);
+
+        (sim.openings || []).forEach(op => {
+          const wObj = geom.walls[op.wallIndex];
+          if (!wObj) return;
+          const x1 = ptx(op.center[2] - wObj.tangent.z * op.width * 0.5);
+          const y1 = pty(op.center[0] - wObj.tangent.x * op.width * 0.5);
+          const x2 = ptx(op.center[2] + wObj.tangent.z * op.width * 0.5);
+          const y2 = pty(op.center[0] + wObj.tangent.x * op.width * 0.5);
+          const isCurtain = op.subtype === 'window_curtain';
+          const stroke = op.kind === 'door' ? 'var(--bp-door-stroke)' : (isCurtain ? 'var(--bp-curtain-stroke)' : 'var(--bp-win-stroke)');
+          polyInner += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${stroke}" stroke-width="4.5"/>`;
+          if (op.kind === 'door') {
+            const dPx = op.width * 1000 * sc;
+            const swSign = op.swing === 'in' ? 1 : -1;
+            const tipX = x1 + wObj.normal.z * swSign * dPx;
+            const tipY = y1 + wObj.normal.x * swSign * dPx;
+            polyInner += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${tipX.toFixed(1)}" y2="${tipY.toFixed(1)}" stroke="var(--bp-door-stroke)" stroke-width="1.6"/>`;
+            polyInner += `<path d="M ${tipX.toFixed(1)} ${tipY.toFixed(1)} A ${dPx.toFixed(1)} ${dPx.toFixed(1)} 0 0 ${swSign > 0 ? 1 : 0} ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="var(--bp-door-stroke)" stroke-width="1" stroke-dasharray="3,2"/>`;
+            placer.expand(Math.min(x1, x2, tipX), Math.min(y1, y2, tipY), Math.max(x1, x2, tipX), Math.max(y1, y2, tipY));
+          }
+          const mx = (x1 + x2) * 0.5 + wObj.normal.z * 11;
+          const my = (y1 + y2) * 0.5 + wObj.normal.x * 11;
+          polyInner += placer.place({
+            x: mx, y: my,
+            text: `${op.kind === 'door' ? 'Дв' : 'Ок'} ${Math.round(op.width * 1000)}`,
+            fontSize: 7.4, minFontSize: 6.2, fontWeight: '700', fill: stroke, dominantBaseline: 'central', maxRings: 3, leader: true
+          }).svg;
+        });
+
+        (sim.panels3D || []).filter(p => p.kind === 'basstrap').forEach((tr, tIdx) => {
+          if (tr.cornerPt && tr.dirPrev && tr.dirNext) {
+            const leg = 0.44;
+            const c0x = ptx(tr.cornerPt[1]), c0y = pty(tr.cornerPt[0]);
+            const c1x = ptx(tr.cornerPt[1] + tr.dirPrev[1] * leg), c1y = pty(tr.cornerPt[0] + tr.dirPrev[0] * leg);
+            const c2x = ptx(tr.cornerPt[1] + tr.dirNext[1] * leg), c2y = pty(tr.cornerPt[0] + tr.dirNext[0] * leg);
+            polyInner += `<polygon points="${c0x.toFixed(1)},${c0y.toFixed(1)} ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)}" fill="var(--bp-trap-fill)" stroke="var(--bp-trap-stroke)" stroke-width="1.3"/>`;
+          } else {
+            polyInner += `<circle cx="${ptx(tr.center[2]).toFixed(1)}" cy="${pty(tr.center[0]).toFixed(1)}" r="${Math.max(4, 210 * sc).toFixed(1)}" fill="var(--bp-trap-fill)" stroke="var(--bp-trap-stroke)" stroke-width="1.4"/>`;
+          }
+          if (tIdx < 4) {
+            polyInner += placer.place({ x: ptx(tr.center[2]), y: pty(tr.center[0]), text: `BT-${tIdx + 1}`, fontSize: 7.0, minFontSize: 6.0, fontWeight: '800', fill: 'var(--bp-trap-stroke)', maxRings: 3, leader: true }).svg;
+          }
+        });
+
+        spkMarkers.filter(s => s.role !== 'height').forEach(s => {
+          const sx = ptx(s.zM), sy = pty(s.xM);
+          polyInner += `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-panel-stroke)" stroke-width="1.5"/>`;
+          polyInner += placer.place({ x: sx, y: sy - 7, text: s.id, fontSize: 8.2, minFontSize: 6.8, fontWeight: '700', fill: 'var(--bp-text)', maxRings: 3, leader: true }).svg;
+        });
+
+        const mxPx = ptx(mlpMm.zM), myPx = pty(mlpMm.xM);
+        polyInner += `<circle cx="${mxPx.toFixed(1)}" cy="${myPx.toFixed(1)}" r="6" fill="none" stroke="var(--bp-cloud-stroke)" stroke-width="1.8" stroke-dasharray="2,2"/>`;
+        polyInner += placer.place({ x: mxPx, y: myPx + 15, text: 'MLP', fontSize: 8.4, fontWeight: '800', fill: 'var(--bp-cloud-stroke)', preferDir: 1, maxRings: 3, leader: true }).svg;
+
+        const stampY = Math.max(oy + bh + 18, baseRes.dimMaxY + 18);
+        polyInner += placer.place({
+          x: ox + bw * 0.5, y: stampY,
+          text: `Высота потолка H = ${Hmm} мм • S = ${geom.areaFloor.toFixed(1)} м² • P = ${geom.perimeter.toFixed(1)} м`,
+          fontSize: 8.6, fontWeight: '700', fill: 'var(--bp-dim)', preferDir: 1, allowSideShift: false
+        }).svg;
+
+        const vb = placer.toViewBox(18);
+        return `
+          <article class="blueprint-card blueprint-card--wide">
+            <div class="blueprint-title-row">
+              <strong>Лист 1. План помещения (${geom.walls.length} стен, углы, проёмы и АС)</strong>
+              <span>S<sub>пол</sub> = ${geom.areaFloor.toFixed(1)} м² • Периметр = ${geom.perimeter.toFixed(1)} м • H = ${Hmm} мм</span>
+            </div>
+            <svg class="blueprint-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${polyInner}</svg>
+          </article>`;
+      };
+
+      // ЛИСТ 2 (Полигон): План потолка (облака, QRD, высотные Atmos и привязочные размеры)
+      const buildPolyCeilingPlanCard = () => {
+        const placer = createSvgLabelPlacer(VW, VH);
+        const baseRes = drawPolyBase(placer, false, false);
+        let ceilInner = baseRes.out;
+
+        const clouds = schedule.filter(p => p.surface === 'ceiling');
+        const zTickMap = new Map();
+        const xTickMap = new Map();
+        clouds.forEach(c => {
+          const strokeVar = c.kind === 'diffuser' ? 'var(--bp-diff-stroke)' : 'var(--bp-cloud-stroke)';
+          if (!zTickMap.has(c.zCenter)) zTickMap.set(c.zCenter, strokeVar);
+          if (!xTickMap.has(c.xCenter)) xTickMap.set(c.xCenter, strokeVar);
+        });
+
+        ceilInner += drawCloudPlacementsAndDimensions({
+          items: clouds, tx: txMm, ty: tyMm, sc, wallList: geom.walls, placer
+        });
+
+        const zEntries = Array.from(zTickMap, ([val, color]) => ({ val, color }));
+        const placedZTicks = allocateTicks(zEntries, txMm, [14, 30, 46], 28, 25);
+        let maxZTier = 0;
+        placedZTicks.forEach(t => {
+          if (t.offset > maxZTier) maxZTier = t.offset;
+          const yTier = oy - t.offset;
+          ceilInner += `<line x1="${t.px.toFixed(1)}" y1="${oy.toFixed(1)}" x2="${t.px.toFixed(1)}" y2="${yTier.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+          ceilInner += placer.place({ x: t.px, y: yTier - 2.5, text: String(t.val), fontSize: 8.2, fontWeight: '700', fill: t.color, preferDir: -1, allowSideShift: false, maxRings: 2 }).svg;
+        });
+
+        const xEntries = Array.from(xTickMap, ([val, color]) => ({ val, color }));
+        const placedXTicks = allocateTicks(xEntries, tyMm, [10, 42, 74], 12, 25);
+        let maxXTier = 0;
+        placedXTicks.forEach(t => {
+          if (t.offset > maxXTier) maxXTier = t.offset;
+          const xTier = ox - t.offset;
+          ceilInner += `<line x1="${ox.toFixed(1)}" y1="${t.px.toFixed(1)}" x2="${xTier.toFixed(1)}" y2="${t.px.toFixed(1)}" stroke="${t.color}" stroke-width="0.85" stroke-dasharray="2,2"/>`;
+          ceilInner += placer.place({ x: xTier - 2, y: t.px + 3, text: String(t.val), fontSize: 8.2, fontWeight: '700', fill: t.color, anchor: 'end', allowSideShift: false, maxRings: 2 }).svg;
+        });
+
+        const dimTopY = oy - Math.max(66, maxZTier + 22);
+        const dimLeftX = ox - Math.max(98, maxXTier + 32);
+        ceilInner += makeDimLine(ox, dimTopY, ox + bw, dimTopY, `Ширина потолка W = ${pWmm} мм (ось Z, мм)`, ox + bw * 0.5, dimTopY - 6, 0, placer);
+        ceilInner += makeDimLine(dimLeftX, oy, dimLeftX, oy + bh, `Глубина потолка L = ${pLmm} мм (ось X, мм)`, dimLeftX - 8, oy + bh * 0.5, -90, placer);
+
+        spkMarkers.filter(s => s.role === 'height').forEach(s => {
+          const sx = ptx(s.zM), sy = pty(s.xM);
+          const nearMm = distToNearestWallMm(s.xM, s.zM, geom.walls);
+          ceilInner += `<circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="5" fill="none" stroke="var(--bp-trap-stroke)" stroke-width="1.5"/>`;
+          ceilInner += placer.place({
+            x: sx, y: sy - 8,
+            text: `${s.id} (ст.${nearMm})`,
+            fontSize: 7.8, minFontSize: 6.4, fontWeight: '700',
+            fill: 'var(--bp-trap-stroke)', maxRings: 3, leader: true
+          }).svg;
+        });
+
+        const mxPx = ptx(mlpMm.zM), myPx = pty(mlpMm.xM);
+        ceilInner += `<circle cx="${mxPx.toFixed(1)}" cy="${myPx.toFixed(1)}" r="6" fill="none" stroke="var(--bp-cloud-stroke)" stroke-width="1.6" stroke-dasharray="2,2"/>`;
+        ceilInner += placer.place({ x: mxPx, y: myPx + 15, text: `MLP (${mlpMm.zMm}×${mlpMm.xMm})`, fontSize: 8.2, fontWeight: '800', fill: 'var(--bp-cloud-stroke)', preferDir: 1, maxRings: 3, leader: true }).svg;
+
+        ceilInner += placer.place({
+          x: ox + bw * 0.5, y: oy + bh + 18,
+          text: `Высота потолка H = ${Hmm} мм • Отступ облаков от перекрытия: −180 мм • Зазор до стены указан в мм`,
+          fontSize: 8.4, fontWeight: '700', fill: 'var(--bp-dim)', preferDir: 1, allowSideShift: false
+        }).svg;
+
+        const cloudItems = clouds.filter(c => c.kind === 'cloud');
+        const cloudCount = cloudItems.length;
+        const hasCompactClouds = cloudItems.some(c => c.wMm !== c.hMm || c.wMm < 1200);
+        const ceilQrdCount = clouds.filter(c => c.kind === 'diffuser').length;
+        const vb = placer.toViewBox(18);
+        return `
+          <article class="blueprint-card blueprint-card--wide">
+            <div class="blueprint-title-row">
+              <strong>Лист 2. План потолка (вид сверху) — облака, QRD и каналы Atmos</strong>
+              <span>${cloudCount} облак(а) ${hasCompactClouds ? '(адапт. размеры)' : '1200×1200 мм'}${ceilQrdCount ? ` + ${ceilQrdCount} QRD 600×600 мм` : ''} • Отступ −180 мм • H = ${Hmm} мм</span>
+            </div>
+            <svg class="blueprint-svg" viewBox="${vb}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${ceilInner}</svg>
+          </article>`;
+      };
+
+      const wallCards = geom.walls.map((wObj, wi) => {
+        const spanMm = Math.round(wObj.length * 1000);
+        return buildWallElevationSvg({
+          sheetTitle: `Лист ${wi + 3}. Стена #${wi + 1}${wObj.isScreenWall ? ' (Экранная)' : ''} — вид из зала`,
+          sheetSub: `Длина ${spanMm} мм • Материал: ${(WALL_MATERIALS[wObj.materialId] || WALL_MATERIALS.drywall).name}`,
+          surfaceKey: `wall_${wi}`,
+          spanMm,
+          flipX: false,
+          leftEdgeLbl: 'ЛЕВЫЙ КРАЙ (0 мм)',
+          rightEdgeLbl: `ПРАВЫЙ КРАЙ (${spanMm} мм)`,
+          drawExtras: ctx => {
+            let s = '';
+            schedule.filter(it => it.surface === 'corner').forEach(tr => {
+              let h1 = null, h2 = null;
+              if (tr.nextWallIndex === wi) { h1 = 0; h2 = 450; }
+              else if (tr.prevWallIndex === wi) { h1 = spanMm - 450; h2 = spanMm; }
+              if (h1 === null) return;
+              const xL = Math.min(ctx.tx(h1), ctx.tx(h2));
+              const yT = ctx.ty(tr.vMax);
+              const w = 450 * ctx.sc;
+              const h = Math.max(2, (tr.vMax - tr.vMin) * ctx.sc);
+              s += `<rect x="${xL.toFixed(1)}" y="${yT.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="var(--bp-trap-fill)" stroke="var(--bp-trap-stroke)" stroke-width="1.2" stroke-dasharray="3,2"/>`;
+              s += ctx.placer.place({ x: xL + w * 0.5, y: yT + h * 0.5 + 3, text: tr.id, fontSize: 8.0, minFontSize: 6.2, fontWeight: '800', fill: 'var(--bp-trap-stroke)', leader: true }).svg;
+            });
+            (sim.openings || []).filter(op => op.wallIndex === wi).forEach(op => {
+              const h1 = (op.offset - op.width * 0.5) * 1000;
+              const h2 = (op.offset + op.width * 0.5) * 1000;
+              const xL = Math.min(ctx.tx(h1), ctx.tx(h2));
+              const yT = ctx.ty((op.sill + op.height) * 1000);
+              const w = op.width * 1000 * ctx.sc;
+              const h = op.height * 1000 * ctx.sc;
+              const isCurtain = op.subtype === 'window_curtain';
+              const stroke = op.kind === 'door' ? 'var(--bp-door-stroke)' : (isCurtain ? 'var(--bp-curtain-stroke)' : 'var(--bp-win-stroke)');
+              s += `<rect x="${xL.toFixed(1)}" y="${yT.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${op.kind === 'door' ? 'var(--bp-door-fill)' : 'var(--bp-win-fill)'}" stroke="${stroke}" stroke-width="1.6"/>`;
+              s += ctx.placer.place({ x: xL + w * 0.5, y: yT + h * 0.5 - 2, text: op.kind === 'door' ? 'ДВЕРЬ' : (isCurtain ? 'ОКНО+ШТОРА' : 'ОКНО'), fontSize: 8.4, minFontSize: 6.5, fontWeight: '800', fill: stroke, leader: true }).svg;
+              s += ctx.placer.place({ x: xL + w * 0.5, y: yT + h * 0.5 + 10, text: `${Math.round(op.width * 1000)}×${Math.round(op.height * 1000)}`, fontSize: 7.2, minFontSize: 6.0, fontWeight: '600', fill: 'var(--bp-dim)', preferDir: 1, leader: true }).svg;
+            });
+            if (wObj.isScreenWall) {
+              const scrCenterMm = spanMm * 0.5 + polyScrU * 1000;
+              const sx = ctx.tx(scrCenterMm - scrWmm * 0.5);
+              const sy = ctx.ty(scrBottomMm + scrHmm);
+              const sw = scrWmm * ctx.sc;
+              const sh = scrHmm * ctx.sc;
+              s += `<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" fill="var(--bp-screen-fill)" stroke="var(--bp-screen-stroke)" stroke-width="1.6" stroke-dasharray="5,3"/>`;
+              s += ctx.placer.place({ x: sx + sw * 0.5, y: sy + 14, text: `${bpScrName} (${scrWmm}×${scrHmm})`, fontSize: 8.4, minFontSize: 6.5, fontWeight: '700', fill: 'var(--bp-screen-stroke)', preferDir: 1, leader: true }).svg;
+            }
+            Object.values(spkSource).forEach(spk => {
+              if (DOLBY_SPECS[spk.id]?.role === 'height') return;
+              const dPerp = (spk.x - wObj.p0.x) * wObj.normal.x + (spk.z - wObj.p0.z) * wObj.normal.z;
+              const uAlong = (spk.x - wObj.p0.x) * wObj.tangent.x + (spk.z - wObj.p0.z) * wObj.tangent.z;
+              if (dPerp >= -0.05 && dPerp < 0.65 && uAlong >= 0.15 && uAlong <= wObj.length - 0.15) {
+                const cx = ctx.tx(uAlong * 1000);
+                const cy = ctx.ty((spk.y + hy) * 1000);
+                s += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.5" fill="none" stroke="var(--bp-dim)" stroke-width="1.3"/>`;
+                s += ctx.placer.place({ x: cx, y: cy - 7, text: spk.id, fontSize: 8.0, fontWeight: '700', fill: 'var(--bp-dim)', leader: true }).svg;
+              }
+            });
+            return s;
+          }
+        });
+      }).join('');
+
+      grid.innerHTML = buildPolyFloorPlanCard() + buildPolyCeilingPlanCard() + wallCards;
+      updateBlueprintPrintLayout(schedule);
+      return;
+    }
 
     grid.innerHTML = buildCeilingSvg() + leftWallSvg + rightWallSvg + frontWallSvg + rearWallSvg;
     updateBlueprintPrintLayout(schedule);
@@ -1935,6 +2900,75 @@ const UIController = (() => {
     if (delBtn) delBtn.disabled = !select.value;
   }
 
+  let activePanelMeta = null;
+
+  function renderPanel3DInspector(meta) {
+    const box = el('panel3DInspector');
+    const catApi = window.AcousticCatalog;
+    if (!box || !meta || !catApi) return;
+    activePanelMeta = meta;
+
+    const simPanel = (state.simResult?.panels3D || []).find(p => p.panelId === meta.panelId) || meta;
+    const model = catApi.getModelById(simPanel.modelId || meta.modelId);
+    const allModels = catApi.getAllModels();
+
+    const targetCats = simPanel.kind === 'basstrap'
+      ? ['corner_trap']
+      : (simPanel.kind === 'cloud'
+        ? ['ceiling_cloud', 'diffuser']
+        : ['wall_absorber', 'diffuser']);
+    const candidates = allModels.filter(m => targetCats.includes(m.category));
+
+    el('p3dTitle').textContent = simPanel.zoneLabel || meta.zoneLabel || 'Акустический объект';
+    el('p3dIdBadge').textContent = meta.panelId;
+    const wMm = Math.round((simPanel.w || meta.w || 0.6) * 1000);
+    const hMm = Math.round((simPanel.h || meta.h || 1.2) * 1000);
+    const dMm = Math.round(simPanel.thicknessMm || model?.dimensionsMm?.depth || 50);
+    el('p3dDims').textContent = `${hMm}×${wMm}×${dMm} мм`;
+    el('p3dPrice').textContent = model ? `${catApi.formatRub(model.priceRub)}/${model.unit}` : '—';
+
+    const recMm = simPanel.recommendedThicknessMm || meta.recommendedThicknessMm || 50;
+    const recoBadge = el('p3dRecoBadge');
+    if (simPanel.kind === 'diffuser') {
+      recoBadge.className = 'badge-pill badge-pill--info';
+      recoBadge.textContent = `Рассеиватель • глубина ${dMm} мм`;
+    } else if (simPanel.kind === 'basstrap') {
+      recoBadge.className = 'badge-pill badge-pill--info';
+      recoBadge.textContent = `Угловая ловушка • глубина ${dMm} мм`;
+    } else if (dMm >= recMm) {
+      recoBadge.className = 'badge-pill badge-pill--ok';
+      recoBadge.textContent = `Рекомендуется ${recMm} мм — сейчас ${dMm} мм`;
+    } else {
+      recoBadge.className = 'badge-pill badge-pill--warn';
+      recoBadge.textContent = `Рекомендуется ${recMm} мм (сейчас ${dMm} мм)`;
+    }
+
+    const selEl = el('p3dModelSelect');
+    const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    selEl.innerHTML = candidates.map(m =>
+      `<option value="${esc(m.id)}" ${m.id === (simPanel.modelId || meta.modelId) ? 'selected' : ''}>${esc(m.name)} (${m.dimensionsMm.depth} мм • ${catApi.formatRub(m.priceRub)})</option>`
+    ).join('');
+
+    const hasOv = Boolean(state.panelOverrides && state.panelOverrides[meta.panelId]);
+    el('p3dResetBtn').disabled = !hasOv;
+    el('p3dApplyZoneBtn').textContent = `Ко всем в зоне (${simPanel.zoneRole === 'cloud' ? 'облака' : (simPanel.zoneRole === 'trap' ? 'ловушки' : 'эта зона')})`;
+    box.hidden = false;
+  }
+
+  function selectPanel3D(meta) {
+    if (!meta || !meta.panelId) return;
+    state.selectedPanelId = meta.panelId;
+    renderPanel3DInspector(meta);
+  }
+
+  function closePanel3DInspector() {
+    state.selectedPanelId = null;
+    activePanelMeta = null;
+    const box = el('panel3DInspector');
+    if (box) box.hidden = true;
+    window.Viewport3D?.highlightPanel?.(null);
+  }
+
   function recalculate() {
     try {
       const sim = runAcousticSimulation(state);
@@ -1953,16 +2987,17 @@ const UIController = (() => {
 
   function autoOptimize() {
     const baseSim = runAcousticSimulation({ ...state, wallPanels: 0, lateDiffusers: 0, clouds: 0, traps: 0, diffusers: 0 });
-    const V = state.L * state.W * state.H;
+    const V = baseSim.V;
+    const floorArea = V / Math.max(2.2, state.H);
     const targetMid = (baseSim.targetMidMin + baseSim.targetMidMax) * 0.5;
 
     const optTraps = (baseSim.hasDimMatch || V > 110 || Math.abs(state.mlp.z) > state.W * 0.22) ? 6 : 4;
-    const optClouds = Math.max(2, Math.min(8, Math.round((state.L * state.W) / 10)));
+    const optClouds = Math.max(2, Math.min(8, Math.round(floorArea / 10)));
     const optDiffusers = state.L >= 4.5 ? (state.W >= 4.6 ? 6 : 4) : 0;
     const optLateDiffusers = V > 110 ? 6 : (V > 65 ? 4 : 2);
 
-    let bestWP = 10, bestErr = 999;
-    for (let wp = 4; wp <= 44; wp += 2) {
+    let bestWP = 10, bestErr = Infinity;
+    for (let wp = 0; wp <= 44; wp += 2) {
       const test = runAcousticSimulation({ ...state, wallPanels: wp, lateDiffusers: optLateDiffusers, clouds: optClouds, traps: optTraps, diffusers: optDiffusers, compareRaw: false });
       const err = Math.abs(test.rtMidTreated - targetMid);
       if (err < bestErr) { bestErr = err; bestWP = wp; }
@@ -1982,6 +3017,366 @@ const UIController = (() => {
     showToast(`Оптимизировано под Dolby Atmos: ${bestWP} панелей, ${optLateDiffusers} QRD поздних, ${optClouds} облака, ${optTraps} НЧ-ловушки`);
   }
 
+  let techModalFilterCat = 'all';
+  let techModalSearch = '';
+  let techModalActiveModelId = null;
+
+  function renderCatalogQuickList() {
+    const container = el('catalogQuickList');
+    const catApi = window.AcousticCatalog;
+    if (!container || !catApi) return;
+    state.catalogSelections = catApi.resolveSelections(state.catalogSelections);
+
+    const slots = [
+      { slotKey: 'wall_absorber', category: 'wall_absorber', role: null, title: 'Стеновые поглотители' },
+      { slotKey: 'corner_trap', category: 'corner_trap', role: null, title: 'Угловые бас-ловушки' },
+      { slotKey: 'ceiling_cloud', category: 'ceiling_cloud', role: null, title: 'Потолочные облака' },
+      { slotKey: 'diffuser', category: 'diffuser', role: null, title: 'Тыловые диффузоры (Шрёдера QRD)' },
+      { slotKey: 'base_wall', category: 'base_material', role: 'wall', title: 'Отделка стен (₽/м²)' },
+      { slotKey: 'base_floor', category: 'base_material', role: 'floor', title: 'Напольное покрытие (₽/м²)' },
+      { slotKey: 'base_ceiling', category: 'base_material', role: 'ceiling', title: 'Базовый потолок (₽/м²)' }
+    ];
+
+    const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    container.innerHTML = slots.map(sl => {
+      let models = catApi.getModelsByCategory(sl.category, sl.role);
+      if (sl.slotKey === 'diffuser') {
+        const rearModels = models.filter(m => m.renderStyle !== 'pixels');
+        if (rearModels.length > 0) models = rearModels;
+      }
+      const selectedId = state.catalogSelections[sl.slotKey];
+      const curModel = models.find(m => m.id === selectedId) || models[0];
+      if (!curModel) return '';
+      const nrc = catApi.computeNrc(curModel.alpha);
+      const searchUrl = catApi.buildSearchUrl(curModel, 'google');
+      const mainCard = `
+        <div class="catalog-cat-card" data-cat-slot="${sl.slotKey}">
+          <div class="catalog-cat-top">
+            <span>${sl.title}</span>
+            <span style="font-size:0.69rem;color:var(--text-muted);" class="tabular-nums">NRC ${nrc.toFixed(2)} • ${catApi.formatDimsMm(curModel)}</span>
+          </div>
+          <div class="catalog-cat-controls">
+            <select class="styled-select opening-select" data-catalog-select="${sl.slotKey}" aria-label="${sl.title}">
+              ${models.map(m => `<option value="${esc(m.id)}" ${m.id === curModel.id ? 'selected' : ''}>${esc(m.name)} (${catApi.formatRub(m.priceRub)})</option>`).join('')}
+            </select>
+            <input type="number" class="catalog-price-inline tabular-nums" data-catalog-price="${esc(curModel.id)}" min="0" step="50" value="${curModel.priceRub}" title="Редактировать цену (${curModel.unit})" aria-label="Цена ${esc(curModel.name)}">
+            <span style="font-size:0.72rem;color:var(--text-muted);">₽/${curModel.unit}</span>
+          </div>
+          <div class="catalog-meta-line">
+            <span>${esc(curModel.brand)} ${curModel.isReferencePrice ? '(справ.)' : '(своя цена ★)'}</span>
+            <span class="catalog-mini-actions">
+              <button type="button" class="catalog-mini-btn" data-catalog-edit="${esc(curModel.id)}" data-catalog-slot="${sl.slotKey}" title="Редактировать α(f), габариты и ссылку">✎ α/мм</button>
+              <a href="${esc(curModel.shopUrl || searchUrl)}" target="_blank" rel="noopener noreferrer" class="catalog-mini-btn" title="Найти актуальную цену в РФ">Найти ↗</a>
+            </span>
+          </div>
+        </div>`;
+
+      if (sl.slotKey !== 'diffuser') return mainCard;
+
+      const pixelsModel = catApi.getModelById('df_echoton_pixels_600');
+      if (!pixelsModel) return mainCard;
+      const pixelsOn = state.allowedPanelSizes?.diffuserPixels !== false;
+      const lateShownModel = pixelsOn ? pixelsModel : curModel;
+      const lateNrc = catApi.computeNrc(lateShownModel.alpha);
+      const lateSearchUrl = catApi.buildSearchUrl(pixelsModel, 'google');
+      const lateCard = `
+        <div class="catalog-cat-card" data-cat-slot="late_diffuser">
+          <div class="catalog-cat-top">
+            <span>Поздние отражения (дополнение к QRD)</span>
+            <span style="font-size:0.69rem;color:var(--text-muted);" class="tabular-nums">NRC ${lateNrc.toFixed(2)} • ${catApi.formatDimsMm(lateShownModel)}</span>
+          </div>
+          <div class="catalog-cat-controls">
+            <select class="styled-select opening-select" id="catalogLateDiffSelect" aria-label="Диффузор поздних отражений">
+              <option value="pixels" ${pixelsOn ? 'selected' : ''}>${esc(pixelsModel.name)} (${catApi.formatRub(pixelsModel.priceRub)})</option>
+              <option value="same_as_rear" ${!pixelsOn ? 'selected' : ''}>Как тыловой диффузор — ${esc(curModel.name)}</option>
+            </select>
+            ${pixelsOn ? `
+              <input type="number" class="catalog-price-inline tabular-nums" data-catalog-price="${esc(pixelsModel.id)}" min="0" step="50" value="${pixelsModel.priceRub}" title="Редактировать цену (${pixelsModel.unit})" aria-label="Цена ${esc(pixelsModel.name)}">
+              <span style="font-size:0.72rem;color:var(--text-muted);">₽/${pixelsModel.unit}</span>
+            ` : `<span style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">Откл.</span>`}
+          </div>
+          <div class="catalog-meta-line">
+            <span>${pixelsOn ? `${esc(pixelsModel.brand)} ${pixelsModel.isReferencePrice ? '(справ.)' : '(своя цена ★)'}` : 'Используются тыловые QRD Шрёдера'}</span>
+            <span class="catalog-mini-actions">
+              <button type="button" class="catalog-mini-btn" data-catalog-edit="${esc(pixelsModel.id)}" data-catalog-slot="diffuser" title="Редактировать α(f), габариты и ссылку">✎ α/мм</button>
+              <a href="${esc(pixelsModel.shopUrl || lateSearchUrl)}" target="_blank" rel="noopener noreferrer" class="catalog-mini-btn" title="Найти актуальную цену в РФ">Найти ↗</a>
+            </span>
+          </div>
+        </div>`;
+
+      return mainCard + lateCard;
+    }).join('');
+
+    container.querySelectorAll('[data-catalog-select]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        applyCatalogSelectionToState(sel.dataset.catalogSelect, sel.value);
+      });
+    });
+
+    el('catalogLateDiffSelect')?.addEventListener('change', e => {
+      const enablePixels = e.target.value === 'pixels';
+      state.allowedPanelSizes.diffuserPixels = enablePixels;
+      syncControlsFromState();
+      recalculate();
+      showToast(enablePixels
+        ? 'Добавлен 2D-диффузор Echoton Pixels для поздних отражений (в дополнение к QRD Шрёдера)'
+        : '2D-диффузор Echoton Pixels отключён — везде используются тыловые QRD Шрёдера');
+    });
+
+    container.querySelectorAll('[data-catalog-price]').forEach(inp => {
+      inp.addEventListener('change', () => {
+        const val = Math.max(0, Math.round(parseFloat(inp.value) || 0));
+        catApi.saveModelOverride(inp.dataset.catalogPrice, { priceRub: val, isReferencePrice: false });
+        renderCatalogQuickList();
+        recalculate();
+        showToast(`Цена обновлена: ${catApi.formatRub(val)}`);
+      });
+    });
+
+    container.querySelectorAll('[data-catalog-edit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openTechCatalogModal(btn.dataset.catalogEdit);
+      });
+    });
+  }
+
+  function applyCatalogSelectionToState(slotKey, modelId) {
+    const catApi = window.AcousticCatalog;
+    if (!catApi) return;
+    const model = catApi.getModelById(modelId);
+    if (!model) return;
+
+    if (slotKey === 'diffuser' && model.renderStyle === 'pixels') {
+      // Пиксельный 2D-диффузор идёт как дополнение для поздних отражений и не затирает тыловые QRD Шрёдера
+      state.allowedPanelSizes.diffuserPixels = true;
+      const curRear = catApi.getModelById(state.catalogSelections?.diffuser);
+      if (!curRear || curRear.renderStyle === 'pixels') {
+        state.catalogSelections = { ...(state.catalogSelections || {}), diffuser: 'df_qrd7_wood_600' };
+      }
+      syncControlsFromState();
+      recalculate();
+      showToast('2D-диффузор Echoton Pixels включён для поздних отражений (в дополнение к тыловым QRD Шрёдера)');
+      return;
+    }
+
+    state.catalogSelections = { ...(state.catalogSelections || {}), [slotKey]: model.id };
+
+    if (slotKey === 'wall_absorber') {
+      if (model.renderStyle === 'perforated') state.wallType = 'perforated';
+      else if (model.id.includes('pet')) state.wallType = 'pet';
+      else state.wallType = 'broadband';
+    } else if (slotKey === 'base_wall' && model.engineKey && WALL_MATERIALS[model.engineKey]) {
+      state.wallBase = model.engineKey;
+      const geom = getActiveRoomGeometry(state);
+      state.walls = buildWallsFromPolygon(geom.poly, [], state.wallBase, state.screenWallIndex || 0);
+    } else if (slotKey === 'base_floor' && model.engineKey && FLOOR_MATERIALS[model.engineKey]) {
+      state.floorBase = model.engineKey;
+    }
+
+    syncControlsFromState();
+    recalculate();
+    showToast(`Выбрана модель: ${model.name}`);
+  }
+
+  function renderTechModalList() {
+    const listEl = el('techCatModelList');
+    const catApi = window.AcousticCatalog;
+    if (!listEl || !catApi) return;
+    const q = techModalSearch.trim().toLowerCase();
+    const models = catApi.getAllModels().filter(m => {
+      if (techModalFilterCat !== 'all' && m.category !== techModalFilterCat) return false;
+      if (q && !(`${m.name} ${m.brand} ${m.description}`.toLowerCase().includes(q))) return false;
+      return true;
+    });
+
+    if (!models.some(m => m.id === techModalActiveModelId)) {
+      techModalActiveModelId = models[0]?.id || null;
+    }
+
+    const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    listEl.innerHTML = models.length === 0
+      ? `<div style="padding:1rem;font-size:0.8rem;color:var(--text-muted);text-align:center;">Ничего не найдено. Нажмите «+ Новая / DIY» чтобы создать модель.</div>`
+      : models.map(m => {
+          const active = m.id === techModalActiveModelId ? 'is-selected' : '';
+          const tag = m.isCustom ? 'DIY' : (m.isEdited ? 'Изм.' : 'РФ');
+          return `
+            <button type="button" class="tech-model-item ${active}" data-tech-model="${esc(m.id)}">
+              <div style="display:flex;justify-content:space-between;gap:0.4rem;align-items:center;">
+                <strong style="font-size:0.8rem;">${esc(m.name)}</strong>
+                <span class="badge-pill badge-pill--info" style="font-size:0.65rem;">${tag}</span>
+              </div>
+              <div style="font-size:0.71rem;color:var(--text-muted);display:flex;justify-content:space-between;gap:0.4rem;" class="tabular-nums">
+                <span>${esc(m.brand)}</span>
+                <span><strong>${catApi.formatRub(m.priceRub)}</strong> / ${m.unit}</span>
+              </div>
+              <div style="font-size:0.69rem;color:var(--text-muted);" class="tabular-nums">
+                ${catApi.formatDimsMm(m)} • NRC ${catApi.computeNrc(m.alpha).toFixed(2)}
+              </div>
+            </button>`;
+        }).join('');
+
+    listEl.querySelectorAll('[data-tech-model]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        techModalActiveModelId = btn.dataset.techModel;
+        renderTechModalList();
+        populateTechModalEditor(techModalActiveModelId);
+      });
+    });
+
+    if (techModalActiveModelId) populateTechModalEditor(techModalActiveModelId);
+  }
+
+  function populateTechModalEditor(modelId) {
+    const catApi = window.AcousticCatalog;
+    const m = catApi ? catApi.getModelById(modelId) : null;
+    if (!m) return;
+
+    el('techEdHeading').textContent = m.isCustom ? 'Редактор пользовательской / DIY модели' : 'Редактор модели из каталога РФ';
+    el('techEdName').value = m.name;
+    el('techEdBrand').value = m.brand;
+    el('techEdDesc').value = m.description;
+    el('techEdCategory').value = m.category;
+    el('techEdSurfaceRoleWrap').style.display = m.category === 'base_material' ? 'flex' : 'none';
+    el('techEdSurfaceRole').value = m.surfaceRole || 'wall';
+    el('techEdRenderStyle').value = m.renderStyle || 'fabric';
+    el('techEdPrice').value = m.priceRub;
+    el('techEdUnit').value = m.unit;
+    el('techEdPackWrap').style.display = m.unit === 'уп.' ? 'flex' : 'none';
+    el('techEdPackQty').value = m.packQty || 1;
+    el('techEdWeight').value = m.weightKg;
+    el('techEdWidth').value = m.dimensionsMm.width;
+    el('techEdHeight').value = m.dimensionsMm.height;
+    el('techEdDepth').value = m.dimensionsMm.depth;
+    el('techEdMount').value = m.mount || '';
+    el('techEdShopUrl').value = m.shopUrl || '';
+    el('techEdDeleteBtn').style.display = m.isCustom ? 'inline-flex' : 'none';
+    el('techEdResetBtn').style.display = m.isCustom ? 'none' : 'inline-flex';
+    el('techEdRefBadge').textContent = m.isReferencePrice ? 'Справочная цена' : 'Цена изменена ★';
+
+    const alphaGrid = el('techEdAlphaGrid');
+    const alphaNorm = catApi.normalizeAlphaObj(m.alpha);
+    alphaGrid.innerHTML = catApi.OCTAVE_BANDS.map(f => {
+      const val = alphaNorm[f];
+      const barH = Math.max(8, Math.round((val / 1.05) * 100));
+      return `
+        <div class="tech-alpha-cell">
+          <div class="tech-alpha-bar-wrap"><div class="tech-alpha-bar" style="height:${barH}%;"></div></div>
+          <span>${f >= 1000 ? `${f / 1000}k` : f} Гц</span>
+          <input type="number" data-alpha-band="${f}" min="0" max="1.05" step="0.01" value="${val.toFixed(2)}" aria-label="Коэффициент поглощения ${f} Гц">
+        </div>`;
+    }).join('');
+
+    const updateNrcAndLinks = () => {
+      const curAlpha = {};
+      alphaGrid.querySelectorAll('[data-alpha-band]').forEach(inp => {
+        const f = Number(inp.dataset.alphaBand);
+        const v = Math.max(0, Math.min(1.05, parseFloat(inp.value) || 0));
+        curAlpha[f] = v;
+        const bar = inp.closest('.tech-alpha-cell')?.querySelector('.tech-alpha-bar');
+        if (bar) bar.style.height = `${Math.max(8, Math.round((v / 1.05) * 100))}%`;
+      });
+      el('techEdNrcBadge').textContent = `NRC ${catApi.computeNrc(curAlpha).toFixed(2)}`;
+      const mockModel = {
+        name: el('techEdName').value,
+        dimensionsMm: { width: el('techEdWidth').value, height: el('techEdHeight').value, depth: el('techEdDepth').value },
+        searchQuery: m.isCustom ? '' : m.searchQuery
+      };
+      el('techEdSearchGoogle').href = catApi.buildSearchUrl(mockModel, 'google');
+      el('techEdSearchOzon').href = catApi.buildSearchUrl(mockModel, 'ozon');
+      const shopVal = el('techEdShopUrl').value.trim();
+      const openShop = el('techEdOpenShopLink');
+      if (shopVal && /^https?:\/\//i.test(shopVal)) {
+        openShop.href = shopVal;
+        openShop.style.display = 'inline-flex';
+      } else {
+        openShop.style.display = 'none';
+      }
+    };
+
+    alphaGrid.querySelectorAll('[data-alpha-band]').forEach(inp => inp.addEventListener('input', updateNrcAndLinks));
+    el('techEdShopUrl').addEventListener('input', updateNrcAndLinks);
+    updateNrcAndLinks();
+  }
+
+  function readTechEditorPayload() {
+    const catApi = window.AcousticCatalog;
+    const alpha = {};
+    el('techEdAlphaGrid').querySelectorAll('[data-alpha-band]').forEach(inp => {
+      alpha[inp.dataset.alphaBand] = Math.max(0, Math.min(1.05, parseFloat(inp.value) || 0));
+    });
+    const cat = el('techEdCategory').value;
+    return {
+      name: el('techEdName').value,
+      brand: el('techEdBrand').value,
+      description: el('techEdDesc').value,
+      category: cat,
+      surfaceRole: cat === 'base_material' ? el('techEdSurfaceRole').value : undefined,
+      renderStyle: el('techEdRenderStyle').value,
+      priceRub: Math.max(0, Math.round(parseFloat(el('techEdPrice').value) || 0)),
+      unit: el('techEdUnit').value,
+      packQty: Math.max(1, parseInt(el('techEdPackQty').value, 10) || 1),
+      weightKg: Math.max(0.1, parseFloat(el('techEdWeight').value) || 5.0),
+      dimensionsMm: {
+        width: Math.max(100, parseInt(el('techEdWidth').value, 10) || 600),
+        height: Math.max(100, parseInt(el('techEdHeight').value, 10) || 1200),
+        depth: Math.max(5, parseInt(el('techEdDepth').value, 10) || 50)
+      },
+      mount: el('techEdMount').value,
+      shopUrl: el('techEdShopUrl').value.trim(),
+      alpha: catApi.normalizeAlphaObj(alpha)
+    };
+  }
+
+  function openTechCatalogModal(focusModelId = null) {
+    const modal = el('techCatalogModal');
+    const catApi = window.AcousticCatalog;
+    if (!modal || !catApi) return;
+    if (focusModelId) {
+      const m = catApi.getModelById(focusModelId);
+      if (m) {
+        techModalFilterCat = m.category;
+        techModalActiveModelId = m.id;
+      }
+    }
+    el('techCatFilterGroup')?.querySelectorAll('[data-tech-cat]').forEach(b => {
+      b.classList.toggle('is-active', b.dataset.techCat === techModalFilterCat);
+    });
+    modal.hidden = false;
+    modal.classList.add('is-open');
+    renderTechModalList();
+    el('closeTechCatalogBtn')?.focus();
+  }
+
+  function closeTechCatalogModal() {
+    const modal = el('techCatalogModal');
+    if (!modal) return;
+    modal.classList.remove('is-open');
+    modal.hidden = true;
+  }
+
+  function exportEstimateCsv() {
+    const est = state._lastEstimate;
+    const catApi = window.AcousticCatalog;
+    if (!est || !catApi) return;
+    const escCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const header = ['Раздел', 'Модель', 'Производитель / Тип', 'Зона монтажа', 'Габариты', 'Кол-во', 'Ед.', 'Площадь (м²)', 'Масса (кг)', 'Цена за ед. (₽)', 'Сумма (₽)', 'Ссылка'];
+    const rows = [
+      ...est.acousticRows.map(r => ['Акустика', r.name, r.brand, r.zone, r.dims, r.displayQty, r.unitLabel, r.area.toFixed(2), r.weight.toFixed(1), r.unitPriceRub, r.totalRub, r.model?.shopUrl || '']),
+      ...est.baseRows.map(r => ['Отделка зала', r.name, r.brand, r.zone, r.dims, r.displayQty, r.unitLabel, r.area.toFixed(2), r.weight.toFixed(1), r.unitPriceRub, r.totalRub, r.model?.shopUrl || '']),
+      ['ИТОГО', `Кинозал ${state.atmosLayout}`, '', `${state.L.toFixed(1)}×${state.W.toFixed(1)}×${state.H.toFixed(1)} м`, '', '', '', '', '', '', est.totalRub, '']
+    ];
+    const csv = '\uFEFF' + [header, ...rows].map(line => line.map(escCsv).join(';')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `smeta-atmos-${state.L.toFixed(1)}x${state.W.toFixed(1)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Смета выгружена в ${a.download}`);
+  }
+
   function copySpecification() {
     const sim = state.simResult;
     if (!sim) return;
@@ -1991,27 +3386,41 @@ const UIController = (() => {
     const panelLines = (state._panelSchedule || []).map(p =>
       `  • ${p.id.padEnd(6)} | ${p.surfaceName.padEnd(14)} | ${p.horizText} | ${p.vertText} | Крепёж: ${p.mountText}`
     );
+    const placedLateCnt = sim.panels3D.filter(p => p.kind === 'diffuser' && p.lateRole).length;
+    const placedRearCnt = sim.panels3D.filter(p => p.kind === 'diffuser' && p.zoneRole === 'rear_qrd').length;
+    const isPolySpec = state.roomShapeMode === 'polygon' && sim.geom;
+    const roomDesc = isPolySpec
+      ? `Полигон ${sim.geom.walls.length} стен (${sim.geom.areaFloor.toFixed(1)} м² × ${state.H.toFixed(1)} м, V = ${sim.V.toFixed(1)} м³)`
+      : `${state.L.toFixed(1)} × ${state.W.toFixed(1)} × ${state.H.toFixed(1)} м (V = ${sim.V.toFixed(1)} м³)`;
     const lines = [
       `ТЕХНИЧЕСКОЕ ЗАДАНИЕ — DOLBY ATMOS 3D ПРОЕКТ (ACOUSTIC.LAB)`,
-      `Формат: ${state.atmosLayout} (${state.subCount} LFE) | Зал: ${state.L.toFixed(1)} × ${state.W.toFixed(1)} × ${state.H.toFixed(1)} м (V = ${sim.V.toFixed(1)} м³)`,
+      `Формат: ${state.atmosLayout} (${state.subCount} LFE) | Зал: ${roomDesc}`,
       `Позиция слушателя MLP: X = ${state.mlp.x.toFixed(2)} м, Z = ${state.mlp.z.toFixed(2)} м, Высота ушей = ${(state.mlp.y + state.H / 2).toFixed(2)} м`,
       `RT60 (500–2k Гц): ${sim.rtMidRaw.toFixed(2)} с -> ${sim.rtMidTreated.toFixed(2)} с (Допуск: ${sim.targetMidMin.toFixed(2)}–${sim.targetMidMax.toFixed(2)} с)`,
       sim.openings && sim.openings.length > 0 ? `Звукоизоляция стен (с учётом проёмов): ~${sim.rwEff.toFixed(1)} дБ (−${sim.rwDrop.toFixed(1)} дБ)` : null,
       ...(sim.openings && sim.openings.length > 0 ? [
         `--------------------------------------------------`,
         `ОКНА И ДВЕРИ ЗАЛА:`,
-        ...sim.openings.map((op, i) => `  • #${i + 1} ${op.spec.name} | Стена: ${op.wall} | ${op.width.toFixed(2)}×${op.height.toFixed(2)} м | Отступ: ${op.offset.toFixed(2)} м | Низ: ${op.sill.toFixed(2)} м${op.kind === 'door' ? ` | Откр.: ${op.swing}` : ''}`)
+        ...sim.openings.map((op, i) => `  • #${i + 1} ${op.spec.name} | Стена: #${op.wallIndex + 1} (${op.wall}) | ${op.width.toFixed(2)}×${op.height.toFixed(2)} м | Отступ: ${op.offset.toFixed(2)} м | Низ: ${op.sill.toFixed(2)} м${op.kind === 'door' ? ` | Откр.: ${op.swing}` : ''}`)
       ] : []),
       `--------------------------------------------------`,
       `КАЛИБРОВКА КАНАЛОВ DOLBY ATMOS:`,
       ...chLines,
       `--------------------------------------------------`,
-      `ВЕДОМОСТЬ МАТЕРИАЛОВ:`,
-      state.wallPanels > 0 ? `  • ${ACOUSTIC_PRODUCTS[state.wallType].name}: ${sim.panels3D.filter(p => p.kind === 'wall').length} шт. (${sim.effWallPanelArea.toFixed(2)} м² — в т.ч. адаптивные модули по таблице ниже)` : null,
-      state.lateDiffusers > 0 ? `  • Рассеиватель QRD-7 (поздние отражения): ${state.lateDiffusers} шт. (${(state.lateDiffusers * 0.36).toFixed(2)} м²)` : null,
-      state.clouds > 0 ? `  • ${ACOUSTIC_PRODUCTS.cloud.name}: ${sim.panels3D.filter(p => p.kind === 'cloud').length} шт. (${sim.effCloudArea.toFixed(2)} м²)` : null,
-      state.traps > 0 ? `  • ${ACOUSTIC_PRODUCTS.basstrap.name}: ${sim.panels3D.filter(p => p.kind === 'basstrap').length} шт. (${sim.effTrapArea.toFixed(2)} м² — в т.ч. половинки по таблице)` : null,
-      state.diffusers > 0 ? `  • ${ACOUSTIC_PRODUCTS.diffuser.name}: ${state.diffusers} шт. (${(state.diffusers * 0.36).toFixed(2)} м²)` : null,
+      `ВЕДОМОСТЬ МАТЕРИАЛОВ И СМЕТА (РФ):`,
+      ...(state._lastEstimate
+        ? [
+            ...state._lastEstimate.acousticRows.map(r => `  • ${r.name}: ${r.displayQty} ${r.unitLabel} (${r.area.toFixed(2)} м²) × ${r.unitPriceRub.toLocaleString('ru-RU')} ₽ = ${r.totalRub.toLocaleString('ru-RU')} ₽`),
+            ...state._lastEstimate.baseRows.map(r => `  • [Отделка] ${r.name}: ${r.displayQty} ${r.unitLabel} × ${r.unitPriceRub.toLocaleString('ru-RU')} ₽ = ${r.totalRub.toLocaleString('ru-RU')} ₽`),
+            `  ИТОГО СМЕТА: ${state._lastEstimate.totalRub.toLocaleString('ru-RU')} ₽ (Акустика: ${state._lastEstimate.acousticSubtotalRub.toLocaleString('ru-RU')} ₽, Отделка: ${state._lastEstimate.baseSubtotalRub.toLocaleString('ru-RU')} ₽)`
+          ]
+        : [
+            state.wallPanels > 0 ? `  • ${ACOUSTIC_PRODUCTS[state.wallType].name}: ${sim.panels3D.filter(p => p.kind === 'wall').length} шт. (${sim.effWallPanelArea.toFixed(2)} м²)` : null,
+            placedLateCnt > 0 ? `  • Рассеиватель QRD-7: ${placedLateCnt} шт.` : null,
+            state.clouds > 0 ? `  • ${ACOUSTIC_PRODUCTS.cloud.name}: ${sim.panels3D.filter(p => p.kind === 'cloud').length} шт.` : null,
+            state.traps > 0 ? `  • ${ACOUSTIC_PRODUCTS.basstrap.name}: ${sim.panels3D.filter(p => p.kind === 'basstrap').length} шт.` : null,
+            placedRearCnt > 0 ? `  • ${ACOUSTIC_PRODUCTS.diffuser.name}: ${placedRearCnt} шт.` : null
+          ]),
       `--------------------------------------------------`,
       `КООРДИНАТЫ МОНТАЖА ПАНЕЛЕЙ И ТОЧКИ КРЕПЛЕНИЯ (мм):`,
       ...(panelLines.length ? panelLines : ['  • Панели не установлены'])
@@ -2049,8 +3458,11 @@ const UIController = (() => {
         el('tabRoom').classList.toggle('is-active', tab === 'room');
         el('tabSpeakers').classList.toggle('is-active', tab === 'speakers');
         el('tabMaterials').classList.toggle('is-active', tab === 'materials');
+        el('tabCatalog')?.classList.toggle('is-active', tab === 'catalog');
         if (tab === 'materials') {
           requestAnimationFrame(() => ChartsController.refreshMiniRt60());
+        } else if (tab === 'catalog') {
+          renderCatalogQuickList();
         }
       });
     });
@@ -2079,10 +3491,11 @@ const UIController = (() => {
       recalculate();
     });
     const syncFrontLcrToScreen = () => {
+      const geom = getActiveRoomGeometry(state);
       const coords = computeDolbyCoordsFromMlp({ ...state, badPositions: false }, state.mlp);
       ['L', 'C', 'R'].forEach(id => {
         if (state.speakers[id] && coords[id]) {
-          state.speakers[id] = { id, ...clampNodeToRoom(coords[id], DOLBY_SPECS[id].role, state.L, state.W, state.H) };
+          state.speakers[id] = { id, ...clampNodeToRoom(coords[id], DOLBY_SPECS[id].role, state.L, state.W, state.H, geom.poly) };
         }
       });
     };
@@ -2116,18 +3529,130 @@ const UIController = (() => {
           : 'Baffle Wall отключена: активирована защита от SBIR на передней стене');
       });
     }
-    el('ctrlWallBase').addEventListener('change', e => { state.wallBase = e.target.value; recalculate(); });
-    el('ctrlFloorBase').addEventListener('change', e => { state.floorBase = e.target.value; recalculate(); });
+    el('ctrlWallBase').addEventListener('change', e => {
+      state.wallBase = e.target.value;
+      if (window.AcousticCatalog?.WALL_BASE_TO_MODEL[state.wallBase]) {
+        state.catalogSelections.base_wall = window.AcousticCatalog.WALL_BASE_TO_MODEL[state.wallBase];
+      }
+      const geom = getActiveRoomGeometry(state);
+      state.walls = buildWallsFromPolygon(geom.poly, [], state.wallBase, state.screenWallIndex || 0);
+      if (state.roomShapeMode === 'polygon') {
+        renderPolyWallsList(getActiveRoomGeometry(state));
+      }
+      renderCatalogQuickList();
+      recalculate();
+    });
+    el('ctrlFloorBase').addEventListener('change', e => {
+      state.floorBase = e.target.value;
+      if (window.AcousticCatalog?.FLOOR_BASE_TO_MODEL[state.floorBase]) {
+        state.catalogSelections.base_floor = window.AcousticCatalog.FLOOR_BASE_TO_MODEL[state.floorBase];
+      }
+      renderCatalogQuickList();
+      recalculate();
+    });
+
+    if (el('ctrlRoomShapeMode')) {
+      el('ctrlRoomShapeMode').addEventListener('change', e => {
+        if (e.target.value === 'polygon') {
+          if (!Array.isArray(state.polygon) || state.polygon.length < 3) {
+            state.polygon = rectToPolygon(state.L, state.W);
+          }
+          state.roomShapeMode = 'polygon';
+          state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, state.screenWallIndex || 0);
+        } else {
+          state.roomShapeMode = 'rectangular';
+          state.polygon = rectToPolygon(state.L, state.W);
+          state.screenWallIndex = 0;
+          state.walls = buildWallsFromPolygon(state.polygon, [], state.wallBase, 0);
+        }
+        syncControlsFromState();
+        recalculate();
+      });
+    }
+
+    if (el('openFloorplanImporterBtn')) {
+      el('openFloorplanImporterBtn').addEventListener('click', () => {
+        const mod = window.RoomFloorplanImporter;
+        if (!mod || typeof mod.openFloorplanImporter !== 'function') {
+          showToast('Модуль редактора плана ещё загружается...');
+          return;
+        }
+        mod.openFloorplanImporter(
+          {
+            polygon: state.polygon,
+            screenWallIndex: state.screenWallIndex,
+            H: state.H
+          },
+          payload => {
+            state.roomShapeMode = 'polygon';
+            state.polygon = normalizePolygonOrientation(payload.polygon);
+            state.screenWallIndex = payload.screenWallIndex || 0;
+            state.H = payload.H;
+            state.L = payload.L;
+            state.W = payload.W;
+            state.walls = buildWallsFromPolygon(state.polygon, [], state.wallBase, state.screenWallIndex);
+            state.openings = [];
+            state._fdtdModalCache = null;
+            enforceSeatingConstraints(state);
+            generateStandardDolbyPositions(state);
+            syncControlsFromState();
+            recalculate();
+            window.Viewport3D?.triggerPulse?.();
+            showToast(`Применён полигон (${state.walls.length} стен, H = ${state.H.toFixed(2)} м)`);
+          }
+        );
+      });
+    }
+
+    window.addEventListener('acoustic-fdtd-ready', () => {
+      if (state.roomShapeMode === 'polygon') recalculate();
+    });
+
+    const OPENINGS_COLLAPSED_KEY = 'acoustic_atmos_openings_collapsed_v1';
+    const ROOM_SHAPE_COLLAPSED_KEY = 'acoustic_atmos_room_shape_collapsed_v1';
+
+    try {
+      const opSaved = localStorage.getItem(OPENINGS_COLLAPSED_KEY);
+      if (opSaved === '1') {
+        setDeckGroupCollapsed('openingsGroup', 'toggleOpeningsGroupBtn', true, null);
+      }
+      const rsSaved = localStorage.getItem(ROOM_SHAPE_COLLAPSED_KEY);
+      if (rsSaved === '1') {
+        setDeckGroupCollapsed('roomShapeGroup', 'toggleRoomShapeGroupBtn', true, null);
+        updateRoomShapeBadge();
+      }
+    } catch (_) {}
+
+    if (el('toggleOpeningsGroupBtn')) {
+      el('toggleOpeningsGroupBtn').addEventListener('click', () => {
+        const groupEl = el('openingsGroup');
+        const nextCollapsed = !groupEl?.classList.contains('is-collapsed');
+        setDeckGroupCollapsed('openingsGroup', 'toggleOpeningsGroupBtn', nextCollapsed, OPENINGS_COLLAPSED_KEY);
+      });
+    }
+
+    if (el('toggleRoomShapeGroupBtn')) {
+      el('toggleRoomShapeGroupBtn').addEventListener('click', () => {
+        const groupEl = el('roomShapeGroup');
+        const nextCollapsed = !groupEl?.classList.contains('is-collapsed');
+        setDeckGroupCollapsed('roomShapeGroup', 'toggleRoomShapeGroupBtn', nextCollapsed, ROOM_SHAPE_COLLAPSED_KEY);
+        updateRoomShapeBadge();
+      });
+    }
 
     const addOpening = kind => {
       const isDoor = kind === 'door';
-      const defaultWall = isDoor ? 'rear' : 'left';
-      const span = (defaultWall === 'left' || defaultWall === 'right') ? state.L : state.W;
+      const geom = getActiveRoomGeometry(state);
+      const targetWallIdx = isDoor ? Math.min(geom.walls.length - 1, 2) : Math.min(geom.walls.length - 1, 3);
+      const wObj = geom.walls[targetWallIdx] || geom.walls[0];
+      const defaultWall = wObj.legacyWall || `wall_${targetWallIdx}`;
+      const span = wObj.length;
       const newOp = {
         id: `op_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         kind,
         subtype: isDoor ? 'door_hollow' : 'window_std',
         wall: defaultWall,
+        wallIndex: targetWallIdx,
         offset: Number((span * 0.5).toFixed(1)),
         width: isDoor ? 0.9 : 1.5,
         height: isDoor ? Math.min(2.1, Number((state.H - 0.15).toFixed(1))) : Math.min(1.5, Number((state.H - 0.95).toFixed(1))),
@@ -2136,6 +3661,7 @@ const UIController = (() => {
       };
       state.openings = [...(state.openings || []), newOp];
       selectedOpeningId = newOp.id;
+      setDeckGroupCollapsed('openingsGroup', 'toggleOpeningsGroupBtn', false, OPENINGS_COLLAPSED_KEY);
       renderOpeningsList();
       recalculate();
       showToast(isDoor ? 'Добавлена дверь — проверены углы, АС и зона открывания' : 'Добавлено окно — учтено в Эйринге и раскладке панелей');
@@ -2147,6 +3673,10 @@ const UIController = (() => {
       const key = idx === 0 ? 'L' : (idx === 1 ? 'W' : 'H');
       el(id).addEventListener('input', e => {
         state[key] = parseFloat(e.target.value);
+        if (state.roomShapeMode !== 'polygon' && (key === 'L' || key === 'W')) {
+          state.polygon = rectToPolygon(state.L, state.W);
+          state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, state.screenWallIndex || 0);
+        }
         syncSliderFill(e.target);
         if (enforceSeatingConstraints(state)) {
           syncControlsFromState();
@@ -2155,7 +3685,8 @@ const UIController = (() => {
           syncControlsFromState();
         }
         ensureActiveSpeakersMatchConfig();
-        document.querySelectorAll('.preset-btn[data-preset]').forEach(b => b.classList.remove('is-active'));
+        state.activePreset = '';
+        if (el('presetSelect')) el('presetSelect').value = '';
         recalculate();
       });
     });
@@ -2176,8 +3707,12 @@ const UIController = (() => {
     document.querySelectorAll('#wallPanelTypeGroup .mat-pill').forEach(btn => {
       btn.addEventListener('click', () => {
         state.wallType = btn.dataset.mat;
+        if (window.AcousticCatalog?.WALL_TYPE_TO_MODEL[state.wallType]) {
+          state.catalogSelections.wall_absorber = window.AcousticCatalog.WALL_TYPE_TO_MODEL[state.wallType];
+        }
         document.querySelectorAll('#wallPanelTypeGroup .mat-pill').forEach(b => b.classList.remove('is-active'));
         btn.classList.add('is-active');
+        renderCatalogQuickList();
         recalculate();
       });
     });
@@ -2186,6 +3721,15 @@ const UIController = (() => {
       chk.addEventListener('change', () => {
         const key = chk.dataset.panelSize;
         state.allowedPanelSizes[key] = chk.checked;
+        if (key === 'diffuserPixels') {
+          if (window.AcousticCatalog && state.catalogSelections?.diffuser === 'df_echoton_pixels_600') {
+            state.catalogSelections.diffuser = 'df_qrd7_wood_600';
+          }
+          renderCatalogQuickList();
+          showToast(chk.checked
+            ? 'Добавлен 2D-диффузор Echoton Pixels для поздних отражений (в дополнение к тыловым Шрёдера QRD)'
+            : '2D-диффузор Echoton Pixels отключён — везде используются тыловые Шрёдера QRD');
+        }
         const chip = chk.closest('.panel-size-chip');
         if (chip) chip.classList.toggle('is-checked', chk.checked);
         if (key === 'wallHoriz') {
@@ -2195,13 +3739,221 @@ const UIController = (() => {
       });
     });
 
+    el('ctrlAutoThickness')?.addEventListener('click', () => {
+      state.autoThickness = !(state.autoThickness !== false);
+      syncControlsFromState();
+      recalculate();
+      showToast(state.autoThickness
+        ? 'Авто-толщина включена: SBIR/тыл ≥ 100 мм, стандартные отражения 50 мм'
+        : 'Авто-толщина отключена: используется единая модель из каталога');
+    });
+
+    el('restoreHiddenPanelsBtn')?.addEventListener('click', () => {
+      const ov = state.panelOverrides || {};
+      Object.keys(ov).forEach(k => {
+        if (ov[k]?.hidden) {
+          if (ov[k].modelId) delete ov[k].hidden;
+          else delete ov[k];
+        }
+      });
+      syncControlsFromState();
+      recalculate();
+      showToast('Скрытые панели восстановлены');
+    });
+
+    el('resetAllPanelOverridesBtn')?.addEventListener('click', () => {
+      state.panelOverrides = {};
+      closePanel3DInspector();
+      syncControlsFromState();
+      recalculate();
+      showToast('Все ручные замены панелей сброшены к авто-подбору');
+    });
+
+    el('p3dCloseBtn')?.addEventListener('click', closePanel3DInspector);
+
+    el('p3dModelSelect')?.addEventListener('change', e => {
+      if (!activePanelMeta) return;
+      const newModelId = e.target.value;
+      const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+      if (!state.panelOverrides) state.panelOverrides = {};
+      ids.forEach(pid => {
+        state.panelOverrides[pid] = { modelId: newModelId, locked: true };
+      });
+      syncControlsFromState();
+      recalculate();
+      const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
+      if (updated) renderPanel3DInspector({ ...activePanelMeta, ...updated });
+      showToast('Модель объекта заменена и учтена в RT60 и смете');
+    });
+
+    el('p3dApplyZoneBtn')?.addEventListener('click', () => {
+      if (!activePanelMeta) return;
+      const newModelId = el('p3dModelSelect').value;
+      const targetRole = activePanelMeta.zoneRole;
+      const sameZonePanels = (state.simResult?.panels3D || []).filter(p => p.zoneRole === targetRole);
+      if (!state.panelOverrides) state.panelOverrides = {};
+      sameZonePanels.forEach(p => {
+        state.panelOverrides[p.panelId] = { modelId: newModelId, locked: true };
+      });
+      syncControlsFromState();
+      recalculate();
+      const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
+      if (updated) renderPanel3DInspector({ ...activePanelMeta, ...updated });
+      showToast(`Применено ко всем в зоне (${sameZonePanels.length} шт.)`);
+    });
+
+    el('p3dResetBtn')?.addEventListener('click', () => {
+      if (!activePanelMeta || !state.panelOverrides) return;
+      const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+      ids.forEach(pid => delete state.panelOverrides[pid]);
+      syncControlsFromState();
+      recalculate();
+      const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
+      if (updated) renderPanel3DInspector({ ...activePanelMeta, ...updated });
+      showToast('Восстановлен авто-подбор для выбранного объекта');
+    });
+
+    el('p3dHideBtn')?.addEventListener('click', () => {
+      if (!activePanelMeta) return;
+      const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+      if (!state.panelOverrides) state.panelOverrides = {};
+      ids.forEach(pid => {
+        state.panelOverrides[pid] = { ...(state.panelOverrides[pid] || {}), hidden: true, locked: true };
+      });
+      closePanel3DInspector();
+      syncControlsFromState();
+      recalculate();
+      showToast('Объект скрыт из расчёта и 3D-сцены');
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && state.selectedPanelId && !el('techCatalogModal')?.classList.contains('is-open')) {
+        closePanel3DInspector();
+      }
+    });
+
+    // Обработчики каталога моделей РФ, бюджета и технического модального окна
+    el('ctrlIncludeBaseEstimate')?.addEventListener('click', () => {
+      state.includeBaseInEstimate = !(state.includeBaseInEstimate !== false);
+      el('ctrlIncludeBaseEstimate').setAttribute('aria-checked', String(state.includeBaseInEstimate));
+      recalculate();
+    });
+    el('topBudgetOpenCatalogBtn')?.addEventListener('click', () => {
+      document.querySelector('.deck-tab-btn[data-tab="catalog"]')?.click();
+    });
+    el('topBudgetEditBtn')?.addEventListener('click', () => openTechCatalogModal());
+    el('openTechCatalogBtn')?.addEventListener('click', () => openTechCatalogModal());
+    el('openCatalogFromSpecBtn')?.addEventListener('click', () => openTechCatalogModal());
+    el('exportCsvSpecBtn')?.addEventListener('click', exportEstimateCsv);
+    el('closeTechCatalogBtn')?.addEventListener('click', closeTechCatalogModal);
+    el('techCatalogModal')?.addEventListener('click', e => {
+      if (e.target === el('techCatalogModal')) closeTechCatalogModal();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && el('techCatalogModal')?.classList.contains('is-open')) {
+        closeTechCatalogModal();
+      }
+    });
+
+    el('techCatFilterGroup')?.addEventListener('click', e => {
+      const btn = e.target.closest('[data-tech-cat]');
+      if (!btn) return;
+      techModalFilterCat = btn.dataset.techCat;
+      el('techCatFilterGroup').querySelectorAll('[data-tech-cat]').forEach(b => b.classList.toggle('is-active', b === btn));
+      renderTechModalList();
+    });
+    el('techCatSearchInput')?.addEventListener('input', e => {
+      techModalSearch = e.target.value || '';
+      renderTechModalList();
+    });
+    el('techEdCategory')?.addEventListener('change', e => {
+      el('techEdSurfaceRoleWrap').style.display = e.target.value === 'base_material' ? 'flex' : 'none';
+    });
+    el('techEdUnit')?.addEventListener('change', e => {
+      el('techEdPackWrap').style.display = e.target.value === 'уп.' ? 'flex' : 'none';
+    });
+
+    const createDiyAndOpen = () => {
+      const catApi = window.AcousticCatalog;
+      if (!catApi) return;
+      const defaultCat = (techModalFilterCat && techModalFilterCat !== 'all') ? techModalFilterCat : 'wall_absorber';
+      const created = catApi.addCustomModel({
+        category: defaultCat,
+        surfaceRole: defaultCat === 'base_material' ? 'wall' : undefined,
+        name: 'Своя / DIY модель',
+        brand: 'DIY (Своими руками, РФ)',
+        description: 'Пользовательская конструкция (задайте размеры, α(f) и цену)',
+        dimensionsMm: defaultCat === 'ceiling_cloud' ? { width: 1200, height: 1200, depth: 80 } : { width: 600, height: 1200, depth: 100 },
+        weightKg: 7.5,
+        mount: 'Пользовательский крепёж',
+        unit: defaultCat === 'base_material' ? 'м²' : 'шт',
+        priceRub: 2500,
+        alpha: { 63: 0.25, 125: 0.52, 250: 0.80, 500: 0.92, 1000: 0.95, 2000: 0.92, 4000: 0.88, 8000: 0.84 }
+      });
+      openTechCatalogModal(created.id);
+      renderCatalogQuickList();
+      showToast('Создана новая DIY-модель — задайте α(f), размеры и цену');
+    };
+    el('addCustomDiyModelBtn')?.addEventListener('click', createDiyAndOpen);
+    el('techCatNewModelBtn')?.addEventListener('click', createDiyAndOpen);
+
+    const commitTechEditor = useInProject => {
+      const catApi = window.AcousticCatalog;
+      if (!catApi || !techModalActiveModelId) return;
+      const patch = readTechEditorPayload();
+      const updated = catApi.saveModelOverride(techModalActiveModelId, patch);
+      if (!updated) return;
+      if (useInProject) {
+        const slotKey = updated.category === 'base_material'
+          ? `base_${updated.surfaceRole || 'wall'}`
+          : updated.category;
+        applyCatalogSelectionToState(slotKey, updated.id);
+      } else {
+        renderCatalogQuickList();
+        recalculate();
+      }
+      renderTechModalList();
+      showToast(useInProject ? `Сохранено и применено: ${updated.name}` : `Параметры сохранены: ${updated.name}`);
+    };
+    el('techCatEditorForm')?.addEventListener('submit', e => {
+      e.preventDefault();
+      commitTechEditor(false);
+    });
+    el('techEdSaveUseBtn')?.addEventListener('click', () => commitTechEditor(true));
+    el('techEdResetBtn')?.addEventListener('click', () => {
+      const catApi = window.AcousticCatalog;
+      if (!catApi || !techModalActiveModelId) return;
+      catApi.resetModelOverride(techModalActiveModelId);
+      renderTechModalList();
+      renderCatalogQuickList();
+      recalculate();
+      showToast('Параметры модели сброшены к заводским');
+    });
+    el('techEdDeleteBtn')?.addEventListener('click', () => {
+      const catApi = window.AcousticCatalog;
+      if (!catApi || !techModalActiveModelId) return;
+      const deletedId = techModalActiveModelId;
+      if (catApi.deleteCustomModel(deletedId)) {
+        state.catalogSelections = catApi.resolveSelections(state.catalogSelections);
+        techModalActiveModelId = null;
+        renderTechModalList();
+        renderCatalogQuickList();
+        recalculate();
+        showToast('Пользовательская DIY-модель удалена');
+      }
+    });
+
     const bindNodeAxis = (id, axis) => {
       el(id).addEventListener('input', e => {
         const val = parseFloat(e.target.value);
         const target = state.selectedNodeId === 'MLP' ? state.mlp : state.speakers[state.selectedNodeId];
         if (!target) return;
-        if (axis === 'y') target.y = val - state.H / 2;
-        else target[axis] = val;
+        const nextPt = { ...target };
+        if (axis === 'y') nextPt.y = val - state.H / 2;
+        else nextPt[axis] = val;
+        const role = state.selectedNodeId === 'MLP' ? 'mlp' : (DOLBY_SPECS[state.selectedNodeId]?.role || 'bed');
+        const geom = getActiveRoomGeometry(state);
+        Object.assign(target, clampNodeToRoom(nextPt, role, state.L, state.W, state.H, geom.isPoly ? geom.poly : null));
         syncSliderFill(e.target);
         recalculate();
       });
@@ -2213,26 +3965,46 @@ const UIController = (() => {
     document.querySelectorAll('[data-mlp-preset]').forEach(btn => {
       btn.addEventListener('click', () => {
         const p = btn.dataset.mlpPreset;
-        const { L, H } = state;
+        const { L, W, H } = state;
+        const geom = getActiveRoomGeometry(state);
+        const scrWall = geom.walls[geom.screenWallIndex] || geom.walls[0];
+        const depthAtCenter = geom.isPoly
+          ? rayPolygonDistance2D(scrWall.mid.x + scrWall.normal.x * 0.15, scrWall.mid.z + scrWall.normal.z * 0.15, scrWall.normal.x, scrWall.normal.z, geom.poly) + 0.15
+          : L;
+
         if (p === 'rule38') {
-          state.mlp = { x: L * 0.12, y: -H / 2 + 1.12, z: 0 };
+          const cand = geom.isPoly
+            ? { x: scrWall.mid.x + scrWall.normal.x * (depthAtCenter * 0.62), y: -H / 2 + 1.12, z: scrWall.mid.z + scrWall.normal.z * (depthAtCenter * 0.62) }
+            : { x: L * 0.12, y: -H / 2 + 1.12, z: 0 };
+          state.mlp = clampNodeToRoom(cand, 'mlp', L, W, H, geom.poly);
+          if (geom.isPoly && !isScreenVisibleFromPoint(state.mlp, state, geom)) {
+            state.mlp = clampNodeToRoom(findBestVisibleMlpInPolygon(state, geom), 'mlp', L, W, H, geom.poly);
+          }
           showToast('MLP: золотое правило 38% длины от тыла');
         } else if (p === 'thx45') {
           const { scrW } = getScreenDimensions(state);
-          const targetDist = scrW / (2 * Math.tan(22.5 * Math.PI / 180));
-          state.mlp = { x: Math.min(L / 2 - 0.8, -L / 2 + targetDist), y: -H / 2 + 1.12, z: 0 };
+          const targetDist = Math.min(depthAtCenter - 0.75, scrW / (2 * Math.tan(22.5 * Math.PI / 180)));
+          const cand = geom.isPoly
+            ? { x: scrWall.mid.x + scrWall.normal.x * targetDist, y: -H / 2 + 1.12, z: scrWall.mid.z + scrWall.normal.z * targetDist }
+            : { x: Math.min(L / 2 - 0.8, -L / 2 + targetDist), y: -H / 2 + 1.12, z: 0 };
+          state.mlp = clampNodeToRoom(cand, 'mlp', L, W, H, geom.poly);
           showToast('MLP: угол просмотра THX 45° от экрана');
         } else if (p === 'row2') {
           if (!canFitSecondRow(state)) {
-            showToast('Зал слишком мал (L < 4.6 м) — 2-й ряд недоступен');
+            showToast('Зал слишком мал — 2-й ряд недоступен');
             return;
           }
           state.seatingRows = 2;
           el('ctrlSeatingRows').value = '2';
-          state.mlp = { x: Math.min(L / 2 - 0.65, L * 0.12 + 1.25), y: -H / 2 + 1.44, z: 0 };
+          const distRow2 = Math.min(depthAtCenter - 0.65, depthAtCenter * 0.62 + 1.25);
+          const cand = geom.isPoly
+            ? { x: scrWall.mid.x + scrWall.normal.x * distRow2, y: -H / 2 + 1.44, z: scrWall.mid.z + scrWall.normal.z * distRow2 }
+            : { x: Math.min(L / 2 - 0.65, L * 0.12 + 1.25), y: -H / 2 + 1.44, z: 0 };
+          state.mlp = clampNodeToRoom(cand, 'mlp', L, W, H, geom.poly);
           showToast('MLP переключён на 2-й ряд на подиуме (+0.32 м)');
         } else if (p === 'centerBad') {
-          state.mlp = { x: 0, y: -H / 2 + 1.12, z: 0 };
+          const centroid = geom.isPoly ? getPolygonCentroid(geom.poly) : { x: 0, z: 0 };
+          state.mlp = clampNodeToRoom({ x: centroid.x, y: -H / 2 + 1.12, z: centroid.z }, 'mlp', L, W, H, geom.poly);
           showToast('Тест: центр комнаты — максимальный провал баса!');
         }
         state.selectedNodeId = 'MLP';
@@ -2241,21 +4013,30 @@ const UIController = (() => {
     });
 
     el('resetDolbyLayoutBtn').addEventListener('click', () => {
-      state.mlp = clampNodeToRoom(state.mlp, 'mlp', state.L, state.W, state.H);
-      state.screenDiag = getOptimalScreenDiagForMlp(state.mlp.x, state.L, state.W, state.H);
+      const geom = getActiveRoomGeometry(state);
+      state.mlp = clampNodeToRoom(state.mlp, 'mlp', state.L, state.W, state.H, geom.poly);
+      let mlpRelocated = false;
+      if (geom.isPoly && !isScreenVisibleFromPoint(state.mlp, state, geom)) {
+        state.mlp = clampNodeToRoom(findBestVisibleMlpInPolygon(state, geom), 'mlp', state.L, state.W, state.H, geom.poly);
+        mlpRelocated = true;
+      }
+      state.screenDiag = geom.isPoly
+        ? getOptimalScreenDiagForMlp(state.mlp, state)
+        : getOptimalScreenDiagForMlp(state.mlp.x, state.L, state.W, state.H);
       if (state.screenDiag < 100) state.atScreen = false;
       alignSpeakersToCurrentMlp(state);
 
       const baseSim = runAcousticSimulation({ ...state, wallPanels: 0, lateDiffusers: 0, clouds: 0, traps: 0, diffusers: 0 });
-      const V = state.L * state.W * state.H;
+      const V = baseSim.V;
+      const floorArea = V / Math.max(2.2, state.H);
       const targetMid = (baseSim.targetMidMin + baseSim.targetMidMax) * 0.5;
       const optTraps = (baseSim.hasDimMatch || V > 110 || Math.abs(state.mlp.z) > state.W * 0.22) ? 6 : 4;
-      const optClouds = Math.max(2, Math.min(8, Math.round((state.L * state.W) / 10)));
+      const optClouds = Math.max(2, Math.min(8, Math.round(floorArea / 10)));
       const optDiffusers = state.L >= 4.5 ? (state.W >= 4.6 ? 6 : 4) : 0;
       const optLateDiffusers = V > 110 ? 6 : (V > 65 ? 4 : 2);
 
       let bestWP = 10, bestErr = Infinity;
-      for (let wp = 4; wp <= 44; wp += 2) {
+      for (let wp = 0; wp <= 44; wp += 2) {
         const test = runAcousticSimulation({ ...state, wallPanels: wp, lateDiffusers: optLateDiffusers, clouds: optClouds, traps: optTraps, diffusers: optDiffusers, compareRaw: false });
         const err = Math.abs(test.rtMidTreated - targetMid);
         if (err < bestErr) { bestErr = err; bestWP = wp; }
@@ -2273,28 +4054,36 @@ const UIController = (() => {
       syncControlsFromState();
       recalculate();
       Viewport3D.triggerPulse();
-      showToast(`Выровнено по MLP: экран ${state.screenDiag}", каналы ${state.atmosLayout} и ${bestWP} панелей`);
+      showToast(mlpRelocated
+        ? `MLP перемещён в зону прямой видимости экрана: ${state.screenDiag}", ${state.atmosLayout} и ${bestWP} панелей`
+        : `Выровнено по MLP: экран ${state.screenDiag}", каналы ${state.atmosLayout} и ${bestWP} панелей`);
     });
 
-    document.querySelectorAll('.preset-btn[data-preset]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const pKey = btn.dataset.preset;
-        const cfg = PRESETS[pKey];
-        if (!cfg) return;
-        const cfgClone = JSON.parse(JSON.stringify(cfg));
-        Object.assign(state, cfgClone, {
-          openings: cfgClone.openings || [],
-          activePreset: pKey,
-          compareRaw: false
-        });
-        generateStandardDolbyPositions(cfgClone);
-        el('compareRawBtn').classList.remove('is-raw');
-        el('compareRawLabel').textContent = 'С отделкой';
-        renderUserPresetsSelect('');
-        syncControlsFromState();
-        recalculate();
-        Viewport3D.triggerPulse();
+    el('presetSelect')?.addEventListener('change', e => {
+      const pKey = e.target.value;
+      const cfg = PRESETS[pKey];
+      if (!cfg) return;
+      const cfgClone = JSON.parse(JSON.stringify(cfg));
+      const rectPoly = rectToPolygon(cfgClone.L, cfgClone.W);
+      closePanel3DInspector();
+      Object.assign(state, cfgClone, {
+        roomShapeMode: 'rectangular',
+        polygon: rectPoly,
+        screenWallIndex: 0,
+        walls: buildWallsFromPolygon(rectPoly, [], cfgClone.wallBase || 'drywall', 0),
+        openings: cfgClone.openings || [],
+        activePreset: pKey,
+        panelOverrides: {},
+        compareRaw: false,
+        _fdtdModalCache: null
       });
+      generateStandardDolbyPositions(state);
+      el('compareRawBtn').classList.remove('is-raw');
+      el('compareRawLabel').textContent = 'С отделкой';
+      renderUserPresetsSelect('');
+      syncControlsFromState();
+      recalculate();
+      Viewport3D.triggerPulse();
     });
 
     el('showDolbyTableBtn').addEventListener('click', () => {
@@ -2324,32 +4113,49 @@ const UIController = (() => {
     });
     el('copySpecBtn').addEventListener('click', copySpecification);
 
+    let savedPrintFilter = null;
+    const prepareForPrint = (specOnly = false) => {
+      if (savedPrintFilter === null) savedPrintFilter = activeSurfaceFilter;
+      activeSurfaceFilter = 'all';
+      if (state.simResult) {
+        const sched = state._panelSchedule || buildPanelSchedule(state.simResult, state);
+        state._panelSchedule = sched;
+        renderPanelScheduleTable(sched);
+        renderBlueprints2D(state.simResult, state, sched);
+      }
+      if (specOnly) document.body.classList.add('print-spec-only');
+    };
+    const restoreAfterPrint = () => {
+      document.body.classList.remove('print-spec-only');
+      if (savedPrintFilter !== null) {
+        activeSurfaceFilter = savedPrintFilter;
+        savedPrintFilter = null;
+        if (state._panelSchedule) renderPanelScheduleTable(state._panelSchedule);
+      }
+    };
+    window.addEventListener('beforeprint', () => prepareForPrint(false));
+    window.addEventListener('afterprint', restoreAfterPrint);
+
     const printSpecBtn = el('printSpecPdfBtn');
     if (printSpecBtn) {
       printSpecBtn.addEventListener('click', () => {
-        const prevFilter = activeSurfaceFilter;
-        activeSurfaceFilter = 'all';
-        if (state._panelSchedule) renderPanelScheduleTable(state._panelSchedule);
-        document.body.classList.add('print-spec-only');
-        const cleanup = () => {
-          document.body.classList.remove('print-spec-only');
-          activeSurfaceFilter = prevFilter;
-          if (state._panelSchedule) renderPanelScheduleTable(state._panelSchedule);
-          window.removeEventListener('afterprint', cleanup);
-        };
-        window.addEventListener('afterprint', cleanup);
-        window.print();
-        setTimeout(cleanup, 1200);
+        prepareForPrint(true);
+        requestAnimationFrame(() => {
+          window.print();
+        });
       });
     }
 
-    document.querySelectorAll('[data-surf-filter]').forEach(btn => {
-      btn.addEventListener('click', () => {
+    const surfFilterWrap = document.querySelector('[data-surf-filter]')?.parentElement;
+    if (surfFilterWrap) {
+      surfFilterWrap.addEventListener('click', e => {
+        const btn = e.target.closest('[data-surf-filter]');
+        if (!btn) return;
         activeSurfaceFilter = btn.dataset.surfFilter;
-        document.querySelectorAll('[data-surf-filter]').forEach(b => b.classList.toggle('is-active', b === btn));
+        surfFilterWrap.querySelectorAll('[data-surf-filter]').forEach(b => b.classList.toggle('is-active', b === btn));
         if (state._panelSchedule) renderPanelScheduleTable(state._panelSchedule);
       });
-    });
+    }
 
     const bpPrintModeBtn = el('bpPrintModeBtn');
     if (bpPrintModeBtn) {
@@ -2375,9 +4181,6 @@ const UIController = (() => {
           state.compareRaw = false;
           el('compareRawBtn').classList.remove('is-raw');
           el('compareRawLabel').textContent = 'С отделкой';
-          document.querySelectorAll('.preset-btn[data-preset]').forEach(b => {
-            b.classList.toggle('is-active', b.dataset.preset === state.activePreset);
-          });
           syncControlsFromState();
           recalculate();
           renderUserPresetsSelect(loaded.id);
@@ -2558,7 +4361,13 @@ const UIController = (() => {
         const L = Math.max(2, Math.min(14, Number(rs.room.L) || state.L));
         const W = Math.max(3, Math.min(11, Number(rs.room.W) || state.W));
         const H = Math.max(2.5, Math.min(5, Number(rs.room.H) || state.H));
+        state.roomShapeMode = 'rectangular';
         state.L = L; state.W = W; state.H = H;
+        state.screenWallIndex = 0;
+        state.polygon = rectToPolygon(L, W);
+        state.walls = buildWallsFromPolygon(state.polygon, [], state.wallBase, 0);
+        state.openings = [];
+        state._fdtdModalCache = null;
         enforceSeatingConstraints(state);
         ensureActiveSpeakersMatchConfig();
 
@@ -2755,7 +4564,7 @@ function initSplitResizer() {
     recalculate();
   }
 
-  return { init, recalculate, syncInspector };
+  return { init, recalculate, syncInspector, selectPanel3D, closePanel3DInspector };
 })();
 
 

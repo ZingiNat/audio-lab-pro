@@ -59,6 +59,7 @@ const Viewport3D = (() => {
   const dragHitPoint = new THREE.Vector3();
 
   let interactiveNodes = [];
+  let interactivePanels = [];
   let speakerAnimEntries = [];
   let atmosSphere = null;
   let atmosHalo = null;
@@ -69,10 +70,13 @@ const Viewport3D = (() => {
   let dragNodeId = null;
   let activePointerId = null;
   let orbitClickCandidate = null;
+  let panelClickCandidate = null;
   let camGoalPos = null;
   let camGoalTarget = null;
   let camAnimating = false;
   let zoomFactor = 1.0;
+
+  const selectionHighlightGroup = new THREE.Group();
 
 let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   let hdEnabled = true;   // true для 'hd' и '4k'
@@ -97,6 +101,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
 
   // Кэш переиспользуемых текстур и общих геометрий
   const texCache = new Map();
+  const foamGeoCache = new Map();
   const sharedGeos = { hitSphere: null };
 
   // Матрица рельефа 12×12 (0..4) и оттенки светлого бука по образцу Echoton Pixels
@@ -157,7 +162,10 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   }
 
   function getBumpTexture(kind, repeatX = 1, repeatY = 1) {
-    if (!is4k) return null;
+    if (!hdEnabled) return null;
+    const isPanelKind = ['perforated', 'diffuser', 'slats', 'foam', 'fabric', 'cloud', 'basstrap', 'pet'].includes(kind);
+    if (!is4k && !isPanelKind) return null;
+
     if (kind === 'floor_wood') {
       return makeCanvasTex('bump_wood', 512, (ctx, s) => {
         ctx.fillStyle = '#B8B8B8';
@@ -205,12 +213,71 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     }
     if (kind === 'perforated') {
       return makeCanvasTex('bump_perf', 256, (ctx, s) => {
-        ctx.fillStyle = '#D6D6D6';
+        ctx.fillStyle = '#E0E0E0';
         ctx.fillRect(0, 0, s, s);
-        ctx.fillStyle = '#141414';
         const step = s * (20 / 256);
         const start = s * (12 / 256);
-        const rad = s * (4.2 / 256);
+        const rad = s * (4.4 / 256);
+        for (let x = start; x < s; x += step) {
+          for (let y = start; y < s; y += step) {
+            ctx.fillStyle = '#606060';
+            ctx.beginPath();
+            ctx.arc(x, y, rad + 1.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#0B0B0B';
+            ctx.beginPath();
+            ctx.arc(x, y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }, 2, 4, false);
+    }
+    if (kind === 'diffuser' || kind === 'slats') {
+      return makeCanvasTex('bump_oak', 256, (ctx, s) => {
+        ctx.fillStyle = '#9C9C9C';
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 140; i++) {
+          const x = (i * 17) % s;
+          ctx.fillStyle = i % 2 ? 'rgba(35,35,35,0.38)' : 'rgba(238,238,238,0.30)';
+          ctx.fillRect(x, 0, 2 + (i % 3), s);
+        }
+      }, 1, 1, false);
+    }
+    if (kind === 'foam') {
+      return makeCanvasTex('bump_foam_pores', 256, (ctx, s) => {
+        ctx.fillStyle = '#7C7C7C';
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 5200; i++) {
+          const v = 50 + ((i * 43) % 140);
+          ctx.fillStyle = `rgb(${v},${v},${v})`;
+          ctx.fillRect((i * 67) % s, (i * 113) % s, 2, 2);
+        }
+      }, 3, 6, false);
+    }
+    return makeCanvasTex(`bump_fabric_${kind}`, 256, (ctx, s) => {
+      ctx.fillStyle = '#888888';
+      ctx.fillRect(0, 0, s, s);
+      const step = 4;
+      for (let y = 0; y < s; y += step) {
+        for (let x = 0; x < s; x += step) {
+          const warp = ((x / step + y / step) % 2) === 0;
+          ctx.fillStyle = warp ? '#C6C6C6' : '#585858';
+          ctx.fillRect(x, y, step - 1, step - 1);
+        }
+      }
+    }, 4, 6, false);
+  }
+
+  function getRoughnessTexture(kind) {
+    if (!hdEnabled) return null;
+    if (kind === 'perforated') {
+      return makeCanvasTex('rough_perf', 256, (ctx, s) => {
+        ctx.fillStyle = '#868686';
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = '#FAFAFA';
+        const step = s * (20 / 256);
+        const start = s * (12 / 256);
+        const rad = s * (4.3 / 256);
         for (let x = start; x < s; x += step) {
           for (let y = start; y < s; y += step) {
             ctx.beginPath();
@@ -220,25 +287,24 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         }
       }, 2, 4, false);
     }
-    if (kind === 'diffuser') {
-      return makeCanvasTex('bump_oak', 256, (ctx, s) => {
-        ctx.fillStyle = '#9C9C9C';
+    if (kind === 'diffuser' || kind === 'slats') {
+      return makeCanvasTex('rough_wood', 256, (ctx, s) => {
+        ctx.fillStyle = '#929292';
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 120; i++) {
-          const x = (i * 17) % s;
-          ctx.fillStyle = i % 2 ? 'rgba(40,40,40,0.35)' : 'rgba(235,235,235,0.28)';
-          ctx.fillRect(x, 0, 2 + (i % 3), s);
+        for (let i = 0; i < 90; i++) {
+          ctx.fillStyle = i % 2 ? '#787878' : '#ADADAD';
+          ctx.fillRect((i * 19) % s, 0, 2, s);
         }
       }, 1, 1, false);
     }
-    return makeCanvasTex(`bump_fabric_${kind}`, 256, (ctx, s) => {
-      ctx.fillStyle = '#888888';
+    return makeCanvasTex(`rough_cloth_${kind}`, 256, (ctx, s) => {
+      ctx.fillStyle = '#DEDEDE';
       ctx.fillRect(0, 0, s, s);
-      ctx.fillStyle = '#BDBDBD';
-      for (let y = 0; y < s; y += 4) ctx.fillRect(0, y, s, 1.5);
-      ctx.fillStyle = '#585858';
-      for (let x = 0; x < s; x += 4) ctx.fillRect(x, 0, 1.5, s);
-    }, 2, 3, false);
+      for (let y = 0; y < s; y += 4) {
+        ctx.fillStyle = (y % 8 === 0) ? '#F0F0F0' : '#CCCCCC';
+        ctx.fillRect(0, y, s, 2);
+      }
+    }, 4, 6, false);
   }
 
   function getFloorTexture(type, L, W) {
@@ -318,11 +384,11 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         ctx.fillRect(0, 0, s, s);
         ctx.fillStyle = 'rgba(95, 62, 32, 0.16)';
         for (let y = 0; y < s; y += 6) ctx.fillRect(0, y, s, 1);
-        ctx.fillStyle = '#181B22';
+        ctx.fillStyle = '#12151B';
         for (let x = 12; x < s; x += 20) {
           for (let y = 12; y < s; y += 20) {
             ctx.beginPath();
-            ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+            ctx.arc(x, y, 4.3, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -339,27 +405,119 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         }
       }, 2, 3);
     }
-    if (matType === 'diffuser') {
+    if (matType === 'diffuser' || matType === 'slats') {
       return makeCanvasTex('wood_oak', 256, (ctx, s) => {
-        ctx.fillStyle = '#B88450';
+        ctx.fillStyle = '#BA8752';
         ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 90; i++) {
+        for (let i = 0; i < 110; i++) {
           const x = (i * 17) % s;
-          ctx.fillStyle = i % 2 ? 'rgba(90, 52, 22, 0.16)' : 'rgba(225, 185, 130, 0.12)';
+          ctx.fillStyle = i % 2 ? 'rgba(82, 46, 18, 0.18)' : 'rgba(232, 195, 142, 0.14)';
           ctx.fillRect(x, 0, 2 + (i % 3), s);
         }
       }, 1, 1);
     }
-    // Акустический трикотаж (broadband / cloud / basstrap)
+    if (matType === 'foam') {
+      return makeCanvasTex('panel_foam', 256, (ctx, s) => {
+        ctx.fillStyle = '#252A34';
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 4200; i++) {
+          const v = 30 + ((i * 23) % 24);
+          ctx.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+          ctx.fillRect((i * 53) % s, (i * 97) % s, 2, 2);
+        }
+      }, 3, 6);
+    }
+    // Рогожка / акустический текстиль (broadband / fabric / cloud / basstrap)
     return makeCanvasTex(`fabric_${matType}`, 256, (ctx, s) => {
-      const base = matType === 'cloud' ? '#243B38' : (matType === 'basstrap' ? '#2A2242' : '#1E2D3D');
+      const base = matType === 'cloud' ? '#243B38' : (matType === 'basstrap' ? '#2A2242' : '#24374A');
       ctx.fillStyle = base;
       ctx.fillRect(0, 0, s, s);
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      for (let y = 0; y < s; y += 4) ctx.fillRect(0, y, s, 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.14)';
-      for (let x = 0; x < s; x += 4) ctx.fillRect(x, 0, 1, s);
-    }, 2, 3);
+      const step = 4;
+      for (let y = 0; y < s; y += step) {
+        for (let x = 0; x < s; x += step) {
+          const even = ((x / step + y / step) % 2) === 0;
+          ctx.fillStyle = even ? 'rgba(255,255,255,0.065)' : 'rgba(0,0,0,0.16)';
+          ctx.fillRect(x, y, step - 1, step - 1);
+        }
+      }
+    }, 4, 6);
+  }
+
+  function getChairTexture() {
+    return makeCanvasTex('chair_velour', 256, (ctx, s) => {
+      ctx.fillStyle = '#EAECEF';
+      ctx.fillRect(0, 0, s, s);
+      const step = 4;
+      for (let y = 0; y < s; y += step) {
+        for (let x = 0; x < s; x += step) {
+          const even = ((x / step + y / step) % 2) === 0;
+          ctx.fillStyle = even ? 'rgba(255,255,255,0.22)' : 'rgba(30,41,59,0.12)';
+          ctx.fillRect(x, y, step - 1, step - 1);
+        }
+      }
+    }, 3, 3);
+  }
+
+  function getFoamPyramidGeometry(w, h, depth) {
+    const key = `pyr_${w.toFixed(3)}_${h.toFixed(3)}_${depth.toFixed(3)}`;
+    if (foamGeoCache.has(key)) return foamGeoCache.get(key);
+    const cols = Math.max(4, Math.round(w / 0.06));
+    const rows = Math.max(4, Math.round(h / 0.06));
+    const cw = w / cols;
+    const ch = h / rows;
+    const z0 = Math.max(0.012, depth * 0.34);
+    const z1 = Math.max(z0 + 0.02, depth);
+
+    const pos = [];
+    const uv = [];
+    const pushTri = (ax, ay, az, bx, by, bz, cx, cy, cz, ua, va, ub, vb, uc, vc) => {
+      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      uv.push(ua, va, ub, vb, uc, vc);
+    };
+
+    for (let r = 0; r < rows; r++) {
+      const y0 = -h * 0.5 + r * ch;
+      const y1 = y0 + ch;
+      const ym = (y0 + y1) * 0.5;
+      const v0 = r / rows, v1 = (r + 1) / rows, vm = (v0 + v1) * 0.5;
+      for (let c = 0; c < cols; c++) {
+        const x0 = -w * 0.5 + c * cw;
+        const x1 = x0 + cw;
+        const xm = (x0 + x1) * 0.5;
+        const u0 = c / cols, u1 = (c + 1) / cols, um = (u0 + u1) * 0.5;
+        pushTri(x0, y0, z0, x1, y0, z0, xm, ym, z1, u0, v0, u1, v0, um, vm);
+        pushTri(x1, y0, z0, x1, y1, z0, xm, ym, z1, u1, v0, u1, v1, um, vm);
+        pushTri(x1, y1, z0, x0, y1, z0, xm, ym, z1, u1, v1, u0, v1, um, vm);
+        pushTri(x0, y1, z0, x0, y0, z0, xm, ym, z1, u0, v1, u0, v0, um, vm);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    foamGeoCache.set(key, geo);
+    return geo;
+  }
+
+  function getFoamWaveGeometry(w, h, depth) {
+    const key = `wave_${w.toFixed(3)}_${h.toFixed(3)}_${depth.toFixed(3)}`;
+    if (foamGeoCache.has(key)) return foamGeoCache.get(key);
+    const segX = Math.max(28, Math.round(w * 64));
+    const segY = 2;
+    const zBase = Math.max(0.012, depth * 0.36);
+    const amp = Math.max(0.016, depth - zBase);
+    const geo = new THREE.PlaneGeometry(w, h, segX, segY);
+    const posAttr = geo.attributes.position;
+    const period = 0.085;
+    for (let i = 0; i < posAttr.count; i++) {
+      const px = posAttr.getX(i);
+      const wave = 0.5 + 0.5 * Math.sin(((px + w * 0.5) / period) * Math.PI * 2);
+      posAttr.setZ(i, zBase + amp * wave);
+    }
+    geo.computeVertexNormals();
+    foamGeoCache.set(key, geo);
+    return geo;
   }
 
   function getScreenContentTex(isTv) {
@@ -541,7 +699,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
 
   function createMat(params) {
     if (hdEnabled) {
-      const { lowColor, physical, clearcoat, clearcoatRoughness, ior, reflectivity, ...stdParams } = params;
+      const { lowColor, lowEmissive, lowEmissiveIntensity, physical, clearcoat, clearcoatRoughness, ior, reflectivity, ...stdParams } = params;
       if (is4k && physical) {
         return new THREE.MeshPhysicalMaterial({
           ...stdParams,
@@ -556,12 +714,18 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     const fallbackColor = params.lowColor !== undefined
       ? params.lowColor
       : (params.color !== undefined ? params.color : 0x64748B);
+    const fallbackEmissive = params.lowEmissive !== undefined
+      ? params.lowEmissive
+      : (params.emissive !== undefined ? params.emissive : 0x000000);
+    const fallbackEmissiveInt = params.lowEmissiveIntensity !== undefined
+      ? params.lowEmissiveIntensity
+      : (params.emissiveIntensity !== undefined ? params.emissiveIntensity : 1);
     return new THREE.MeshLambertMaterial({
       color: fallbackColor,
       map: null,
-      emissive: params.emissive !== undefined ? params.emissive : 0x000000,
+      emissive: fallbackEmissive,
       emissiveMap: null,
-      emissiveIntensity: params.emissiveIntensity !== undefined ? params.emissiveIntensity : 1,
+      emissiveIntensity: fallbackEmissiveInt,
       transparent: Boolean(params.transparent),
       opacity: params.opacity !== undefined ? params.opacity : 1,
       side: params.side !== undefined ? params.side : THREE.FrontSide,
@@ -586,7 +750,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     if (fogInstance) fogInstance.color.copy(cfg.fog);
     scene.environmentIntensity = hdEnabled ? (is4k ? cfg.envInt * 1.15 : cfg.envInt) : 0;
     if (ambientLight) {
-      ambientLight.intensity = cfg.isDark ? 0.55 : 0.72;
+      ambientLight.intensity = cfg.isDark ? 0.72 : 0.78;
     }
     if (hemiLight) {
       hemiLight.color.copy(cfg.hemiSky);
@@ -595,11 +759,11 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     }
     if (keyLight) {
       keyLight.color.copy(cfg.keyColor);
-      keyLight.intensity = hdEnabled ? cfg.keyInt : (cfg.isDark ? 0.95 : 1.05);
+      keyLight.intensity = hdEnabled ? cfg.keyInt : (cfg.isDark ? 1.05 : 1.08);
     }
     if (fillLight) {
       fillLight.color.copy(hdEnabled ? cfg.fillColor : new THREE.Color(cfg.isDark ? 0xE2E8F0 : 0xFFFFFF));
-      fillLight.intensity = hdEnabled ? cfg.fillInt : (cfg.isDark ? 0.45 : 0.50);
+      fillLight.intensity = hdEnabled ? cfg.fillInt : (cfg.isDark ? 0.56 : 0.54);
     }
     if (rimLight) { rimLight.color.copy(cfg.rimColor); rimLight.intensity = cfg.rimInt; }
   }
@@ -722,7 +886,6 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   function setPanelPriority(nextPriority) {
     panelPriority = nextPriority === 'ceiling' ? 'ceiling' : 'walls';
     if (typeof state !== 'undefined') state.panelPriority = panelPriority;
-    try { localStorage.setItem('atmos3d_panel_priority', panelPriority); } catch (_) {}
     syncPanelPriorityUI();
     triggerRecalculateAndSync(false);
   }
@@ -755,28 +918,95 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   /* ------------------------------------------------------------------------
      D. ПОСТРОЕНИЕ РЕАЛИСТИЧНЫХ ОБЪЁМОВ СЦЕНЫ
      ------------------------------------------------------------------------ */
-  function orientOnWall(obj, uVecEng, vVecEng, roomCenterTarget) {
+  function resolveInwardNormalThree(posThree, uThree, vThree, explicitNormalEng = null, isCeiling = false) {
+    const n = new THREE.Vector3().crossVectors(uThree, vThree).normalize();
+    let flip = false;
+
+    if (Array.isArray(explicitNormalEng) && explicitNormalEng.length >= 3) {
+      const targetN = toV3(explicitNormalEng).normalize();
+      flip = n.dot(targetN) < 0;
+    } else if (isCeiling || Math.abs(n.y) > 0.7) {
+      flip = n.y > 0;
+    } else if (state.roomShapeMode === 'polygon' && Array.isArray(state.polygon) && state.polygon.length >= 3) {
+      // В полигоне проверяем точку с шагом вдоль +n и -n в плоскости XZ (engine: x=Z_three, z=X_three)
+      const eps = 0.08;
+      const inPlus = pointInPolygonXZ(posThree.z + n.z * eps, posThree.x + n.x * eps, state.polygon);
+      const inMinus = pointInPolygonXZ(posThree.z - n.z * eps, posThree.x - n.x * eps, state.polygon);
+      if (!inPlus && inMinus) flip = true;
+    } else {
+      const toCenter = new THREE.Vector3(-posThree.x, 0, -posThree.z);
+      if (n.dot(toCenter) < 0) flip = true;
+    }
+
+    if (flip) {
+      n.negate();
+      uThree.negate();
+    }
+    return n;
+  }
+
+  function orientOnWall(obj, uVecEng, vVecEng, normalOrTarget = null, isCeiling = false) {
     const u = toV3(uVecEng).normalize();
     const v = toV3(vVecEng).normalize();
-    const n = new THREE.Vector3().crossVectors(u, v).normalize();
-    // Нормаль (+Z локальной геометрии) должна смотреть внутрь зала
-    const toCenter = roomCenterTarget.clone().sub(obj.position);
-    if (n.dot(toCenter) < 0) {
-      n.negate();
-      u.negate();
-    }
+    const explicitNormal = Array.isArray(normalOrTarget) ? normalOrTarget : null;
+    const n = resolveInwardNormalThree(obj.position, u, v, explicitNormal, isCeiling);
     const m = new THREE.Matrix4().makeBasis(u, v, n);
     obj.quaternion.setFromRotationMatrix(m);
   }
 
-  function buildRoomShell(pal) {
-    const { L, W, H } = state;
-    const hy = H / 2;
+  function createPlanarPolygonSlab(poly, isCeiling = false) {
+    const shape = new THREE.Shape();
+    poly.forEach((pt, idx) => {
+      const sx = pt.z;
+      const sy = -pt.x;
+      if (idx === 0) shape.moveTo(sx, sy);
+      else shape.lineTo(sx, sy);
+    });
+    shape.closePath();
 
-    // 1. Пол (в HD/4K — с PBR-текстурой и bump-картой, в SD — плоский схематичный цвет)
-    const floorTex = hdEnabled ? getFloorTexture(state.floorBase, L, W) : null;
-    const floorRepW = Math.max(1, Math.round(W * (state.floorBase === 'hardwood' ? 0.9 : 1.6)));
-    const floorRepL = Math.max(1, Math.round(L * (state.floorBase === 'hardwood' ? 0.9 : 1.6)));
+    const geo = new THREE.ShapeGeometry(shape, 1);
+    geo.rotateX(-Math.PI / 2);
+
+    // Мировая Planar UV (метры) чтобы паркет и ковролин не растягивались на полигонах
+    const pos = geo.attributes.position;
+    const uv = new Float32Array(pos.count * 2);
+    const uvScale = state.floorBase === 'hardwood' ? 0.9 : 1.6;
+    for (let i = 0; i < pos.count; i++) {
+      uv[i * 2] = pos.getX(i) * uvScale;
+      uv[i * 2 + 1] = pos.getZ(i) * uvScale;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+
+    if (isCeiling) {
+      const index = geo.getIndex();
+      if (index) {
+        const arr = index.array;
+        for (let i = 0; i < arr.length; i += 3) {
+          const t = arr[i + 1];
+          arr[i + 1] = arr[i + 2];
+          arr[i + 2] = t;
+        }
+        index.needsUpdate = true;
+      }
+      geo.computeVertexNormals();
+    }
+    return geo;
+  }
+
+  function buildRoomShell(pal) {
+    const geomInfo = getActiveRoomGeometry(state);
+    const { isPoly, poly, walls, screenWallIndex, bounds } = geomInfo;
+    const L = isPoly ? bounds.L : state.L;
+    const W = isPoly ? bounds.W : state.W;
+    const H = state.H;
+    const hy = H / 2;
+    const scrWall = walls[screenWallIndex] || walls[0];
+    const scrAngleY = Math.atan2(scrWall.normal.z, scrWall.normal.x);
+
+    // 1. Пол (в полигональном режиме — ShapeGeometry + Planar UV в метрах)
+    const floorTex = hdEnabled ? getFloorTexture(state.floorBase, isPoly ? 1 : L, isPoly ? 1 : W) : null;
+    const floorRepW = isPoly ? 1 : Math.max(1, Math.round(W * (state.floorBase === 'hardwood' ? 0.9 : 1.6)));
+    const floorRepL = isPoly ? 1 : Math.max(1, Math.round(L * (state.floorBase === 'hardwood' ? 0.9 : 1.6)));
     const floorBump = is4k ? getBumpTexture(state.floorBase === 'hardwood' ? 'floor_wood' : 'floor_carpet', floorRepW, floorRepL) : null;
     const floorMat = createMat({
       map: floorTex,
@@ -791,98 +1021,164 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       roughness: state.floorBase === 'carpet' ? 0.94 : 0.42,
       metalness: 0.04
     });
-    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(W + 0.16, 0.10, L + 0.16), floorMat);
-    floorMesh.position.set(0, -hy - 0.05, 0);
-    floorMesh.receiveShadow = hdEnabled;
-    roomGroup.add(floorMesh);
 
-    // Сетка 1 м на полу (включается только при state.layers.grid === true)
+    if (isPoly) {
+      const shape = new THREE.Shape();
+      poly.forEach((pt, idx) => {
+        if (idx === 0) shape.moveTo(pt.z, -pt.x);
+        else shape.lineTo(pt.z, -pt.x);
+      });
+      shape.closePath();
+      const slabGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.10, bevelEnabled: false });
+      slabGeo.rotateX(-Math.PI / 2);
+      slabGeo.translate(0, -0.10, 0);
+      const pos = slabGeo.attributes.position;
+      const uv = new Float32Array(pos.count * 2);
+      const uvScale = state.floorBase === 'hardwood' ? 0.9 : 1.6;
+      for (let i = 0; i < pos.count; i++) {
+        uv[i * 2] = pos.getX(i) * uvScale;
+        uv[i * 2 + 1] = pos.getZ(i) * uvScale;
+      }
+      slabGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const floorMesh = new THREE.Mesh(slabGeo, floorMat);
+      floorMesh.position.set(0, -hy, 0);
+      floorMesh.receiveShadow = hdEnabled;
+      roomGroup.add(floorMesh);
+
+      const ceilMesh = new THREE.Mesh(
+        createPlanarPolygonSlab(poly, true),
+        new THREE.MeshBasicMaterial({
+          color: pal.wallTint,
+          transparent: true,
+          opacity: pal.isDark ? 0.04 : 0.08,
+          side: THREE.FrontSide,
+          depthWrite: false
+        })
+      );
+      ceilMesh.position.y = hy;
+      roomGroup.add(ceilMesh);
+    } else {
+      const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(W + 0.16, 0.10, L + 0.16), floorMat);
+      floorMesh.position.set(0, -hy - 0.05, 0);
+      floorMesh.receiveShadow = hdEnabled;
+      roomGroup.add(floorMesh);
+    }
+
+    // Сетка 1 м на полу
     if (state.layers?.grid) {
-      const grid = new THREE.GridHelper(Math.ceil(Math.max(L, W)), Math.ceil(Math.max(L, W)), pal.gridMain, pal.gridSub);
-      grid.position.set(0, -hy + 0.003, 0);
-      grid.scale.set(W / Math.ceil(Math.max(L, W)), 1, L / Math.ceil(Math.max(L, W)));
+      const gridSpan = Math.ceil(Math.max(L, W));
+      const grid = new THREE.GridHelper(gridSpan, gridSpan, pal.gridMain, pal.gridSub);
+      grid.position.set((bounds.minZ + bounds.maxZ) * 0.5, -hy + 0.003, (bounds.minX + bounds.maxX) * 0.5);
       grid.material.transparent = true;
       grid.material.opacity = pal.isDark ? 0.35 : 0.45;
       roomGroup.add(grid);
     }
 
-    // 2. Полупрозрачные архитектурные стены + каркас рёбер
-    const wallTex = hdEnabled ? getWallTexture(state.wallBase) : null;
-    const wallBump = (is4k && (state.wallBase === 'brick' || state.wallBase === 'concrete'))
-      ? getBumpTexture(`wall_${state.wallBase}`)
-      : null;
-    const wallMat = hdEnabled
-      ? createMat({
-          color: state.wallBase === 'glass' ? 0x67E8F9 : pal.wallTint,
-          map: wallTex || null,
-          bumpMap: wallBump,
-          bumpScale: state.wallBase === 'brick' ? 0.014 : 0.007,
-          physical: state.wallBase === 'glass',
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.04,
-          ior: 1.5,
-          reflectivity: 0.9,
-          transparent: true,
-          opacity: state.wallBase === 'glass' ? 0.22 : (pal.isDark ? 0.13 : 0.22),
-          roughness: state.wallBase === 'glass' ? 0.04 : 0.85,
-          metalness: 0.02,
-          envMapIntensity: is4k ? 0.55 : 0.35,
-          side: THREE.DoubleSide,
-          depthWrite: false
-        })
-      : new THREE.MeshBasicMaterial({
-          color: state.wallBase === 'glass' ? 0x67E8F9 : pal.wallTint,
-          transparent: true,
-          opacity: state.wallBase === 'glass' ? 0.14 : (pal.isDark ? 0.08 : 0.14),
-          side: THREE.DoubleSide,
-          depthWrite: false
-        });
+    // 2. N архитектурных стен (с индивидуальным материалом каждой стены) + контур рёбер
+    const wallMatCache = new Map();
+    const getWallMat = matId => {
+      const key = `${matId}_${hdEnabled}_${is4k}_${pal.isDark}`;
+      if (wallMatCache.has(key)) return wallMatCache.get(key);
+      const wallTex = hdEnabled ? getWallTexture(matId) : null;
+      const wallBump = (is4k && (matId === 'brick' || matId === 'concrete')) ? getBumpTexture(`wall_${matId}`) : null;
+      const m = hdEnabled
+        ? createMat({
+            color: matId === 'glass' ? 0x67E8F9 : pal.wallTint,
+            map: wallTex || null,
+            bumpMap: wallBump,
+            bumpScale: matId === 'brick' ? 0.014 : 0.007,
+            physical: matId === 'glass',
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.04,
+            ior: 1.5,
+            reflectivity: 0.9,
+            transparent: true,
+            opacity: matId === 'glass' ? 0.22 : (pal.isDark ? 0.13 : 0.22),
+            roughness: matId === 'glass' ? 0.04 : 0.85,
+            metalness: 0.02,
+            envMapIntensity: is4k ? 0.55 : 0.35,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          })
+        : new THREE.MeshBasicMaterial({
+            color: matId === 'glass' ? 0x67E8F9 : pal.wallTint,
+            transparent: true,
+            opacity: matId === 'glass' ? 0.14 : (pal.isDark ? 0.08 : 0.14),
+            side: THREE.DoubleSide,
+            depthWrite: false
+          });
+      wallMatCache.set(key, m);
+      return m;
+    };
 
-    const wallSpecs = [
-      { pos: [-W / 2, 0, 0], rotY: Math.PI / 2, w: L, h: H },   // left
-      { pos: [ W / 2, 0, 0], rotY: -Math.PI / 2, w: L, h: H },  // right
-      { pos: [0, 0, -L / 2], rotY: 0, w: W, h: H },             // front
-      { pos: [0, 0,  L / 2], rotY: Math.PI, w: W, h: H }        // rear
-    ];
-    wallSpecs.forEach(ws => {
-      const wm = new THREE.Mesh(new THREE.PlaneGeometry(ws.w, ws.h), wallMat);
-      wm.position.set(...ws.pos);
-      wm.rotation.y = ws.rotY;
+    const edgePts = [];
+    walls.forEach(wObj => {
+      const mat = getWallMat(wObj.materialId || state.wallBase);
+      const wGeo = new THREE.PlaneGeometry(wObj.length, H);
+      const wm = new THREE.Mesh(wGeo, mat);
+      wm.position.set(wObj.mid.z, 0, wObj.mid.x);
+      wm.rotation.y = Math.atan2(wObj.normal.z, wObj.normal.x);
       wm.receiveShadow = hdEnabled;
+      wm.userData = { wallIndex: wObj.index };
       roomGroup.add(wm);
+
+      edgePts.push(
+        new THREE.Vector3(wObj.p0.z, -hy, wObj.p0.x), new THREE.Vector3(wObj.p1.z, -hy, wObj.p1.x),
+        new THREE.Vector3(wObj.p0.z,  hy, wObj.p0.x), new THREE.Vector3(wObj.p1.z,  hy, wObj.p1.x),
+        new THREE.Vector3(wObj.p0.z, -hy, wObj.p0.x), new THREE.Vector3(wObj.p0.z,  hy, wObj.p0.x)
+      );
     });
 
-    const roomBoxGeo = new THREE.BoxGeometry(W, H, L);
-    const boxEdges = new THREE.EdgesGeometry(roomBoxGeo);
-    roomBoxGeo.dispose();
-    const wire = new THREE.LineSegments(boxEdges, new THREE.LineBasicMaterial({
-      color: pal.wireHex,
-      transparent: true,
-      opacity: pal.wireOpacity
-    }));
+    const wire = new THREE.LineSegments(
+      new THREE.BufferGeometry().setFromPoints(edgePts),
+      new THREE.LineBasicMaterial({ color: pal.wireHex, transparent: true, opacity: pal.wireOpacity })
+    );
     roomGroup.add(wire);
 
-    // 3. Baffle Wall за экраном
+    // 3. Baffle Wall вдоль экранной стены (под углом screenWall)
     if (state.baffleWall) {
       const bwMat = createMat({ color: 0x161B26, roughness: 0.85, metalness: 0.08 });
-      const bw = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, H - 0.08, 0.16), bwMat);
-      bw.position.set(0, 0, -L / 2 + 0.09);
+      let trimLeft = 0.07;
+      let trimRight = 0.07;
+      if (isPoly) {
+        const prevW = walls[(screenWallIndex - 1 + walls.length) % walls.length];
+        const nextW = walls[(screenWallIndex + 1) % walls.length];
+        const dotL = (-prevW.tangent.x * scrWall.tangent.x) + (-prevW.tangent.z * scrWall.tangent.z);
+        const dotR = (nextW.tangent.x * -scrWall.tangent.x) + (nextW.tangent.z * -scrWall.tangent.z);
+        if (dotL > 0.05) trimLeft = Math.min(scrWall.length * 0.28, 0.17 / Math.max(0.35, Math.tan(Math.acos(Math.min(0.95, dotL)))) + 0.05);
+        if (dotR > 0.05) trimRight = Math.min(scrWall.length * 0.28, 0.17 / Math.max(0.35, Math.tan(Math.acos(Math.min(0.95, dotR)))) + 0.05);
+      }
+      const bwLen = Math.max(0.6, scrWall.length - trimLeft - trimRight);
+      const bwShift = (trimLeft - trimRight) * 0.5;
+      const bw = new THREE.Mesh(new THREE.BoxGeometry(bwLen, H - 0.08, 0.16), bwMat);
+      bw.position.set(
+        scrWall.mid.z + scrWall.tangent.z * bwShift + scrWall.normal.z * 0.09,
+        0,
+        scrWall.mid.x + scrWall.tangent.x * bwShift + scrWall.normal.x * 0.09
+      );
+      bw.rotation.y = scrAngleY;
       bw.castShadow = true;
       bw.receiveShadow = true;
       roomGroup.add(bw);
     }
 
-    // 4. Экран или OLED-ТВ
+    // 4. Экран или OLED-ТВ на выбранной стене screenWallIndex
     const { scrW, scrH, scrY, isTv } = getScreenDimensions(state);
     const effectiveAt = Boolean(state.atScreen && !isTv);
     const spkC = state.speakers.C;
-    const desiredScrZ = spkC ? (state.mlp.z * 0.65 + spkC.z * 0.35) : state.mlp.z;
-    const maxScrOff = Math.max(0, W / 2 - 0.25 - scrW * 0.5);
-    const scrZ = Math.max(-maxScrOff, Math.min(maxScrOff, desiredScrZ));
-    const scrZThree = -L / 2 + (state.baffleWall ? (isTv ? 0.19 : 0.28) : (effectiveAt ? 0.42 : 0.06));
+    const mlpAlong = (state.mlp.x - scrWall.mid.x) * scrWall.tangent.x + (state.mlp.z - scrWall.mid.z) * scrWall.tangent.z;
+    const cAlong = spkC ? ((spkC.x - scrWall.mid.x) * scrWall.tangent.x + (spkC.z - scrWall.mid.z) * scrWall.tangent.z) : mlpAlong;
+    const maxScrOff = Math.max(0, scrWall.length * 0.5 - 0.25 - scrW * 0.5);
+    const scrU = Math.max(-maxScrOff, Math.min(maxScrOff, mlpAlong * 0.65 + cAlong * 0.35));
+    const scrInset = state.baffleWall ? (isTv ? 0.19 : 0.28) : (effectiveAt ? 0.42 : 0.06);
 
     const scrGroup = new THREE.Group();
-    scrGroup.position.set(scrZ, scrY, scrZThree);
+    scrGroup.position.set(
+      scrWall.mid.z + scrWall.tangent.z * scrU + scrWall.normal.z * scrInset,
+      scrY,
+      scrWall.mid.x + scrWall.tangent.x * scrU + scrWall.normal.x * scrInset
+    );
+    scrGroup.rotation.y = scrAngleY;
 
     const frameDepth = isTv ? 0.035 : 0.045;
     if (hdEnabled) {
@@ -937,7 +1233,11 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     roomGroup.add(scrGroup);
 
     if (screenGlowLight) {
-      screenGlowLight.position.set(scrZ, scrY, scrZThree + 0.25);
+      screenGlowLight.position.set(
+        scrGroup.position.x + scrWall.normal.z * 0.25,
+        scrY,
+        scrGroup.position.z + scrWall.normal.x * 0.25
+      );
       screenGlowLight.intensity = pal.isDark ? 0.65 : 0.15;
     }
 
@@ -945,7 +1245,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     (state.simResult?.openings || []).forEach(op => {
       const opGroup = new THREE.Group();
       toV3(op.center, opGroup.position);
-      orientOnWall(opGroup, op.uVec, op.vVec, new THREE.Vector3(0, opGroup.position.y, 0));
+      orientOnWall(opGroup, op.uVec, op.vVec, op.normal || null, false);
 
       const frameM = createMat({
         color: op.kind === 'door' ? 0x5C3D2E : 0x334155,
@@ -1037,7 +1337,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         });
         const pivot = new THREE.Group();
         pivot.position.set(-leafW / 2, -ft * 0.5, 0);
-        const swingAngle = op.swing === 'in' ? 0.52 : -0.45;
+        const swingAngle = op.swing === 'in' ? -0.52 : 0.45;
         pivot.rotation.y = swingAngle;
 
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, leafH, 0.045), doorLeafMat);
@@ -1071,22 +1371,63 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       roomGroup.add(opGroup);
     });
 
-    // 6. Посадочные места (в HD — детализированные реклайнеры, в Low — 2-блочный силуэт с контуром)
+    // 6. Посадочные места (развёрнуты лицом к экранной стене и проверены по полигону)
     const mlp = state.mlp;
-    const seatMat = createMat({ color: pal.isDark ? 0x1F2433 : 0x334155, roughness: 0.78, metalness: 0.06 });
-    const armMat = createMat({ color: pal.isDark ? 0x161A26 : 0x1E293B, roughness: 0.68, metalness: 0.1 });
+    const chairTex = hdEnabled ? getChairTexture() : null;
+    const chairBump = is4k ? getBumpTexture('fabric_chair') : null;
+    const seatMat = createMat({
+      color: pal.isDark ? 0x3D4450 : 0x474E5B,
+      lowColor: pal.isDark ? 0x6F7784 : 0x68707D,
+      lowEmissive: pal.isDark ? 0x181C24 : 0x12161E,
+      lowEmissiveIntensity: pal.isDark ? 0.20 : 0.12,
+      map: chairTex,
+      bumpMap: chairBump,
+      bumpScale: 0.004,
+      roughness: 0.93,
+      metalness: 0.0,
+      envMapIntensity: 0.14
+    });
+    const headMat = createMat({
+      color: pal.isDark ? 0x4B5361 : 0x555E6D,
+      lowColor: pal.isDark ? 0x838C9A : 0x7B8492,
+      lowEmissive: pal.isDark ? 0x1B202A : 0x141820,
+      lowEmissiveIntensity: pal.isDark ? 0.20 : 0.12,
+      map: chairTex,
+      bumpMap: chairBump,
+      bumpScale: 0.004,
+      roughness: 0.91,
+      metalness: 0.0,
+      envMapIntensity: 0.16
+    });
+    const armMat = createMat({
+      color: pal.isDark ? 0x2B303A : 0x333944,
+      lowColor: pal.isDark ? 0x4B525E : 0x474E5A,
+      lowEmissive: pal.isDark ? 0x11151C : 0x0E1218,
+      lowEmissiveIntensity: pal.isDark ? 0.18 : 0.10,
+      roughness: 0.88,
+      metalness: 0.02,
+      envMapIntensity: 0.12
+    });
 
     const buildChair = (cx, cy, cz) => {
       const ch = new THREE.Group();
       ch.position.set(cz, cy - 0.56, cx);
+      ch.rotation.y = scrAngleY;
       if (!hdEnabled) {
-        const seatBox = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.58), seatMat);
-        seatBox.position.set(0, 0.17, 0);
-        const backBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.60, 0.16), armMat);
-        backBox.position.set(0, 0.56, 0.22);
-        addEdgeOutline(seatBox, pal.wireHex, 0.35);
-        addEdgeOutline(backBox, pal.wireHex, 0.35);
-        ch.add(seatBox, backBox);
+        const edgeHex = pal.isDark ? 0xCBD5E1 : 0x334155;
+        const edgeOp = pal.isDark ? 0.34 : 0.46;
+        const seatBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.30, 0.56), seatMat);
+        seatBox.position.set(0, 0.17, -0.01);
+        const backBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.54, 0.16), seatMat);
+        backBox.position.set(0, 0.52, 0.22);
+        const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.14), headMat);
+        headBox.position.set(0, 0.84, 0.23);
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.32, 0.58), armMat);
+        armL.position.set(-0.31, 0.28, 0.02);
+        const armR = armL.clone();
+        armR.position.set(0.31, 0.28, 0.02);
+        [seatBox, backBox, headBox, armL, armR].forEach(m => addEdgeOutline(m, edgeHex, edgeOp));
+        ch.add(seatBox, backBox, headBox, armL, armR);
         roomGroup.add(ch);
         return;
       }
@@ -1097,7 +1438,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       const back = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.58, 0.16), seatMat);
       back.position.set(0, 0.54, 0.24);
       back.rotation.x = 0.14;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.14), seatMat);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.14), headMat);
       head.position.set(0, 0.86, 0.28);
       const armL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.60), armMat);
       armL.position.set(-0.31, 0.32, 0.02);
@@ -1110,49 +1451,173 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
 
     const drawRow = (rx, ry, rz) => {
       const offs = state.seatingRows === 'solo' ? [0] : [-0.72, 0, 0.72];
-      offs.forEach(oz => {
-        const sz = rz + oz;
-        if (Math.abs(sz) <= W / 2 - 0.24) buildChair(rx, ry, sz);
+      offs.forEach(lat => {
+        const sx = rx + scrWall.tangent.x * lat;
+        const sz = rz + scrWall.tangent.z * lat;
+        if (!isPoly || pointInPolygonXZ(sx, sz, poly)) {
+          if (isPoly || Math.abs(sz) <= W / 2 - 0.24) buildChair(sx, ry, sz);
+        }
       });
     };
 
     drawRow(mlp.x, mlp.y, mlp.z);
     if (state.seatingRows === 2) {
-      const r2x = Math.min(L / 2 - 0.55, mlp.x + 1.25);
-      const podW = Math.min(W - 0.5, 2.45);
-      const maxPodZ = Math.max(0, W / 2 - 0.25 - podW * 0.5);
-      const podZ = Math.max(-maxPodZ, Math.min(maxPodZ, mlp.z));
-      const podMat = createMat({ color: pal.isDark ? 0x151924 : 0x64748B, roughness: 0.88 });
+      const r2Raw = { x: mlp.x + scrWall.normal.x * 1.25, z: mlp.z + scrWall.normal.z * 1.25 };
+      const r2Clamped = isPoly
+        ? clampPointToPolygonXZ(r2Raw, poly, 0.62)
+        : { x: Math.min(L / 2 - 0.61, r2Raw.x), z: r2Raw.z };
+      let podW = Math.min(W - 0.5, 2.45);
+      let podCenterX = r2Clamped.x;
+      let podCenterZ = r2Clamped.z;
+
+      if (isPoly) {
+        let dL = Infinity;
+        let dR = Infinity;
+        [-0.56, 0, 0.56].forEach(dn => {
+          const px = r2Clamped.x + scrWall.normal.x * dn;
+          const pz = r2Clamped.z + scrWall.normal.z * dn;
+          if (!pointInPolygonXZ(px, pz, poly)) return;
+          dL = Math.min(dL, Math.max(0.02, rayPolygonDistance2D(px, pz, -scrWall.tangent.x, -scrWall.tangent.z, poly) - 0.08));
+          dR = Math.min(dR, Math.max(0.02, rayPolygonDistance2D(px, pz,  scrWall.tangent.x,  scrWall.tangent.z, poly) - 0.08));
+        });
+        if (!Number.isFinite(dL)) dL = 0.4;
+        if (!Number.isFinite(dR)) dR = 0.4;
+        podW = Math.max(0.75, Math.min(2.45, dL + dR));
+        const halfP = podW * 0.5;
+        let podLatOffset = 0;
+        if (dL + dR <= podW) podLatOffset = (dR - dL) * 0.5;
+        else if (dL < halfP) podLatOffset = halfP - dL;
+        else if (dR < halfP) podLatOffset = dR - halfP;
+        podCenterX = r2Clamped.x + scrWall.tangent.x * podLatOffset;
+        podCenterZ = r2Clamped.z + scrWall.tangent.z * podLatOffset;
+      } else {
+        const maxPodZ = Math.max(0, W / 2 - podW * 0.5 - 0.06);
+        podCenterZ = Math.max(-maxPodZ, Math.min(maxPodZ, r2Clamped.z));
+      }
+
+      const podMat = createMat({
+        color: pal.isDark ? 0x3D4450 : 0x474E5B,
+        lowColor: pal.isDark ? 0x6F7784 : 0x68707D,
+        lowEmissive: pal.isDark ? 0x181C24 : 0x12161E,
+        lowEmissiveIntensity: pal.isDark ? 0.20 : 0.12,
+        map: chairTex,
+        bumpMap: chairBump,
+        bumpScale: 0.004,
+        roughness: 0.93,
+        metalness: 0.0,
+        envMapIntensity: 0.14
+      });
       const pod = new THREE.Mesh(new THREE.BoxGeometry(podW, 0.32, 1.18), podMat);
-      pod.position.set(podZ, -hy + 0.16, r2x);
-      pod.castShadow = true;
-      pod.receiveShadow = true;
+      pod.position.set(podCenterZ, -hy + 0.16, podCenterX);
+      pod.rotation.y = scrAngleY;
+      if (!hdEnabled) {
+        addEdgeOutline(pod, pal.isDark ? 0xCBD5E1 : 0x334155, pal.isDark ? 0.34 : 0.46);
+      }
+      pod.castShadow = hdEnabled;
+      pod.receiveShadow = hdEnabled;
       roomGroup.add(pod);
 
-      // LED-кантик ступени подиума
       const stepLed = new THREE.Mesh(
         new THREE.BoxGeometry(podW - 0.04, 0.018, 0.02),
         new THREE.MeshBasicMaterial({ color: pal.wireHex })
       );
-      stepLed.position.set(podZ, -hy + 0.31, r2x - 0.59);
+      stepLed.position.set(
+        podCenterZ - scrWall.normal.z * 0.59,
+        -hy + 0.31,
+        podCenterX - scrWall.normal.x * 0.59
+      );
+      stepLed.rotation.y = scrAngleY;
       roomGroup.add(stepLed);
 
-      drawRow(r2x, mlp.y + 0.32, mlp.z);
+      drawRow(r2Clamped.x, mlp.y + 0.32, r2Clamped.z);
     }
+  }
+
+  function updatePanelSelectionHighlight(meta = null) {
+    disposeGroup(selectionHighlightGroup);
+    if (!meta || !state.layers.panels || state.compareRaw) return;
+
+    const pal = currentThemeCfg || readThemePalette();
+    const hlColor = pal.isDark ? 0x00F0FF : 0x2563EB;
+
+    const targetMesh = interactivePanels.find(m => {
+      const pm = m.userData?.panelMeta;
+      if (!pm) return false;
+      return pm.panelId === meta.panelId || (pm.mergedPanelIds && pm.mergedPanelIds.includes(meta.panelId));
+    });
+    if (!targetMesh) return;
+
+    targetMesh.updateWorldMatrix(true, false);
+    const hlRoot = new THREE.Group();
+    hlRoot.matrixAutoUpdate = false;
+    hlRoot.matrix.copy(targetMesh.matrixWorld);
+
+    const boxGeo = targetMesh.geometry.clone();
+    const edges = new THREE.EdgesGeometry(boxGeo);
+    boxGeo.dispose();
+
+    const line = new THREE.LineSegments(
+      edges,
+      new THREE.LineBasicMaterial({ color: hlColor, transparent: true, opacity: 0.96, depthTest: false })
+    );
+    line.scale.setScalar(1.025);
+    line.renderOrder = 18;
+
+    const glowShell = new THREE.Mesh(
+      targetMesh.geometry.clone(),
+      new THREE.MeshBasicMaterial({
+        color: hlColor,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    glowShell.scale.setScalar(1.015);
+    glowShell.renderOrder = 17;
+
+    hlRoot.add(line, glowShell);
+    selectionHighlightGroup.add(hlRoot);
   }
 
   function mapPanelsToRenderItems(resolvedPanels) {
     const { L, W } = state;
+    const isPoly = state.roomShapeMode === 'polygon' && Array.isArray(state.polygon) && state.polygon.length >= 3;
     const TRAP_LEG = 0.44;
     return resolvedPanels.map(p => {
       if (p.kind === 'basstrap') {
+        const renderStyle = p.renderStyle || 'trap';
+        if (isPoly || (p.cornerPt && p.dirPrev && p.dirNext) || p.cornerAngleDeg !== undefined) {
+          const anchor = p.cornerPt
+            ? new THREE.Vector3(p.cornerPt[1], p.center[1], p.cornerPt[0])
+            : new THREE.Vector3(p.center[2], p.center[1], p.center[0]);
+          return {
+            raw: p,
+            panelId: p.panelId,
+            renderStyle,
+            isTrap: true,
+            isPolyTrap: true,
+            isCloud: false,
+            wall: 'basstrap',
+            cornerAngleDeg: p.cornerAngleDeg || 0,
+            hasExactCorner: Boolean(p.cornerPt && p.dirPrev && p.dirNext),
+            dirPrev: p.dirPrev || null,
+            dirNext: p.dirNext || null,
+            w: TRAP_LEG,
+            h: p.h,
+            pos: anchor
+          };
+        }
         const isFront = p.center[0] < 0;
         const isLeft = p.center[2] < 0;
         const cornerX = isLeft ? -W / 2 + 0.015 : W / 2 - 0.015;
         const cornerZ = isFront ? -L / 2 + 0.015 : L / 2 - 0.015;
         return {
           raw: p,
+          panelId: p.panelId,
+          renderStyle,
           isTrap: true,
+          isPolyTrap: false,
           isCloud: false,
           wall: 'basstrap',
           isFront,
@@ -1166,29 +1631,38 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       const pos = toV3(p.center);
       const u = toV3(p.uVec).normalize();
       const v = toV3(p.vVec).normalize();
-      const n = new THREE.Vector3().crossVectors(u, v).normalize();
-      const target = new THREE.Vector3(0, p.wall === 'ceiling' ? 0 : pos.y, 0);
-      if (n.dot(target.sub(pos)) < 0) {
-        n.negate();
-        u.negate();
-      }
-      const isCloud = p.kind === 'cloud' || p.wall === 'ceiling' || n.y < -0.7;
+      const isCloud = p.kind === 'cloud' || p.wall === 'ceiling';
+      const n = resolveInwardNormalThree(pos, u, v, p.normal || null, isCloud);
       let wall = 'ceiling';
-      if (!isCloud) {
-        if (n.x > 0.7) wall = 'left';
+      if (!isCloud && n.y >= -0.7) {
+        if (p.wall && p.wall.startsWith('wall_')) wall = p.wall;
+        else if (n.x > 0.7) wall = 'left';
         else if (n.x < -0.7) wall = 'right';
         else if (n.z > 0.7) wall = 'front';
         else wall = 'rear';
       }
-      const depth = p.kind === 'diffuser'
-        ? (hdEnabled ? 0.137 : 0.08)
-        : (isCloud ? 0.06 : (p.matType === 'broadband' ? 0.095 : (p.matType === 'perforated' ? 0.045 : 0.024)));
+      const depthFromModel = p.thicknessMm ? Math.max(0.022, p.thicknessMm / 1000) : null;
+      const depth = depthFromModel || (p.kind === 'diffuser'
+        ? (hdEnabled ? 0.125 : 0.08)
+        : (isCloud ? 0.06 : (p.matType === 'broadband' ? 0.10 : (p.matType === 'perforated' ? 0.045 : 0.024))));
 
-      return { raw: p, isTrap: false, isCloud, wall, w: p.w, h: p.h, depth, pos };
+      return {
+        raw: p,
+        panelId: p.panelId,
+        renderStyle: p.renderStyle || (p.kind === 'diffuser' ? 'qrd' : (isCloud ? 'cloud' : 'fabric')),
+        qrdOrder: p.qrdOrder,
+        isTrap: false,
+        isCloud,
+        wall,
+        w: p.w,
+        h: p.h,
+        depth,
+        pos
+      };
     });
   }
 
-function prepareDiffuserRenderList(resolvedList) {
+  function prepareDiffuserRenderList(resolvedList) {
     const otherItems = [];
     const byWall = new Map();
 
@@ -1204,41 +1678,50 @@ function prepareDiffuserRenderList(resolvedList) {
 
     const diffuserItems = [];
     byWall.forEach((wallItems, wallKey) => {
-      const totalArea = wallItems.reduce((sum, it) => sum + it.w * it.h, 0);
-      const equivUnits = totalArea / 0.36; // 1 квадрат 600×600 мм = 0.36 м²
-      // >= 6 квадратиков (3 ряда по 2) -> собираем вертикальный полосатый диффузор Шрёдера QRD;
-      // < 6 квадратиков -> применяем Пиксельный акустический диффузор (если включён чекбокс)
-      const isLargeQrdZone = equivUnits >= 5.5 || wallItems.length >= 6;
+      const pixelsOn = typeof state !== 'undefined' && state.allowedPanelSizes?.diffuserPixels !== false;
+      const qrdCandidates = [];
 
-      if (!isLargeQrdZone || wallKey === 'ceiling') {
-        wallItems.forEach(it => {
-          const explicit = it.raw?.diffuserVariant || it.raw?.subtype || it.raw?.model;
-          const pixelsOn = typeof state !== 'undefined' && state.allowedPanelSizes && typeof state.allowedPanelSizes.diffuserPixels === 'boolean'
-            ? state.allowedPanelSizes.diffuserPixels
-            : diffuserPixelsEnabled;
-          const usePixels = explicit === 'qrd'
-            ? false
-            : (explicit === 'pixels' || explicit === 'echoton_pixels' ? true : pixelsOn);
-          diffuserItems.push({ ...it, forceQrd: !usePixels, usePixels });
-        });
+      wallItems.forEach(it => {
+        const style = it.renderStyle || 'qrd';
+        if (style === 'skyline' || style === 'pixels') {
+          diffuserItems.push({ ...it, diffStyle: style });
+        } else if (!it.raw?.isOverridden && style === 'qrd' && it.raw?.lateRole && pixelsOn) {
+          diffuserItems.push({ ...it, diffStyle: 'pixels' });
+        } else if (wallKey === 'ceiling') {
+          diffuserItems.push({ ...it, diffStyle: 'qrd' });
+        } else {
+          qrdCandidates.push(it);
+        }
+      });
+
+      const qrdArea = qrdCandidates.reduce((sum, it) => sum + it.w * it.h, 0);
+      const isLargeQrdZone = (qrdArea / 0.36) >= 1.8 || qrdCandidates.length >= 2;
+      if (!isLargeQrdZone) {
+        qrdCandidates.forEach(it => diffuserItems.push({ ...it, diffStyle: 'qrd' }));
         return;
       }
 
-      // Объединяем квадраты одного вертикального столбца (например 3 ряда по 2 -> 2 высоких вертикальных QRD)
-      const horizAxis = (wallKey === 'left' || wallKey === 'right') ? 'z' : 'x';
-      const sorted = wallItems.slice().sort((a, b) => {
-        const dh = a.pos[horizAxis] - b.pos[horizAxis];
-        return Math.abs(dh) > 0.08 ? dh : (a.pos.y - b.pos.y);
+      if (qrdCandidates.length === 0) return;
+
+      const refU = qrdCandidates[0]?.raw?.uVec || [0, 0, 1];
+      const uDirX = refU[2];
+      const uDirZ = refU[0];
+      const projU = it => it.pos.x * uDirX + it.pos.z * uDirZ;
+      const sorted = qrdCandidates.slice().sort((a, b) => {
+        const du = projU(a) - projU(b);
+        if (Math.abs(du) > 0.08) return du;
+        return a.pos.y - b.pos.y;
       });
 
       const columns = [];
       sorted.forEach(it => {
         const lastCol = columns.find(col => {
           const top = col[col.length - 1];
-          const sameH = Math.abs(top.pos[horizAxis] - it.pos[horizAxis]) < 0.14;
+          const sameXZ = Math.hypot(top.pos.x - it.pos.x, top.pos.z - it.pos.z) < 0.14;
           const sameW = Math.abs(top.w - it.w) < 0.14;
+          const sameModel = top.raw?.modelId === it.raw?.modelId;
           const gapY = (it.pos.y - it.h * 0.5) - (top.pos.y + top.h * 0.5);
-          return sameH && sameW && gapY <= 0.24 && gapY >= -0.05;
+          return sameXZ && sameW && sameModel && gapY <= 0.24 && gapY >= -0.05;
         });
         if (lastCol) lastCol.push(it);
         else columns.push([it]);
@@ -1246,16 +1729,18 @@ function prepareDiffuserRenderList(resolvedList) {
 
       columns.forEach(col => {
         if (col.length === 1) {
-          diffuserItems.push({ ...col[0], forceQrd: true, usePixels: false });
+          diffuserItems.push({ ...col[0], diffStyle: 'qrd', mergedPanelIds: [col[0].panelId] });
           return;
         }
         const first = col[0];
         const minY = Math.min(...col.map(c => c.pos.y - c.h * 0.5));
         const maxY = Math.max(...col.map(c => c.pos.y + c.h * 0.5));
-        const avgH = col.reduce((s, c) => s + c.pos[horizAxis], 0) / col.length;
+        const avgX = col.reduce((s, c) => s + c.pos.x, 0) / col.length;
+        const avgZ = col.reduce((s, c) => s + c.pos.z, 0) / col.length;
         const maxW = Math.max(...col.map(c => c.w));
         const mergedPos = first.pos.clone();
-        mergedPos[horizAxis] = avgH;
+        mergedPos.x = avgX;
+        mergedPos.z = avgZ;
         mergedPos.y = (minY + maxY) * 0.5;
 
         diffuserItems.push({
@@ -1263,8 +1748,8 @@ function prepareDiffuserRenderList(resolvedList) {
           pos: mergedPos,
           w: maxW,
           h: maxY - minY,
-          forceQrd: true,
-          usePixels: false
+          diffStyle: 'qrd',
+          mergedPanelIds: col.map(c => c.panelId)
         });
       });
     });
@@ -1273,19 +1758,71 @@ function prepareDiffuserRenderList(resolvedList) {
   }
 
   function buildAcousticPanels(pal) {
+    interactivePanels = [];
+    disposeGroup(selectionHighlightGroup);
     if (!state.layers.panels || state.compareRaw) return;
     const rawList = state.simResult?.panels3D || [];
     const resolvedList = prepareDiffuserRenderList(mapPanelsToRenderItems(rawList));
 
+    const makePanelMeta = item => ({
+      panelId: item.panelId || item.raw?.panelId,
+      mergedPanelIds: item.mergedPanelIds || [item.panelId || item.raw?.panelId],
+      zoneRole: item.raw?.zoneRole || 'reflection',
+      zoneLabel: item.raw?.zoneLabel || 'Акустическая панель',
+      modelId: item.raw?.modelId,
+      modelName: item.raw?.modelName,
+      thicknessMm: item.raw?.thicknessMm || Math.round((item.depth || 0.05) * 1000),
+      recommendedThicknessMm: item.raw?.recommendedThicknessMm || 50,
+      isOverridden: Boolean(item.raw?.isOverridden),
+      kind: item.raw?.kind,
+      renderStyle: item.diffStyle || item.renderStyle,
+      w: item.w,
+      h: item.h,
+      wall: item.wall
+    });
+
+    let selectedMetaForHighlight = null;
+
     resolvedList.forEach(item => {
       const p = item.raw;
+      const meta = makePanelMeta(item);
+      const isSelected = Boolean(
+        state.selectedPanelId &&
+        (meta.panelId === state.selectedPanelId || (meta.mergedPanelIds && meta.mergedPanelIds.includes(state.selectedPanelId)))
+      );
+      if (isSelected) selectedMetaForHighlight = meta;
+
+      // =====================================================================
+      // 9. УГЛОВЫЕ БАС-ЛОВУШКИ (trap / trap_slats)
+      // =====================================================================
       if (item.isTrap) {
-        // Треугольная угловая призма
         const leg = 0.44;
         const shape = new THREE.Shape();
-        shape.moveTo(0, 0);
-        shape.lineTo(leg, 0);
-        shape.lineTo(0, leg);
+        let pA, pB;
+        if (item.hasExactCorner) {
+          const sx1 = item.dirPrev[1] * leg;
+          const sy1 = -item.dirPrev[0] * leg;
+          const sx2 = item.dirNext[1] * leg;
+          const sy2 = -item.dirNext[0] * leg;
+          shape.moveTo(0, 0);
+          if (sx1 * sy2 - sy1 * sx2 >= 0) {
+            shape.lineTo(sx1, sy1);
+            shape.lineTo(sx2, sy2);
+            pA = new THREE.Vector3(sx1, 0, -sy1);
+            pB = new THREE.Vector3(sx2, 0, -sy2);
+          } else {
+            shape.lineTo(sx2, sy2);
+            shape.lineTo(sx1, sy1);
+            pA = new THREE.Vector3(sx2, 0, -sy2);
+            pB = new THREE.Vector3(sx1, 0, -sy1);
+          }
+        } else {
+          shape.moveTo(0, 0);
+          shape.lineTo(leg, 0);
+          shape.lineTo(0, leg);
+          pA = new THREE.Vector3(leg, 0, 0);
+          pB = new THREE.Vector3(0, 0, -leg);
+        }
         shape.closePath();
 
         const geo = new THREE.ExtrudeGeometry(shape, {
@@ -1302,6 +1839,7 @@ function prepareDiffuserRenderList(resolvedList) {
         const mat = createMat({
           map: tex,
           bumpMap: is4k ? getBumpTexture('basstrap') : null,
+          roughnessMap: hdEnabled ? getRoughnessTexture('basstrap') : null,
           bumpScale: 0.006,
           color: 0x7C5DFA,
           roughness: 0.88,
@@ -1313,67 +1851,127 @@ function prepareDiffuserRenderList(resolvedList) {
         if (!hdEnabled) addEdgeOutline(trap, 0xA78BFA, 0.5);
 
         trap.position.copy(item.pos);
+        if (item.hasExactCorner) {
+          trap.rotation.y = 0;
+        } else if (item.isPolyTrap) {
+          trap.geometry.translate(-leg / 3, 0, leg / 3);
+          trap.rotation.y = ((item.cornerAngleDeg || 0) * Math.PI) / 180 - Math.PI * 0.75;
+        } else {
+          if (item.isLeft && item.isFront) trap.rotation.y = -Math.PI / 2;
+          else if (!item.isLeft && item.isFront) trap.rotation.y = Math.PI;
+          else if (!item.isLeft && !item.isFront) trap.rotation.y = Math.PI / 2;
+          else trap.rotation.y = 0;
+        }
 
-        // Разворот катетов вдоль стен
-        if (item.isLeft && item.isFront) trap.rotation.y = -Math.PI / 2;
-        else if (!item.isLeft && item.isFront) trap.rotation.y = Math.PI;
-        else if (!item.isLeft && !item.isFront) trap.rotation.y = Math.PI / 2;
-        else trap.rotation.y = 0;
+        if (hdEnabled) {
+          // Верхняя и нижняя деревянные крышки бас-ловушки
+          const capGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.016, bevelEnabled: false });
+          capGeo.rotateX(-Math.PI / 2);
+          const capMat = createMat({ color: 0x3D2C1E, roughness: 0.62, metalness: 0.06 });
+          const topCap = new THREE.Mesh(capGeo, capMat);
+          topCap.position.y = item.h * 0.5 - 0.002;
+          const botCap = topCap.clone();
+          botCap.position.y = -item.h * 0.5 - 0.014;
+          trap.add(topCap, botCap);
 
+          // Фронтальные деревянные рассеивающие ламели (trap_slats)
+          if (item.renderStyle === 'trap_slats' && pA && pB) {
+            const diag = pB.clone().sub(pA);
+            const diagLen = diag.length();
+            const mid = pA.clone().add(pB).multiplyScalar(0.5);
+            const outN = mid.clone().setY(0).normalize();
+            const slatCount = Math.max(5, Math.floor(diagLen / 0.048));
+            const slatGeo = new THREE.BoxGeometry(0.026, item.h - 0.02, 0.018);
+            const slatMat = createMat({
+              map: getPanelTexture('diffuser'),
+              bumpMap: getBumpTexture('slats'),
+              color: 0xC68E54,
+              roughness: 0.54
+            });
+            const slatInst = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
+            slatInst.castShadow = true;
+            const slatGroup = new THREE.Group();
+            slatGroup.position.set(mid.x + outN.x * 0.012, 0, mid.z + outN.z * 0.012);
+            const uDiag = diag.clone().normalize();
+            const mBasis = new THREE.Matrix4().makeBasis(uDiag, new THREE.Vector3(0, 1, 0), outN);
+            slatGroup.quaternion.setFromRotationMatrix(mBasis);
+
+            const dummy = new THREE.Object3D();
+            const step = (diagLen - 0.04) / slatCount;
+            for (let s = 0; s < slatCount; s++) {
+              dummy.position.set(-(diagLen - 0.04) * 0.5 + step * (s + 0.5), 0, 0);
+              dummy.updateMatrix();
+              slatInst.setMatrixAt(s, dummy.matrix);
+            }
+            slatInst.instanceMatrix.needsUpdate = true;
+            slatGroup.add(slatInst);
+            trap.add(slatGroup);
+          }
+        }
+
+        trap.userData.panelMeta = meta;
+        interactivePanels.push(trap);
         panelsGroup.add(trap);
         return;
       }
 
       const grp = new THREE.Group();
       grp.position.copy(item.pos);
-      orientOnWall(grp, p.uVec, p.vVec, new THREE.Vector3(0, p.wall === 'ceiling' ? 0 : grp.position.y, 0));
+      orientOnWall(grp, p.uVec, p.vVec, p.normal || null, item.isCloud);
+      const depth = item.depth;
 
+      // =====================================================================
+      // 1–3. ДИФФУЗОРЫ (QRD В 3D-КОРОБЕ / SKYLINE 2D / PIXELS 2D)
+      // =====================================================================
       if (p.kind === 'diffuser') {
-        const usePixels = Boolean(item.usePixels);
+        const diffStyle = item.diffStyle || item.renderStyle || 'qrd';
 
         if (!hdEnabled) {
-          // В SD-режиме — гладкий материал без текстуры (map: null), как у остальных панелей
           const diffSimple = new THREE.Mesh(
-            new THREE.BoxGeometry(item.w, item.h, 0.08),
-            createMat({ color: 0xD99B58 })
+            new THREE.BoxGeometry(item.w, item.h, Math.max(0.06, depth)),
+            createMat({ color: diffStyle === 'skyline' ? 0xCBD5E1 : 0xD99B58 })
           );
-          diffSimple.position.z = 0.04;
+          diffSimple.position.z = Math.max(0.06, depth) * 0.5;
           addEdgeOutline(diffSimple, 0xF59E0B, 0.6);
           grp.add(diffSimple);
-        } else if (usePixels) {
-          // Пиксельный 2D-диффузор Echoton Pixels с текстурой дерева как у QRD (1 InstancedMesh)
+        } else if (diffStyle === 'pixels') {
+          // 3. Пиксельный 2D-диффузор в деревянной рамке по периметру
+          const frameT = 0.014;
           const backThick = 0.018;
-          const margin = 0.012;
-          const innerW = Math.max(0.12, item.w - margin * 2);
-          const innerH = Math.max(0.12, item.h - margin * 2);
+          const rimD = 0.055;
+          const innerW = Math.max(0.12, item.w - frameT * 2);
+          const innerH = Math.max(0.12, item.h - frameT * 2);
           const cols = Math.max(6, Math.round(innerW / 0.05));
           const rows = Math.max(6, Math.round(innerH / 0.05));
           const cellW = innerW / cols;
           const cellH = innerH / rows;
           const seam = Math.min(0.0022, cellW * 0.045, cellH * 0.045);
 
-          const frameMat = createMat({ color: 0x5E3E22, roughness: 0.65 });
-          const backPlate = new THREE.Mesh(
-            new THREE.BoxGeometry(item.w, item.h, backThick),
-            frameMat
-          );
+          const frameMat = createMat({ map: getPanelTexture('diffuser'), color: 0x6E4726, roughness: 0.62 });
+          const backPlate = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, backThick), frameMat);
           backPlate.position.z = backThick * 0.5;
-          backPlate.castShadow = true;
-          backPlate.receiveShadow = true;
-          grp.add(backPlate);
+          const topBar = new THREE.Mesh(new THREE.BoxGeometry(item.w, frameT, rimD), frameMat);
+          topBar.position.set(0, item.h * 0.5 - frameT * 0.5, rimD * 0.5);
+          const botBar = topBar.clone();
+          botBar.position.y = -item.h * 0.5 + frameT * 0.5;
+          const leftBar = new THREE.Mesh(new THREE.BoxGeometry(frameT, innerH, rimD), frameMat);
+          leftBar.position.set(-item.w * 0.5 + frameT * 0.5, 0, rimD * 0.5);
+          const rightBar = leftBar.clone();
+          rightBar.position.x = item.w * 0.5 - frameT * 0.5;
+          grp.add(backPlate, topBar, botBar, leftBar, rightBar);
 
           const woodTex = getPanelTexture('diffuser');
           const pixelMat = createMat({
             map: woodTex,
-            bumpMap: is4k ? getBumpTexture('diffuser') : null,
+            bumpMap: getBumpTexture('diffuser'),
+            roughnessMap: getRoughnessTexture('diffuser'),
             bumpScale: 0.005,
             color: 0xD99B58,
             roughness: 0.56,
             metalness: 0.04
           });
           const pixelGeo = new THREE.BoxGeometry(cellW - seam, cellH - seam, 1);
-          const count = rows * cols;
-          const instMesh = new THREE.InstancedMesh(pixelGeo, pixelMat, count);
+          const instMesh = new THREE.InstancedMesh(pixelGeo, pixelMat, rows * cols);
           instMesh.castShadow = true;
           instMesh.receiveShadow = true;
 
@@ -1386,16 +1984,13 @@ function prepareDiffuserRenderList(resolvedList) {
             for (let c = 0; c < cols; c++) {
               const mapC = c % PIXELS_HEIGHT_MAP[0].length;
               const lvl = PIXELS_HEIGHT_MAP[mapR][mapC];
-              const depth = PIXELS_DEPTHS[lvl];
+              const d = PIXELS_DEPTHS[lvl];
               const px = -innerW * 0.5 + cellW * (c + 0.5);
-
-              dummy.position.set(px, py, backThick + depth * 0.5);
-              dummy.scale.set(1, 1, depth);
+              dummy.position.set(px, py, backThick + d * 0.5);
+              dummy.scale.set(1, 1, d);
               dummy.updateMatrix();
               instMesh.setMatrixAt(idx, dummy.matrix);
-
-              const tintHex = PIXELS_WOOD_TINTS[(r * 37 + c * 17) % PIXELS_WOOD_TINTS.length];
-              tmpCol.setHex(tintHex);
+              tmpCol.setHex(PIXELS_WOOD_TINTS[(r * 37 + c * 17) % PIXELS_WOOD_TINTS.length]);
               instMesh.setColorAt(idx, tmpCol);
               idx++;
             }
@@ -1403,44 +1998,186 @@ function prepareDiffuserRenderList(resolvedList) {
           instMesh.instanceMatrix.needsUpdate = true;
           if (instMesh.instanceColor) instMesh.instanceColor.needsUpdate = true;
           grp.add(instMesh);
-        } else {
-          // Вертикальный полосатый диффузор Шрёдера QRD (при широкой панели разбивается на секции по 7 колодцев)
-          const woodTex = getPanelTexture('diffuser');
-          const woodMat = createMat({
-            map: woodTex,
-            bumpMap: is4k ? getBumpTexture('diffuser') : null,
-            bumpScale: 0.005,
-            color: 0xD99B58,
-            roughness: 0.56,
-            metalness: 0.04
-          });
-          const frameMat = createMat({ color: 0x5E3E22, roughness: 0.65 });
+        } else if (diffStyle === 'skyline') {
+          // 2. 2D Skyline диффузор (матрица квадратных столбиков разной высоты на щите)
+          const backThick = 0.018;
+          const margin = 0.010;
+          const innerW = Math.max(0.12, item.w - margin * 2);
+          const innerH = Math.max(0.12, item.h - margin * 2);
+          const cols = Math.max(8, Math.round(innerW / 0.048));
+          const rows = Math.max(8, Math.round(innerH / 0.048));
+          const cellW = innerW / cols;
+          const cellH = innerH / rows;
+          const seam = Math.min(0.0025, cellW * 0.05);
 
-          const backPlate = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, 0.022), frameMat);
-          backPlate.position.z = 0.011;
+          const baseMat = createMat({ color: 0x94A3B8, roughness: 0.72 });
+          const backPlate = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, backThick), baseMat);
+          backPlate.position.z = backThick * 0.5;
           backPlate.castShadow = true;
           backPlate.receiveShadow = true;
           grp.add(backPlate);
 
-          const baseSeq = [0.025, 0.045, 0.115, 0.072, 0.072, 0.115, 0.045];
-          const sections = Math.max(1, Math.round(item.w / 0.6));
-          const totalWells = 7 * sections;
-          const cellW = (item.w - 0.024) / totalWells;
-          for (let idx = 0; idx < totalWells; idx++) {
-            const depth = baseSeq[idx % 7];
-            const well = new THREE.Mesh(new THREE.BoxGeometry(cellW - 0.008, item.h - 0.024, depth), woodMat);
-            well.position.set(-item.w / 2 + 0.012 + cellW * (idx + 0.5), 0, 0.022 + depth / 2);
-            well.castShadow = true;
-            well.receiveShadow = true;
-            grp.add(well);
+          const colMat = createMat({
+            map: getPanelTexture('diffuser'),
+            bumpMap: getBumpTexture('diffuser'),
+            color: 0xE2E8F0,
+            roughness: 0.62,
+            metalness: 0.02
+          });
+          const colGeo = new THREE.BoxGeometry(cellW - seam, cellH - seam, 1);
+          const instSky = new THREE.InstancedMesh(colGeo, colMat, rows * cols);
+          instSky.castShadow = true;
+          instSky.receiveShadow = true;
+
+          const dummy = new THREE.Object3D();
+          const tmpCol = new THREE.Color();
+          const maxColH = Math.max(0.08, depth - backThick);
+          let idx = 0;
+          for (let r = 0; r < rows; r++) {
+            const py = innerH * 0.5 - cellH * (r + 0.5);
+            for (let c = 0; c < cols; c++) {
+              const seqVal = ((r * r + c * c) % 7) / 6; // 2D QRD N=7
+              const hCol = 0.015 + seqVal * maxColH;
+              const px = -innerW * 0.5 + cellW * (c + 0.5);
+              dummy.position.set(px, py, backThick + hCol * 0.5);
+              dummy.scale.set(1, 1, hCol);
+              dummy.updateMatrix();
+              instSky.setMatrixAt(idx, dummy.matrix);
+              const shade = 0.86 + seqVal * 0.14;
+              tmpCol.setRGB(shade, shade, shade);
+              instSky.setColorAt(idx, tmpCol);
+              idx++;
+            }
           }
+          instSky.instanceMatrix.needsUpdate = true;
+          if (instSky.instanceColor) instSky.instanceColor.needsUpdate = true;
+          grp.add(instSky);
+        } else {
+          // 1. 1D ДИФФУЗОР ШРЁДЕРА (QRD) В РЕАЛЬНОМ 3D-КОРОБЕ:
+          //    Периметральная коробка полной глубины + задняя стенка + разделительные перегородки + колодцы s_n = n^2 mod N
+          const totalDepth = Math.max(0.11, depth);
+          const boxWallT = 0.016;
+          const backT = 0.014;
+          const finT = 0.008;
+          const orderN = item.qrdOrder === 13 ? 13 : 7;
+          const wellDepthCap = Math.max(0.06, totalDepth - backT);
+
+          const woodTex = getPanelTexture('diffuser');
+          const woodBump = getBumpTexture('diffuser');
+          const woodRough = getRoughnessTexture('diffuser');
+          const boxWoodMat = createMat({
+            map: woodTex,
+            bumpMap: woodBump,
+            roughnessMap: woodRough,
+            bumpScale: 0.005,
+            color: 0xB87E45,
+            roughness: 0.55,
+            metalness: 0.04
+          });
+          const wellWoodMat = createMat({
+            map: woodTex,
+            bumpMap: woodBump,
+            roughnessMap: woodRough,
+            bumpScale: 0.005,
+            color: 0xDFAA6E,
+            roughness: 0.58,
+            metalness: 0.03
+          });
+
+          const innerW = Math.max(0.14, item.w - boxWallT * 2);
+          const innerH = Math.max(0.14, item.h - boxWallT * 2);
+
+          // Задняя стенка и 4 стенки обрамляющего короба на полную глубину totalDepth
+          const backPlate = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, backT), boxWoodMat);
+          backPlate.position.z = backT * 0.5;
+          const topWall = new THREE.Mesh(new THREE.BoxGeometry(item.w, boxWallT, totalDepth), boxWoodMat);
+          topWall.position.set(0, item.h * 0.5 - boxWallT * 0.5, totalDepth * 0.5);
+          const botWall = topWall.clone();
+          botWall.position.y = -item.h * 0.5 + boxWallT * 0.5;
+          const leftWall = new THREE.Mesh(new THREE.BoxGeometry(boxWallT, innerH, totalDepth), boxWoodMat);
+          leftWall.position.set(-item.w * 0.5 + boxWallT * 0.5, 0, totalDepth * 0.5);
+          const rightWall = leftWall.clone();
+          rightWall.position.x = item.w * 0.5 - boxWallT * 0.5;
+
+          [backPlate, topWall, botWall, leftWall, rightWall].forEach(m => {
+            m.castShadow = true;
+            m.receiveShadow = true;
+            grp.add(m);
+          });
+
+          // Если объединённый высокий диффузор (> 0.9 м) — добавляем горизонтальные стяжки-полки по секциям
+          const horizTiers = Math.max(1, Math.round(innerH / 0.6));
+          if (horizTiers > 1) {
+            for (let t = 1; t < horizTiers; t++) {
+              const shelfY = -innerH * 0.5 + (innerH / horizTiers) * t;
+              const shelf = new THREE.Mesh(new THREE.BoxGeometry(innerW, boxWallT * 0.75, totalDepth), boxWoodMat);
+              shelf.position.set(0, shelfY, totalDepth * 0.5);
+              shelf.castShadow = true;
+              shelf.receiveShadow = true;
+              grp.add(shelf);
+            }
+          }
+
+          const sections = Math.max(1, Math.round(item.w / 0.6));
+          const totalWells = orderN * sections;
+          const cellPitch = innerW / totalWells;
+          const wellW = Math.max(0.012, cellPitch - finT);
+
+          // Перегородки на полную глубину короба (totalWells - 1) через InstancedMesh
+          if (totalWells > 1) {
+            const finGeo = new THREE.BoxGeometry(finT, innerH, totalDepth - backT);
+            const finInst = new THREE.InstancedMesh(finGeo, boxWoodMat, totalWells - 1);
+            finInst.castShadow = true;
+            finInst.receiveShadow = true;
+            const dFin = new THREE.Object3D();
+            for (let f = 0; f < totalWells - 1; f++) {
+              const fx = -innerW * 0.5 + cellPitch * (f + 1);
+              dFin.position.set(fx, 0, backT + (totalDepth - backT) * 0.5);
+              dFin.updateMatrix();
+              finInst.setMatrixAt(f, dFin.matrix);
+            }
+            finInst.instanceMatrix.needsUpdate = true;
+            grp.add(finInst);
+          }
+
+          // Ячейки-колодцы разной глубины по математической последовательности s_n = n^2 mod N
+          const seq = [];
+          for (let n = 0; n < orderN; n++) seq.push((n * n) % orderN);
+          const maxSeq = Math.max(1, ...seq);
+          const wellGeo = new THREE.BoxGeometry(wellW, innerH, 1);
+          const wellInst = new THREE.InstancedMesh(wellGeo, wellWoodMat, totalWells);
+          wellInst.castShadow = true;
+          wellInst.receiveShadow = true;
+
+          const dWell = new THREE.Object3D();
+          const tmpCol = new THREE.Color();
+          for (let wIdx = 0; wIdx < totalWells; wIdx++) {
+            const sVal = seq[wIdx % orderN];
+            // Чем больше s_n -> тем глубже воздушная полость (меньше выступ дна от задней стенки)
+            const airCavity = (sVal / maxSeq) * (wellDepthCap * 0.84);
+            const blockThick = Math.max(0.012, wellDepthCap - airCavity);
+            const wx = -innerW * 0.5 + cellPitch * (wIdx + 0.5);
+            dWell.position.set(wx, 0, backT + blockThick * 0.5);
+            dWell.scale.set(1, 1, blockThick);
+            dWell.updateMatrix();
+            wellInst.setMatrixAt(wIdx, dWell.matrix);
+
+            const tone = 0.84 + (blockThick / wellDepthCap) * 0.16;
+            tmpCol.setRGB(tone, tone * 0.98, tone * 0.94);
+            wellInst.setColorAt(wIdx, tmpCol);
+          }
+          wellInst.instanceMatrix.needsUpdate = true;
+          if (wellInst.instanceColor) wellInst.instanceColor.needsUpdate = true;
+          grp.add(wellInst);
         }
       } else {
-        // Стеновые панели и потолочные облака
-        const depth = item.depth;
+        // ===================================================================
+        // 4–8. ПОГЛОЩАЮЩИЕ ПАНЕЛИ И ПОТОЛОЧНЫЕ ОБЛАКА (50/100/150 мм, Slats, Perforated, Foam)
+        // ===================================================================
+        const rStyle = item.renderStyle || (p.kind === 'cloud' ? 'cloud' : 'fabric');
         const faceColor = p.kind === 'cloud'
           ? 0x10B981
-          : (p.matType === 'perforated' ? 0xE5C396 : (p.matType === 'pet' ? 0x64748B : 0x38BDF8));
+          : (rStyle === 'perforated' ? 0xE5C396 : (rStyle === 'slats' ? 0xC68E54 : (rStyle.startsWith('foam') ? 0x334155 : (p.matType === 'pet' ? 0x64748B : 0x38BDF8))));
 
         if (!hdEnabled) {
           const simplePanel = new THREE.Mesh(
@@ -1450,48 +2187,142 @@ function prepareDiffuserRenderList(resolvedList) {
           simplePanel.position.z = depth * 0.5;
           addEdgeOutline(simplePanel, faceColor, 0.65);
           grp.add(simplePanel);
+        } else if (rStyle === 'slats') {
+          // 6. Реечная панель на тёмном акустическом войлоке
+          const feltD = Math.max(0.012, depth * 0.36);
+          const slatD = Math.max(0.014, depth - feltD);
+          const feltMat = createMat({
+            map: getPanelTexture('pet'),
+            bumpMap: getBumpTexture('pet'),
+            color: 0x1E242D,
+            roughness: 0.94
+          });
+          const feltBase = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, feltD), feltMat);
+          feltBase.position.z = feltD * 0.5;
+          feltBase.castShadow = true;
+          feltBase.receiveShadow = true;
+          grp.add(feltBase);
+
+          const slatCount = Math.max(6, Math.round(item.w / 0.044));
+          const pitch = (item.w - 0.016) / slatCount;
+          const slatW = pitch * 0.62;
+          const slatGeo = new THREE.BoxGeometry(slatW, item.h - 0.008, slatD);
+          const slatMat = createMat({
+            map: getPanelTexture('slats'),
+            bumpMap: getBumpTexture('slats'),
+            roughnessMap: getRoughnessTexture('slats'),
+            color: 0xC89158,
+            roughness: 0.54
+          });
+          const slatInst = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
+          slatInst.castShadow = true;
+          slatInst.receiveShadow = true;
+          const dummy = new THREE.Object3D();
+          for (let i = 0; i < slatCount; i++) {
+            dummy.position.set(-(item.w - 0.016) * 0.5 + pitch * (i + 0.5), 0, feltD + slatD * 0.5);
+            dummy.updateMatrix();
+            slatInst.setMatrixAt(i, dummy.matrix);
+          }
+          slatInst.instanceMatrix.needsUpdate = true;
+          grp.add(slatInst);
+        } else if (rStyle === 'foam_pyramid' || rStyle === 'foam_wave') {
+          // 7. Акустический поролон: Пирамида или Волна (кэшированная BufferGeometry)
+          const baseD = Math.max(0.012, depth * 0.35);
+          const foamMat = createMat({
+            map: getPanelTexture('foam'),
+            bumpMap: getBumpTexture('foam'),
+            color: 0x2B313D,
+            roughness: 0.95,
+            metalness: 0.01
+          });
+          const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, baseD), foamMat);
+          baseSlab.position.z = baseD * 0.5;
+          baseSlab.castShadow = true;
+          baseSlab.receiveShadow = true;
+
+          const reliefGeo = rStyle === 'foam_pyramid'
+            ? getFoamPyramidGeometry(item.w, item.h, depth)
+            : getFoamWaveGeometry(item.w, item.h, depth);
+          const reliefMesh = new THREE.Mesh(reliefGeo, foamMat);
+          reliefMesh.userData.sharedGeo = true;
+          reliefMesh.castShadow = true;
+          reliefMesh.receiveShadow = true;
+          grp.add(baseSlab, reliefMesh);
         } else {
-          const tex = getPanelTexture(p.matType);
+          // 4, 5, 8. Тканевые (50/100/150 мм), перфорированные МДФ и потолочные облака
+          const texKind = rStyle === 'perforated' ? 'perforated' : (p.matType || 'broadband');
+          const tex = getPanelTexture(texKind);
           const bodyMat = createMat({
             map: tex,
-            bumpMap: is4k ? getBumpTexture(p.matType) : null,
-            bumpScale: p.matType === 'perforated' ? 0.012 : 0.006,
+            bumpMap: getBumpTexture(texKind),
+            roughnessMap: getRoughnessTexture(texKind),
+            bumpScale: rStyle === 'perforated' ? 0.014 : 0.007,
             color: faceColor,
-            roughness: p.matType === 'perforated' ? 0.48 : 0.90,
+            roughness: rStyle === 'perforated' ? 0.46 : 0.90,
             metalness: 0.03
           });
-          const rimMat = createMat({ color: 0x1E2430, roughness: 0.72, metalness: 0.15 });
+          const rimMat = createMat({
+            color: rStyle === 'perforated' ? 0x2A2018 : 0x1E2430,
+            roughness: 0.72,
+            metalness: 0.14
+          });
 
-          const rim = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, depth), rimMat);
-          rim.position.z = depth * 0.42;
+          const rim = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, depth * 0.88), rimMat);
+          rim.position.z = depth * 0.44;
           rim.castShadow = true;
           rim.receiveShadow = true;
 
-          const face = new THREE.Mesh(new THREE.BoxGeometry(item.w - 0.024, item.h - 0.024, depth * 0.35), bodyMat);
-          face.position.z = depth * 0.82;
+          const face = new THREE.Mesh(new THREE.BoxGeometry(item.w - 0.024, item.h - 0.024, depth * 0.24), bodyMat);
+          face.position.z = depth * 0.88;
           face.castShadow = true;
           face.receiveShadow = true;
+
+          // Для глубоких панелей >= 95 мм рисуем видимый задний дистанционный профиль (отступ/рама)
+          if (depth >= 0.095 && p.kind !== 'cloud') {
+            const standOffMat = createMat({ color: 0x0F172A, roughness: 0.65, metalness: 0.3 });
+            const standOff = new THREE.Mesh(new THREE.BoxGeometry(item.w - 0.08, item.h - 0.08, 0.014), standOffMat);
+            standOff.position.z = 0.007;
+            grp.add(standOff);
+          }
 
           grp.add(rim, face);
 
           if (p.kind === 'cloud') {
-            // 4 стальных тросика подвеса к потолку
+            // 8. 4 стальных тросика подвеса + потолочные анкер-розетки на уровне потолка
             const dropLen = Math.max(0.04, state.H / 2 - item.pos.y);
-            const wireMat = createMat({ color: 0x94A3B8, metalness: 0.85, roughness: 0.25 });
-            const wireGeo = new THREE.CylinderGeometry(0.004, 0.004, dropLen, is4k ? 12 : 6);
+            const wireMat = createMat({ color: 0xCBD5E1, metalness: 0.88, roughness: 0.22 });
+            const wireGeo = new THREE.CylinderGeometry(0.0045, 0.0045, dropLen, is4k ? 12 : 6);
+            const capGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10);
             const ox = item.w * 0.4, oy = item.h * 0.4;
             [[-ox, -oy], [ox, -oy], [-ox, oy], [ox, oy]].forEach(([wx, wy]) => {
               const cable = new THREE.Mesh(wireGeo, wireMat);
               cable.rotation.x = Math.PI / 2;
               cable.position.set(wx, wy, -dropLen / 2);
-              grp.add(cable);
+              const cap = new THREE.Mesh(capGeo, wireMat);
+              cap.rotation.x = Math.PI / 2;
+              cap.position.set(wx, wy, -dropLen);
+              grp.add(cable, cap);
             });
           }
         }
       }
 
+      // Невидимый hit-объём по габаритам панели для чёткого Raycasting и подсветки рамкой
+      const hitBox = new THREE.Mesh(
+        new THREE.BoxGeometry(item.w, item.h, Math.max(0.04, depth)),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitBox.position.z = Math.max(0.04, depth) * 0.5;
+      hitBox.userData.panelMeta = meta;
+      grp.add(hitBox);
+      interactivePanels.push(hitBox);
+
       panelsGroup.add(grp);
     });
+
+    if (selectedMetaForHighlight) {
+      updatePanelSelectionHighlight(selectedMetaForHighlight);
+    }
   }
 
   function buildSpeakersAndMlp(pal) {
@@ -1796,9 +2627,13 @@ function prepareDiffuserRenderList(resolvedList) {
       });
     }
 
-    // 3. Тепловая карта мод НЧ на полу
+    // 3. Тепловая карта мод НЧ на полу (с маскированием по полигону)
     if (state.layers.modes && sim.dominantAxial) {
       const m = sim.dominantAxial;
+      const geomInfo = sim.geom || getActiveRoomGeometry(state);
+      const b = geomInfo.bounds;
+      const mapW = Math.max(1, b.W - 0.06);
+      const mapL = Math.max(1, b.L - 0.06);
       const trapUnits = sim.effTrapUnits ?? state.traps;
       const relief = state.compareRaw ? 1.0 : Math.max(0.38, 1 - trapUnits * 0.075);
 
@@ -1809,11 +2644,17 @@ function prepareDiffuserRenderList(resolvedList) {
       const ctx = c.getContext('2d');
       const img = ctx.createImageData(res, res);
       for (let py = 0; py < res; py++) {
+        const v = py / (res - 1);
+        const worldX = b.minX + v * b.L;
         for (let px = 0; px < res; px++) {
-          const u = px / (res - 1); // ширина W
-          const v = py / (res - 1); // длина L
-          const pressure = Math.abs(Math.cos(m.nx * Math.PI * v) * Math.cos(m.ny * Math.PI * u));
+          const u = px / (res - 1);
+          const worldZ = b.minZ + u * b.W;
           const idx = (py * res + px) * 4;
+          if (geomInfo.isPoly && !pointInPolygonXZ(worldX, worldZ, geomInfo.poly)) {
+            img.data[idx + 3] = 0;
+            continue;
+          }
+          const pressure = Math.abs(Math.cos(m.nx * Math.PI * v) * Math.cos(m.ny * Math.PI * u));
           const intensity = Math.max(0, (pressure - 0.22) / 0.78) * relief;
           img.data[idx] = intensity > 0.55 ? 255 : 124;
           img.data[idx + 1] = intensity > 0.55 ? 77 : 58;
@@ -1825,9 +2666,9 @@ function prepareDiffuserRenderList(resolvedList) {
       const modeTex = new THREE.CanvasTexture(c);
       modeTex.colorSpace = THREE.SRGBColorSpace;
       const modeMat = new THREE.MeshBasicMaterial({ map: modeTex, transparent: true, depthWrite: false });
-      const modePlane = new THREE.Mesh(new THREE.PlaneGeometry(state.W - 0.08, state.L - 0.08), modeMat);
+      const modePlane = new THREE.Mesh(new THREE.PlaneGeometry(mapW, mapL), modeMat);
       modePlane.rotation.x = -Math.PI / 2;
-      modePlane.position.set(0, -state.H / 2 + 0.015, 0);
+      modePlane.position.set((b.minZ + b.maxZ) * 0.5, -state.H / 2 + 0.015, (b.minX + b.maxX) * 0.5);
       modeMat.userData.ownMap = true;
       modesGroup.add(modePlane);
     }
@@ -1889,6 +2730,10 @@ function prepareDiffuserRenderList(resolvedList) {
   function syncScene() {
     if (!isInitialized || !state.simResult) return;
     syncGeneration += 1;
+    if (typeof state !== 'undefined') {
+      panelPriority = state.panelPriority === 'ceiling' ? 'ceiling' : 'walls';
+      diffuserPixelsEnabled = state.allowedPanelSizes?.diffuserPixels !== false;
+    }
     const pal = currentThemeCfg || readThemePalette();
 
     disposeGroup(roomGroup);
@@ -1917,6 +2762,7 @@ buildRoomShell(pal);
     }
     syncModeUI();
     syncCompareUI();
+    syncPanelPriorityUI();
     wakeRender(400);
   }
 
@@ -1924,22 +2770,31 @@ buildRoomShell(pal);
      E. КАМЕРА, ПЕРЕТАСКИВАНИЕ И ИНТЕРАКТИВ HUD
      ------------------------------------------------------------------------ */
   function setCameraPreset(preset) {
-    const diag = Math.hypot(state.L, state.W, state.H);
+    const geomInfo = getActiveRoomGeometry(state);
+    const b = geomInfo.bounds;
+    const cx = (b.minZ + b.maxZ) * 0.5;
+    const cz = (b.minX + b.maxX) * 0.5;
+    const diag = Math.hypot(b.L, b.W, state.H);
     const mlpPos = nodeToV3(state.mlp);
-    const goalTarget = new THREE.Vector3(0, 0, 0);
+    const scrWall = geomInfo.walls[geomInfo.screenWallIndex] || geomInfo.walls[0];
+    const goalTarget = new THREE.Vector3(cx, 0, cz);
     const goalPos = new THREE.Vector3();
 
     if (atmosFpvActive) setAtmosFpv(false);
 
     if (preset === 'iso') {
-      goalPos.set(diag * 0.72, diag * 0.56, diag * 0.78);
+      goalPos.set(cx + diag * 0.74, diag * 0.58, cz + diag * 0.80);
     } else if (preset === 'top') {
-      goalPos.set(0, diag * 1.32, 0.05);
+      goalPos.set(cx, diag * 1.34, cz + 0.05);
     } else if (preset === 'side') {
-      goalPos.set(diag * 1.28, 0.06, 0);
+      goalPos.set(cx + diag * 1.28, 0.06, cz);
     } else if (preset === 'sweet') {
-      goalPos.set(mlpPos.x, mlpPos.y + 0.35, Math.min(state.L / 2 - 0.25, mlpPos.z + 1.15));
-      goalTarget.set(mlpPos.x, mlpPos.y - 0.08, -state.L / 2 + 0.4);
+      goalPos.set(
+        mlpPos.x + scrWall.normal.z * 1.15,
+        mlpPos.y + 0.35,
+        mlpPos.z + scrWall.normal.x * 1.15
+      );
+      goalTarget.set(scrWall.mid.z, mlpPos.y - 0.08, scrWall.mid.x);
     }
 
     goalPos.sub(goalTarget).multiplyScalar(1 / zoomFactor).add(goalTarget);
@@ -2151,9 +3006,15 @@ buildRoomShell(pal);
       updatePointer(e);
       raycaster.setFromCamera(pointerNDC, camera);
       const hits = raycaster.intersectObjects(interactiveNodes, false);
+      const panelHits = hits.length === 0 && state.layers.panels && !state.compareRaw && !atmosFpvActive
+        ? raycaster.intersectObjects(interactivePanels, false)
+        : [];
+
+      panelClickCandidate = panelHits.length > 0
+        ? { meta: panelHits[0].object.userData.panelMeta, x: e.clientX, y: e.clientY }
+        : (hits.length === 0 ? { meta: null, x: e.clientX, y: e.clientY } : null);
 
       if (isOrbitOnly) {
-        // «Орбита 360°» активна: сдвиг объектов запрещён; короткий клик по объекту лишь выбирает его в инспекторе
         dragNodeId = null;
         orbitClickCandidate = hits.length > 0
           ? { id: hits[0].object.userData.nodeId, x: e.clientX, y: e.clientY }
@@ -2161,15 +3022,13 @@ buildRoomShell(pal);
         return;
       }
 
-      // Комбинированный режим («Орбита 360°» выключена):
-      // мимо объектов (или в FPV) -> OrbitControls свободно вращает/зумит камеру
       if (atmosFpvActive || hits.length === 0) {
         dragNodeId = null;
         orbitClickCandidate = null;
         return;
       }
 
-      // Попадание по колонке / MLP -> временно блокируем камеру на время перетаскивания
+      panelClickCandidate = null;
       const targetId = hits[0].object.userData.nodeId;
       state.selectedNodeId = targetId;
       dragNodeId = targetId;
@@ -2186,7 +3045,11 @@ buildRoomShell(pal);
     canvas.addEventListener('pointermove', e => {
       if (orbitClickCandidate) {
         const moveDist = Math.hypot(e.clientX - orbitClickCandidate.x, e.clientY - orbitClickCandidate.y);
-        if (moveDist > 6) orbitClickCandidate = null;
+        if (moveDist > 5) orbitClickCandidate = null;
+      }
+      if (panelClickCandidate) {
+        const moveDist = Math.hypot(e.clientX - panelClickCandidate.x, e.clientY - panelClickCandidate.y);
+        if (moveDist > 5) panelClickCandidate = null;
       }
 
       const isOrbitOnly = state.interactionMode !== 'move';
@@ -2215,15 +3078,21 @@ buildRoomShell(pal);
         const node = getNodeById(dragNodeId);
         if (!node) return;
         const role = dragNodeId === 'MLP' ? 'mlp' : (DOLBY_SPECS[dragNodeId]?.role || 'bed');
+        const geomInfo = getActiveRoomGeometry(state);
         const clamped = clampNodeToRoom(
           { x: dragHitPoint.z, y: dragHitPoint.y, z: dragHitPoint.x },
           role,
           state.L,
           state.W,
-          state.H
+          state.H,
+          geomInfo.isPoly ? geomInfo.poly : null
         );
         Object.assign(node, clamped);
-        triggerRecalculateAndSync(true);
+        const now = performance.now();
+        if (!setupInteraction._lastDragSync || (now - setupInteraction._lastDragSync) >= 32) {
+          setupInteraction._lastDragSync = now;
+          triggerRecalculateAndSync(true);
+        }
         wakeRender(400);
       }
     });
@@ -2231,11 +3100,29 @@ buildRoomShell(pal);
     const endDrag = e => {
       if (orbitClickCandidate && e?.type === 'pointerup') {
         const moveDist = Math.hypot(e.clientX - orbitClickCandidate.x, e.clientY - orbitClickCandidate.y);
-        if (moveDist <= 6 && state.interactionMode !== 'move') {
+        if (moveDist <= 5 && state.interactionMode !== 'move') {
           state.selectedNodeId = orbitClickCandidate.id;
           triggerRecalculateAndSync(true);
         }
         orbitClickCandidate = null;
+      }
+
+      if (panelClickCandidate && e?.type === 'pointerup') {
+        const moveDist = Math.hypot(e.clientX - panelClickCandidate.x, e.clientY - panelClickCandidate.y);
+        if (moveDist <= 5) {
+          const picked = panelClickCandidate.meta;
+          if (picked) {
+            state.selectedPanelId = picked.panelId;
+            updatePanelSelectionHighlight(picked);
+            getUIController()?.selectPanel3D?.(picked);
+          } else if (state.selectedPanelId) {
+            state.selectedPanelId = null;
+            updatePanelSelectionHighlight(null);
+            getUIController()?.closePanel3DInspector?.();
+          }
+          wakeRender(300);
+        }
+        panelClickCandidate = null;
       }
 
       if (e?.pointerId !== undefined && activePointerId !== null && e.pointerId !== activePointerId) return;
@@ -2250,6 +3137,8 @@ buildRoomShell(pal);
       dragNodeId = null;
       activePointerId = null;
       canvas.classList.remove('is-dragging-node');
+      setupInteraction._lastDragSync = 0;
+      triggerRecalculateAndSync(true);
       syncModeUI();
       wakeRender(300);
     };
@@ -2352,27 +3241,7 @@ buildRoomShell(pal);
 
     const pixelsCb = document.querySelector('[data-panel-size="diffuserPixels"]');
     if (pixelsCb) {
-      if (typeof state !== 'undefined' && state.allowedPanelSizes) {
-        state.allowedPanelSizes.diffuserPixels = diffuserPixelsEnabled;
-      }
-      pixelsCb.checked = diffuserPixelsEnabled;
-      pixelsCb.closest('.panel-size-chip')?.classList.toggle('is-checked', diffuserPixelsEnabled);
-      pixelsCb.addEventListener('change', () => {
-        const nextVal = Boolean(pixelsCb.checked);
-        diffuserPixelsEnabled = nextVal;
-        pixelsCb.closest('.panel-size-chip')?.classList.toggle('is-checked', nextVal);
-        if (typeof state !== 'undefined') {
-          state.allowedPanelSizes = state.allowedPanelSizes || {};
-          state.allowedPanelSizes.diffuserPixels = nextVal;
-          state.panelSizes = state.panelSizes || {};
-          state.panelSizes.diffuserPixels = nextVal;
-        }
-        try { localStorage.setItem('atmos3d_diffuser_pixels', String(nextVal)); } catch (_) {}
-        const prevGen = syncGeneration;
-        queueMicrotask(() => {
-          if (syncGeneration === prevGen) syncScene();
-        });
-      });
+      diffuserPixelsEnabled = state?.allowedPanelSizes?.diffuserPixels !== false;
     }
 
     const compareBtn = document.getElementById('compareRawBtn');
@@ -2731,11 +3600,7 @@ if (!isAnimatingNow) {
         const savedHd = localStorage.getItem('atmos3d_hd');
         if (savedHd !== null) qualityMode = savedHd === 'true' ? 'hd' : 'sd';
       }
-      const savedPrio = localStorage.getItem('atmos3d_panel_priority');
-      if (savedPrio === 'walls' || savedPrio === 'ceiling') panelPriority = savedPrio;
-      const savedPixels = localStorage.getItem('atmos3d_diffuser_pixels');
-      if (savedPixels !== null) diffuserPixelsEnabled = savedPixels === 'true';
-    } catch (_) {}
+      } catch (_) {}
 
     if (typeof state !== 'undefined') {
       if (state.qualityMode === 'sd' || state.qualityMode === 'hd' || state.qualityMode === '4k') {
@@ -2745,18 +3610,9 @@ if (!isAnimatingNow) {
       }
       state.qualityMode = qualityMode;
       state.hdQuality = qualityMode !== 'sd';
-      if (state.panelPriority === 'walls' || state.panelPriority === 'ceiling') {
-        panelPriority = state.panelPriority;
-      } else {
-        state.panelPriority = panelPriority;
-        if (panelPriority !== 'walls') queueMicrotask(() => triggerRecalculateAndSync(false));
-      }
-      if (typeof state.panelSizes?.diffuserPixels === 'boolean') {
-        diffuserPixelsEnabled = state.panelSizes.diffuserPixels;
-      } else {
-        state.panelSizes = state.panelSizes || {};
-        state.panelSizes.diffuserPixels = diffuserPixelsEnabled;
-      }
+      panelPriority = state.panelPriority === 'ceiling' ? 'ceiling' : 'walls';
+      state.panelPriority = panelPriority;
+      diffuserPixelsEnabled = state.allowedPanelSizes?.diffuserPixels !== false;
     }
     hdEnabled = qualityMode !== 'sd';
     is4k = qualityMode === '4k';
@@ -2822,7 +3678,7 @@ if (!isAnimatingNow) {
     screenGlowLight = new THREE.PointLight(0x38BDF8, 0.65, 6, 1.8);
 
     scene.add(ambientLight, hemiLight, keyLight, fillLight, rimLight, screenGlowLight);
-    scene.add(roomGroup, panelsGroup, speakersGroup, raysGroup, conesGroup, modesGroup, fxGroup);
+    scene.add(roomGroup, panelsGroup, speakersGroup, raysGroup, conesGroup, modesGroup, fxGroup, selectionHighlightGroup);
     applyQualitySettings();
 
     // 3D-объект Atmos и импульсная волна
@@ -2885,7 +3741,9 @@ if (!isAnimatingNow) {
     }
     resizeObserver?.disconnect();
     visibilityObserver?.disconnect();
-    [roomGroup, panelsGroup, speakersGroup, raysGroup, conesGroup, modesGroup, fxGroup].forEach(disposeGroup);
+    [roomGroup, panelsGroup, speakersGroup, raysGroup, conesGroup, modesGroup, fxGroup, selectionHighlightGroup].forEach(disposeGroup);
+    foamGeoCache.forEach(g => g.dispose());
+    foamGeoCache.clear();
     if (sharedGeos.hitSphere) {
       sharedGeos.hitSphere.dispose();
       sharedGeos.hitSphere = null;
@@ -2900,7 +3758,10 @@ if (!isAnimatingNow) {
     isInitialized = false;
   }
 
-  return { init, resize, triggerPulse, syncScene, updateTheme, dispose };
+  return {
+    init, resize, triggerPulse, syncScene, updateTheme, dispose,
+    highlightPanel: meta => { updatePanelSelectionHighlight(meta); wakeRender(250); }
+  };
 })();
 
 window.Viewport3D = Viewport3D;
