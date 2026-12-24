@@ -4296,10 +4296,14 @@
     function initAudio() {
         if (!audioContext) {
             audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const initVol = volumeSlider ? (Number(volumeSlider.value) / 100) : 0.5;
+
             gainNode = audioContext.createGain();
+            gainNode.gain.setValueAtTime(initVol, audioContext.currentTime);
             gainNode.connect(audioContext.destination);
 
             noiseGainNode = audioContext.createGain();
+            noiseGainNode.gain.setValueAtTime(initVol, audioContext.currentTime);
             noiseGainNode.connect(audioContext.destination);
         }
     }
@@ -4364,20 +4368,44 @@
     }
 
 
-    // Обновление громкости
-    if (volumeSlider) {
-        volumeSlider.addEventListener('input', (e) => {
-            const volume = e.target.value;
-            volumeDisplay.textContent = `${volume}%`;
-            const gainValue = volume / 100; // Ограничиваем максимальную громкость
+    // Обновление и сохранение громкости генератора
+    const VOLUME_STORAGE_KEY = 'rtaGenVolume.v1';
 
+    function applyVolume(save = true) {
+        if (!volumeSlider) return;
+        const volume = Math.min(100, Math.max(0, Number(volumeSlider.value) || 0));
+        if (volumeDisplay) volumeDisplay.textContent = `${volume}%`;
+
+        const gainValue = volume / 100;
+        if (audioContext) {
             if (gainNode) {
                 gainNode.gain.setValueAtTime(gainValue, audioContext.currentTime);
             }
             if (noiseGainNode) {
                 noiseGainNode.gain.setValueAtTime(gainValue, audioContext.currentTime);
             }
-        });
+        }
+
+        if (save) {
+            try {
+                localStorage.setItem(VOLUME_STORAGE_KEY, String(volume));
+            } catch (err) {
+                // Игнорируем ошибки доступа к localStorage (например, приватный режим)
+            }
+        }
+    }
+
+    if (volumeSlider) {
+        try {
+            const rawVol = localStorage.getItem(VOLUME_STORAGE_KEY);
+            if (rawVol !== null && Number.isFinite(Number(rawVol))) {
+                const clamped = Math.min(100, Math.max(0, Number(rawVol)));
+                volumeSlider.value = String(clamped);
+            }
+        } catch (err) {}
+
+        volumeSlider.addEventListener('input', () => applyVolume(true));
+        applyVolume(false);
     }
 
     // ===== УРОВЕНЬ ВХОДНОГО СИГНАЛА МИКРОФОНА (RTA) =====
@@ -4386,8 +4414,13 @@
         return Math.pow(10, db / 20);
     }
 
-    function applyMicGain() {
-        const db = micGainSlider ? (Number(micGainSlider.value) || 0) : 0;
+    const MIC_GAIN_STORAGE_KEY = 'rtaMicGainDb.v1';
+
+    function applyMicGain(save = true) {
+        const minDb = micGainSlider ? Number(micGainSlider.min || -30) : -30;
+        const maxDb = micGainSlider ? Number(micGainSlider.max || 30) : 30;
+        const rawDb = micGainSlider ? (Number(micGainSlider.value) || 0) : 0;
+        const db = Math.min(maxDb, Math.max(minDb, rawDb));
         const gain = Math.pow(10, db / 20);
 
         if (micGainDisplay) {
@@ -4396,6 +4429,12 @@
         }
         if (rtaMicGainNode && audioContext) {
             rtaMicGainNode.gain.setTargetAtTime(gain, audioContext.currentTime, 0.015);
+        }
+
+        if (save) {
+            try {
+                localStorage.setItem(MIC_GAIN_STORAGE_KEY, String(db));
+            } catch (err) {}
         }
     }
 
@@ -4459,18 +4498,28 @@
     }
 
     if (micGainSlider) {
-        micGainSlider.addEventListener('input', applyMicGain);
+        try {
+            const rawDb = localStorage.getItem(MIC_GAIN_STORAGE_KEY);
+            if (rawDb !== null && Number.isFinite(Number(rawDb))) {
+                const minDb = Number(micGainSlider.min || -30);
+                const maxDb = Number(micGainSlider.max || 30);
+                const clamped = Math.min(maxDb, Math.max(minDb, Number(rawDb)));
+                micGainSlider.value = String(clamped);
+            }
+        } catch (err) {}
+
+        micGainSlider.addEventListener('input', () => applyMicGain(true));
         micGainSlider.addEventListener('dblclick', () => {
             micGainSlider.value = '0';
-            applyMicGain();
+            applyMicGain(true);
         });
-        applyMicGain();
+        applyMicGain(false);
     }
 
     if (micGainResetBtn && micGainSlider) {
         micGainResetBtn.addEventListener('click', () => {
             micGainSlider.value = '0';
-            applyMicGain();
+            applyMicGain(true);
         });
     }
 
