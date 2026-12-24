@@ -2138,15 +2138,31 @@
                     </div>
                     
                     <div>
-                        <h3>🔊 ГРОМКОСТЬ</h3>
+                        <h3>🔊 ГРОМКОСТЬ И ВХОД МИКРОФОНА</h3>
                         <div class="control-group">
-                            <label for="volume">Уровень громкости:</label>
+                            <label for="volume">Уровень громкости (выход):</label>
                             <input type="range" id="volume" min="0" max="100" value="50" step="1">
                             <div class="value-display" id="volumeDisplay">50%</div>
                         </div>
-                        
+
+                        <div class="control-group rta-mic-gain-group">
+                            <div class="rta-mic-gain-head">
+                                <label for="micGain">🎙️ Вход микрофона (RTA):</label>
+                                <button type="button" id="micGainReset" class="rta-mic-reset-btn" title="Сбросить усиление в 0 дБ">0 дБ</button>
+                            </div>
+                            <input type="range" id="micGain" min="-30" max="30" value="0" step="0.5">
+                            <div class="value-display rta-tabular" id="micGainDisplay">0.0 дБ (×1.00)</div>
+
+                            <div class="mic-meter" aria-label="Уровень входного сигнала микрофона">
+                                <div class="mic-meter-bar">
+                                    <div class="mic-meter-fill" id="micLevelFill"></div>
+                                </div>
+                                <div class="mic-meter-text rta-tabular" id="micLevelText">Вход: — dBFS</div>
+                            </div>
+                        </div>
+
                         <div class="info-box">
-                            <strong>Примечание:</strong> Белый шум имеет равномерную спектральную плотность. Розовый шум имеет спад 3 дБ/октаву.
+                            <strong>Примечание:</strong> Белый шум имеет равномерную спектральную плотность. Розовый шум имеет спад 3 дБ/октаву. Ползунок входа микрофона задаёт цифровое усиление в браузере (при <em>CLIP АЦП!</em> уменьшите чувствительность на звуковой карте или в ОС).
                         </div>
                     </div>
                 </div>
@@ -2707,6 +2723,7 @@
     // =================== RTA (MIC) / ANALYSER + PERIODIC PINK NOISE (PN, как в REW) ===================
     let rtaStream = null;
     let rtaSourceNode = null;
+    let rtaMicGainNode = null;
     let rtaAnalyser = null;
     let rtaAnimId = null;
     let rtaChart = null;
@@ -2739,6 +2756,11 @@
     const pinkNoiseCorrection = document.getElementById('pinkNoiseCorrection');
     const rtaCanvas = document.getElementById('rtaChart');
     const noiseFftSizeSel = document.getElementById('noiseFftSize');
+    const micGainSlider = document.getElementById('micGain');
+    const micGainDisplay = document.getElementById('micGainDisplay');
+    const micGainResetBtn = document.getElementById('micGainReset');
+    const micLevelFill = document.getElementById('micLevelFill');
+    const micLevelText = document.getElementById('micLevelText');
 
     // === ЭЛЕМЕНТЫ УПРАВЛЕНИЯ ОСЯМИ ===
     const btnXZoomIn = document.getElementById('btnXZoomIn');
@@ -3503,6 +3525,9 @@
 
     async function startRtaMic() {
         initAudio(); // Инициализация AudioContext если еще не создан
+        if (audioContext.state === 'suspended') {
+            await audioContext.resume();
+        }
         ensureRtaChart();
 
         if (!navigator.mediaDevices?.getUserMedia) {
@@ -3522,6 +3547,9 @@
             });
 
             rtaSourceNode = audioContext.createMediaStreamSource(rtaStream);
+            rtaMicGainNode = audioContext.createGain();
+            rtaMicGainNode.gain.setValueAtTime(getMicGainLinear(), audioContext.currentTime);
+
             rtaAnalyser = audioContext.createAnalyser();
             // Сглаживание по времени действует только на getFloatFrequencyData (обычные шумы / ambient).
             // В режиме Pink PN используется getFloatTimeDomainData + собственное БПФ без окна и без усреднения.
@@ -3532,7 +3560,9 @@
             const initialFft = (noiseFftSizeSel?.value) || (rtaFftSizeSel?.value) || 2048;
             setRtaFftSize(initialFft);
 
-            rtaSourceNode.connect(rtaAnalyser);
+            // Тракт микрофона: источник -> GainNode (входной уровень) -> анализатор (без выхода на динамики)
+            rtaSourceNode.connect(rtaMicGainNode);
+            rtaMicGainNode.connect(rtaAnalyser);
 
             // [PN] Буфер перевыделяется в кадре, если размер FFT поменялся на лету
             let freqData = new Float32Array(rtaAnalyser.frequencyBinCount);
@@ -3554,12 +3584,19 @@
                     // (это циклический сдвиг периода) и считаем БПФ БЕЗ окна. Без усреднения.
                     if (!rtaTimeData || rtaTimeData.length !== fftSize) rtaTimeData = new Float32Array(fftSize);
                     rtaAnalyser.getFloatTimeDomainData(rtaTimeData);
+                    updateMicMeter(rtaTimeData);
                     computeRectSpectrum(rtaTimeData, sampleRate, freqs, mags);
                 } else {
                     // Обычный путь: встроенный БПФ анализатора (окно Блэкмана + smoothingTimeConstant)
                     const bins = rtaAnalyser.frequencyBinCount;
                     if (freqData.length !== bins) freqData = new Float32Array(bins);
                     rtaAnalyser.getFloatFrequencyData(freqData);
+
+                    if (micLevelFill || micLevelText) {
+                        if (!rtaTimeData || rtaTimeData.length !== fftSize) rtaTimeData = new Float32Array(fftSize);
+                        rtaAnalyser.getFloatTimeDomainData(rtaTimeData);
+                        updateMicMeter(rtaTimeData);
+                    }
 
                     for (let i = 0; i < bins; i++) {
                         const freq = hzFromBin(i, fftSize, sampleRate);
@@ -3611,11 +3648,16 @@
             try { rtaSourceNode.disconnect(); } catch(e){}
             rtaSourceNode = null;
         }
+        if (rtaMicGainNode) {
+            try { rtaMicGainNode.disconnect(); } catch(e){}
+            rtaMicGainNode = null;
+        }
         if (rtaStream) {
             rtaStream.getTracks().forEach(t => t.stop());
             rtaStream = null;
         }
-        if(rtaStartBtn) rtaStartBtn.classList.remove('active');
+        if (rtaStartBtn) rtaStartBtn.classList.remove('active');
+        resetMicMeter();
         // [SNAP] Последний кадр остаётся на графике и в rtaLivePoints — снимок можно сделать и после «Стоп»
     }
 
@@ -3738,6 +3780,7 @@
                 FFT: rtaAnalyser ? rtaAnalyser.fftSize : (rtaFftSizeSel ? rtaFftSizeSel.value : ''),
                 Smoothing: smoothText,
                 Signal: signal,
+                'Mic gain': micGainSlider ? `${micGainSlider.value} dB` : '0 dB',
                 'Pink correction': (pinkNoiseCorrection && pinkNoiseCorrection.checked) ? 'on' : 'off',
                 'Sample rate': audioContext ? audioContext.sampleRate : ''
             },
@@ -4003,6 +4046,17 @@
         .rta-snap-toasts{position:fixed;right:16px;bottom:16px;z-index:9999;display:flex;flex-direction:column;gap:8px}
         .rta-snap-toast{max-width:340px;padding:9px 14px;border-radius:8px;font-size:13px;background:rgba(6,78,59,.92);color:#a7f3d0;border:1px solid rgba(52,211,153,.35);box-shadow:0 8px 24px rgba(0,0,0,.4)}
         .rta-snap-toast.err{background:rgba(76,5,25,.92);color:#fecdd3;border-color:rgba(244,63,94,.35)}
+        .rta-mic-gain-group{margin-top:1rem;padding-top:.9rem;border-top:1px solid rgba(255,255,255,.1)}
+        .rta-mic-gain-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+        .rta-mic-gain-head label{margin:0}
+        .rta-mic-reset-btn{cursor:pointer;font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;transition:border-color .15s,background .15s}
+        .rta-mic-reset-btn:hover{border-color:var(--accent-cyan,#00F2FE);background:rgba(0,242,254,.12)}
+        .rta-tabular{font-variant-numeric:tabular-nums}
+        .mic-meter{margin-top:8px}
+        .mic-meter-bar{width:100%;height:7px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;border:1px solid rgba(255,255,255,.08)}
+        .mic-meter-fill{width:0%;height:100%;border-radius:999px;background:linear-gradient(90deg,#00F2FE,#22C55E)}
+        .mic-meter-text{margin-top:4px;font-size:12px;color:#9aa4b2}
+        .mic-meter-text.is-clip{color:#fda4af;font-weight:600}
         `;
         document.head.appendChild(st);
     }
@@ -4323,6 +4377,100 @@
             if (noiseGainNode) {
                 noiseGainNode.gain.setValueAtTime(gainValue, audioContext.currentTime);
             }
+        });
+    }
+
+    // ===== УРОВЕНЬ ВХОДНОГО СИГНАЛА МИКРОФОНА (RTA) =====
+    function getMicGainLinear() {
+        const db = micGainSlider ? (Number(micGainSlider.value) || 0) : 0;
+        return Math.pow(10, db / 20);
+    }
+
+    function applyMicGain() {
+        const db = micGainSlider ? (Number(micGainSlider.value) || 0) : 0;
+        const gain = Math.pow(10, db / 20);
+
+        if (micGainDisplay) {
+            const sign = db > 0 ? '+' : '';
+            micGainDisplay.textContent = `${sign}${db.toFixed(1)} дБ (×${gain.toFixed(2)})`;
+        }
+        if (rtaMicGainNode && audioContext) {
+            rtaMicGainNode.gain.setTargetAtTime(gain, audioContext.currentTime, 0.015);
+        }
+    }
+
+    function updateMicMeter(timeData) {
+        if ((!micLevelFill && !micLevelText) || !timeData || !timeData.length) return;
+
+        let sumSq = 0;
+        let peak = 0;
+        for (let i = 0; i < timeData.length; i++) {
+            const v = Math.abs(timeData[i]);
+            if (v > peak) peak = v;
+            sumSq += v * v;
+        }
+
+        const rms = Math.sqrt(sumSq / timeData.length);
+        const peakDb = 20 * Math.log10(Math.max(peak, 1e-6));
+        const rmsDb = 20 * Math.log10(Math.max(rms, 1e-6));
+
+        const gain = getMicGainLinear();
+        const rawPeak = gain > 0 ? peak / gain : peak;
+        const isAdcClip = rawPeak >= 0.99;
+        const isPostClip = peak >= 0.99;
+
+        const pct = Math.max(0, Math.min(100, ((peakDb + 60) / 60) * 100));
+        if (micLevelFill) {
+            micLevelFill.style.width = `${pct.toFixed(1)}%`;
+            if (isAdcClip || isPostClip) {
+                micLevelFill.style.background = '#F43F5E';
+            } else if (peakDb > -6) {
+                micLevelFill.style.background = '#FACC15';
+            } else {
+                micLevelFill.style.background = 'linear-gradient(90deg, #00F2FE, #22C55E)';
+            }
+        }
+
+        if (micLevelText) {
+            const rmsStr = rmsDb <= -100 ? '-∞' : rmsDb.toFixed(1);
+            const peakStr = peakDb <= -100 ? '-∞' : peakDb.toFixed(1);
+            if (isAdcClip) {
+                micLevelText.textContent = `Вход: ${rmsStr} dBFS · пик ${peakStr} (CLIP АЦП!)`;
+                micLevelText.classList.add('is-clip');
+            } else if (isPostClip) {
+                micLevelText.textContent = `Вход: ${rmsStr} dBFS · пик ${peakStr} (CLIP!)`;
+                micLevelText.classList.add('is-clip');
+            } else {
+                micLevelText.textContent = `Вход: ${rmsStr} dBFS · пик ${peakStr}`;
+                micLevelText.classList.remove('is-clip');
+            }
+        }
+    }
+
+    function resetMicMeter() {
+        if (micLevelFill) {
+            micLevelFill.style.width = '0%';
+            micLevelFill.style.background = 'linear-gradient(90deg, #00F2FE, #22C55E)';
+        }
+        if (micLevelText) {
+            micLevelText.textContent = 'Вход: — dBFS';
+            micLevelText.classList.remove('is-clip');
+        }
+    }
+
+    if (micGainSlider) {
+        micGainSlider.addEventListener('input', applyMicGain);
+        micGainSlider.addEventListener('dblclick', () => {
+            micGainSlider.value = '0';
+            applyMicGain();
+        });
+        applyMicGain();
+    }
+
+    if (micGainResetBtn && micGainSlider) {
+        micGainResetBtn.addEventListener('click', () => {
+            micGainSlider.value = '0';
+            applyMicGain();
         });
     }
 
