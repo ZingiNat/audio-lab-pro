@@ -60,6 +60,9 @@ const Viewport3D = (() => {
 
   let interactiveNodes = [];
   let interactivePanels = [];
+  let interactiveReflectionPoints = [];
+  let hoveredReflMeta = null;
+  let reflectionClickCandidate = null;
   let speakerAnimEntries = [];
   let atmosSphere = null;
   let atmosHalo = null;
@@ -99,10 +102,12 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   let syncGeneration = 0;
   let isInitialized = false;
 
-  // Кэш переиспользуемых текстур и общих геометрий
+  // Кэш переиспользуемых текстур, фото-текстур стен и общих геометрий
   const texCache = new Map();
+  const photoTexCache = new Map(); // texId -> { rev, texture }
   const foamGeoCache = new Map();
-  const sharedGeos = { hitSphere: null };
+  const sharedGeos = { hitSphere: null, reflHitSphere: null };
+  let sharedReflHitMat = null;
 
   // Матрица рельефа 12×12 (0..4) и оттенки светлого бука по образцу Echoton Pixels
   const PIXELS_HEIGHT_MAP = [
@@ -378,6 +383,47 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   }
 
   function getPanelTexture(matType) {
+    if (matType === 'tinted_neutral') {
+      return makeCanvasTex('fabric_tinted_neutral', 256, (ctx, s) => {
+        ctx.fillStyle = '#EFEFEF';
+        ctx.fillRect(0, 0, s, s);
+        const step = 4;
+        for (let y = 0; y < s; y += step) {
+          for (let x = 0; x < s; x += step) {
+            const even = ((x / step + y / step) % 2) === 0;
+            ctx.fillStyle = even ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)';
+            ctx.fillRect(x, y, step - 1, step - 1);
+          }
+        }
+      }, 4, 6);
+    }
+    if (matType === 'perforated_neutral') {
+      return makeCanvasTex('panel_perf_neutral', 256, (ctx, s) => {
+        ctx.fillStyle = '#EAEAEA';
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+        for (let y = 0; y < s; y += 6) ctx.fillRect(0, y, s, 1);
+        ctx.fillStyle = '#12151B';
+        for (let x = 12; x < s; x += 20) {
+          for (let y = 12; y < s; y += 20) {
+            ctx.beginPath();
+            ctx.arc(x, y, 4.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }, 2, 4);
+    }
+    if (matType === 'wood_neutral') {
+      return makeCanvasTex('wood_neutral', 256, (ctx, s) => {
+        ctx.fillStyle = '#E8E8E8';
+        ctx.fillRect(0, 0, s, s);
+        for (let i = 0; i < 110; i++) {
+          const x = (i * 17) % s;
+          ctx.fillStyle = i % 2 ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.12)';
+          ctx.fillRect(x, 0, 2 + (i % 3), s);
+        }
+      }, 1, 1);
+    }
     if (matType === 'perforated') {
       return makeCanvasTex('panel_perf', 256, (ctx, s) => {
         ctx.fillStyle = '#C9A477';
@@ -685,6 +731,43 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   function disposeTexCache() {
     texCache.forEach(tex => tex.dispose());
     texCache.clear();
+  }
+
+  function disposePhotoTexCache(activeIdsSet = null) {
+    photoTexCache.forEach((cached, id) => {
+      if (!activeIdsSet || !activeIdsSet.has(id)) {
+        cached.texture?.dispose?.();
+        photoTexCache.delete(id);
+      }
+    });
+  }
+
+  function getWallPhotoTexture(wObj) {
+    const texId = wObj?.photoTextureId;
+    if (!texId) return null;
+    const texStore = typeof window !== 'undefined' ? window.WallTextureStore : null;
+    const entry = texStore?.getTexture?.(texId);
+    if (!entry || !entry.objectUrl) return null;
+
+    const existing = photoTexCache.get(texId);
+    if (existing && existing.rev === entry.rev) {
+      return existing.texture;
+    }
+    if (existing) {
+      existing.texture?.dispose?.();
+      photoTexCache.delete(texId);
+    }
+
+    const loader = new THREE.TextureLoader();
+    const tex = loader.load(entry.objectUrl, () => {
+      wakeRender(250);
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = getTexAnisotropy();
+    photoTexCache.set(texId, { rev: entry.rev, texture: tex });
+    return tex;
   }
 
   function ensureEnvRT() {
@@ -1064,13 +1147,13 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       roomGroup.add(floorMesh);
     }
 
-    // Сетка 1 м на полу
-    if (state.layers?.grid) {
+    // Сетка 1 м на полу (показывается в схематичном SD-режиме как масштабная подложка)
+    if (!hdEnabled) {
       const gridSpan = Math.ceil(Math.max(L, W));
       const grid = new THREE.GridHelper(gridSpan, gridSpan, pal.gridMain, pal.gridSub);
       grid.position.set((bounds.minZ + bounds.maxZ) * 0.5, -hy + 0.003, (bounds.minX + bounds.maxX) * 0.5);
       grid.material.transparent = true;
-      grid.material.opacity = pal.isDark ? 0.35 : 0.45;
+      grid.material.opacity = pal.isDark ? 0.28 : 0.36;
       roomGroup.add(grid);
     }
 
@@ -1111,16 +1194,157 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       return m;
     };
 
+    const activePhotoIds = new Set([
+      ...walls.map(w => w.photoTextureId),
+      state.ceilingPhotoTextureId,
+      ...(state.simResult?.panels3D || []).map(p => p.printTextureId),
+      ...Object.values(state.panelOverrides || {}).map(o => o?.printTextureId),
+      ...(state.manualPanels || []).map(mp => mp?.printTextureId)
+    ].filter(Boolean));
+    disposePhotoTexCache(activePhotoIds);
+
+    const showWallPhotos = state.layers?.wallPhotos !== false;
+
+    // Фото-текстура потолка (для ориентирования по люстрам и светильникам)
+    const ceilPhotoTex = (showWallPhotos && state.ceilingPhotoTextureId)
+      ? getWallPhotoTexture({ photoTextureId: state.ceilingPhotoTextureId })
+      : null;
+    if (ceilPhotoTex) {
+      const ceilPhotoGeo = createPlanarPolygonSlab(poly, true);
+      const cPos = ceilPhotoGeo.attributes.position;
+      const cUv = new Float32Array(cPos.count * 2);
+      const spanW = Math.max(0.01, bounds.W);
+      const spanL = Math.max(0.01, bounds.L);
+      for (let i = 0; i < cPos.count; i++) {
+        cUv[i * 2] = (cPos.getX(i) - bounds.minZ) / spanW;
+        cUv[i * 2 + 1] = 1 - (cPos.getZ(i) - bounds.minX) / spanL;
+      }
+      ceilPhotoGeo.setAttribute('uv', new THREE.BufferAttribute(cUv, 2));
+
+      // Внутренняя сторона потолка (взгляд снизу / из зала / с MLP)
+      const ceilInnerMat = hdEnabled
+        ? createMat({
+            color: 0xFFFFFF,
+            map: ceilPhotoTex,
+            roughness: 0.85,
+            metalness: 0.02,
+            envMapIntensity: 0.22,
+            side: THREE.FrontSide
+          })
+        : new THREE.MeshBasicMaterial({
+            color: 0xFFFFFF,
+            map: ceilPhotoTex,
+            side: THREE.FrontSide
+          });
+      const ceilInnerMesh = new THREE.Mesh(ceilPhotoGeo, ceilInnerMat);
+      ceilInnerMesh.position.y = hy - 0.003;
+      ceilInnerMesh.receiveShadow = hdEnabled;
+      ceilInnerMesh.userData = { isPhotoCeiling: true };
+      roomGroup.add(ceilInnerMesh);
+
+      // Полупрозрачный слой при взгляде сверху («План сверху» / «Изометрия») для расстановки облаков вокруг люстр
+      if (state.ceilingPhotoSeeThrough !== false) {
+        const ceilTopMat = new THREE.MeshBasicMaterial({
+          color: 0xFFFFFF,
+          map: ceilPhotoTex,
+          transparent: true,
+          opacity: pal.isDark ? 0.24 : 0.28,
+          depthWrite: false,
+          side: THREE.BackSide
+        });
+        const ceilTopMesh = new THREE.Mesh(ceilPhotoGeo, ceilTopMat);
+        ceilTopMesh.userData = { sharedGeo: true, isPhotoCeilingOverlay: true };
+        ceilTopMesh.position.y = hy - 0.001;
+        ceilTopMesh.renderOrder = 2;
+        roomGroup.add(ceilTopMesh);
+      }
+    }
+
     const edgePts = [];
     walls.forEach(wObj => {
+      const wallAngleY = Math.atan2(wObj.normal.z, wObj.normal.x);
       const mat = getWallMat(wObj.materialId || state.wallBase);
       const wGeo = new THREE.PlaneGeometry(wObj.length, H);
       const wm = new THREE.Mesh(wGeo, mat);
       wm.position.set(wObj.mid.z, 0, wObj.mid.x);
-      wm.rotation.y = Math.atan2(wObj.normal.z, wObj.normal.x);
+      wm.rotation.y = wallAngleY;
       wm.receiveShadow = hdEnabled;
       wm.userData = { wallIndex: wObj.index };
       roomGroup.add(wm);
+
+      // Фото-текстура строго на внутренней поверхности стены (с реальными вырезами под окна и двери)
+      const photoTex = showWallPhotos ? getWallPhotoTexture(wObj) : null;
+      if (photoTex) {
+        const wallOpenings = (state.simResult?.openings || []).filter(op => op.wallIndex === wObj.index);
+        const halfW = wObj.length * 0.5;
+        let photoGeo;
+
+        if (wallOpenings.length > 0) {
+          const wallShape = new THREE.Shape();
+          wallShape.moveTo(-halfW, -hy);
+          wallShape.lineTo(halfW, -hy);
+          wallShape.lineTo(halfW, hy);
+          wallShape.lineTo(-halfW, hy);
+          wallShape.closePath();
+
+          const holeBoxes = [];
+          wallOpenings.forEach(op => {
+            const x0 = Math.max(-halfW + 0.004, op.uMin);
+            const x1 = Math.min(halfW - 0.004, op.uMax);
+            const y0 = Math.max(-hy + 0.004, op.vMin);
+            const y1 = Math.min(hy - 0.004, op.vMax);
+            if (x1 - x0 < 0.02 || y1 - y0 < 0.02) return;
+            if (holeBoxes.some(b => x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0)) return;
+            holeBoxes.push({ x0, x1, y0, y1 });
+
+            const holePath = new THREE.Path();
+            holePath.moveTo(x0, y0);
+            holePath.lineTo(x0, y1);
+            holePath.lineTo(x1, y1);
+            holePath.lineTo(x1, y0);
+            holePath.closePath();
+            wallShape.holes.push(holePath);
+          });
+
+          photoGeo = new THREE.ShapeGeometry(wallShape, 1);
+          const posAttr = photoGeo.attributes.position;
+          const uvArr = new Float32Array(posAttr.count * 2);
+          for (let i = 0; i < posAttr.count; i++) {
+            uvArr[i * 2] = (posAttr.getX(i) + halfW) / Math.max(0.01, wObj.length);
+            uvArr[i * 2 + 1] = (posAttr.getY(i) + hy) / Math.max(0.01, H);
+          }
+          photoGeo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+        } else {
+          photoGeo = new THREE.PlaneGeometry(wObj.length, H);
+        }
+
+        const photoMat = hdEnabled
+          ? createMat({
+              color: 0xFFFFFF,
+              map: photoTex,
+              roughness: 0.78,
+              metalness: 0.02,
+              envMapIntensity: 0.25,
+              side: THREE.FrontSide
+            })
+          : new THREE.MeshBasicMaterial({
+              color: 0xFFFFFF,
+              map: photoTex,
+              side: THREE.FrontSide
+            });
+        // Совместим photoMat с cleanup в disposeGroup (текстурой владеет photoTexCache, поэтому ownMap не ставим)
+        const photoMesh = new THREE.Mesh(photoGeo, photoMat);
+        // Минимальный внутренний сдвиг 3 мм внутрь зала исключает Z-fighting со стеной
+        photoMesh.position.set(
+          wObj.mid.z + wObj.normal.z * 0.003,
+          0,
+          wObj.mid.x + wObj.normal.x * 0.003
+        );
+        photoMesh.rotation.y = wallAngleY;
+        photoMesh.receiveShadow = hdEnabled;
+        photoMesh.userData = { wallIndex: wObj.index, isPhotoWall: true };
+        roomGroup.add(photoMesh);
+      }
 
       edgePts.push(
         new THREE.Vector3(wObj.p0.z, -hy, wObj.p0.x), new THREE.Vector3(wObj.p1.z, -hy, wObj.p1.x),
@@ -1581,12 +1805,22 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   }
 
   function mapPanelsToRenderItems(resolvedPanels) {
-    const { L, W } = state;
+    const { L, W, baffleWall } = state;
     const isPoly = state.roomShapeMode === 'polygon' && Array.isArray(state.polygon) && state.polygon.length >= 3;
-    const TRAP_LEG = 0.44;
+    const baffleOff = baffleWall ? 0.17 : 0;
+    const catApi = typeof window !== 'undefined' ? window.AcousticCatalog : null;
+
     return resolvedPanels.map(p => {
       if (p.kind === 'basstrap') {
         const renderStyle = p.renderStyle || 'trap';
+        const model = p.modelId ? catApi?.getModelById?.(p.modelId) : null;
+        const mWidthM = model?.dimensionsMm?.width ? model.dimensionsMm.width / 1000 : 0.45;
+        const mDepthM = model?.dimensionsMm?.depth ? model.dimensionsMm.depth / 1000 : (p.thicknessMm ? p.thicknessMm / 1000 : 0.45);
+        const isFlatVpr = mDepthM > 0.05 && mDepthM <= 0.22 && mWidthM >= 0.45;
+        const trapLeg = isFlatVpr
+          ? Number((mWidthM * 0.72).toFixed(3))
+          : Math.max(0.28, Math.min(0.48, Math.min(mWidthM, mDepthM)));
+
         if (isPoly || (p.cornerPt && p.dirPrev && p.dirNext) || p.cornerAngleDeg !== undefined) {
           const anchor = p.cornerPt
             ? new THREE.Vector3(p.cornerPt[1], p.center[1], p.cornerPt[0])
@@ -1598,12 +1832,16 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
             isTrap: true,
             isPolyTrap: true,
             isCloud: false,
+            isFlatVpr,
+            trapLeg,
+            trapWidth: mWidthM,
+            trapDepth: mDepthM,
             wall: 'basstrap',
             cornerAngleDeg: p.cornerAngleDeg || 0,
             hasExactCorner: Boolean(p.cornerPt && p.dirPrev && p.dirNext),
             dirPrev: p.dirPrev || null,
             dirNext: p.dirNext || null,
-            w: TRAP_LEG,
+            w: trapLeg,
             h: p.h,
             pos: anchor
           };
@@ -1611,7 +1849,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         const isFront = p.center[0] < 0;
         const isLeft = p.center[2] < 0;
         const cornerX = isLeft ? -W / 2 + 0.015 : W / 2 - 0.015;
-        const cornerZ = isFront ? -L / 2 + 0.015 : L / 2 - 0.015;
+        const cornerZ = isFront ? (-L / 2 + baffleOff + 0.015) : (L / 2 - 0.015);
         return {
           raw: p,
           panelId: p.panelId,
@@ -1619,10 +1857,14 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           isTrap: true,
           isPolyTrap: false,
           isCloud: false,
+          isFlatVpr,
+          trapLeg,
+          trapWidth: mWidthM,
+          trapDepth: mDepthM,
           wall: 'basstrap',
           isFront,
           isLeft,
-          w: TRAP_LEG,
+          w: trapLeg,
           h: p.h,
           pos: new THREE.Vector3(cornerX, p.center[1], cornerZ)
         };
@@ -1645,6 +1887,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       const depth = depthFromModel || (p.kind === 'diffuser'
         ? (hdEnabled ? 0.125 : 0.08)
         : (isCloud ? 0.06 : (p.matType === 'broadband' ? 0.10 : (p.matType === 'perforated' ? 0.045 : 0.024))));
+      const airGap = !isCloud ? Math.max(0, (p.airGapMm || 0) / 1000) : 0;
 
       return {
         raw: p,
@@ -1657,6 +1900,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         w: p.w,
         h: p.h,
         depth,
+        airGap,
         pos
       };
     });
@@ -1776,6 +2020,12 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       isOverridden: Boolean(item.raw?.isOverridden),
       kind: item.raw?.kind,
       renderStyle: item.diffStyle || item.renderStyle,
+      customColorHex: item.raw?.customColorHex || null,
+      customColorName: item.raw?.customColorName || null,
+      edgeColorHex: item.raw?.edgeColorHex || null,
+      edgeColorName: item.raw?.edgeColorName || null,
+      printTextureId: item.raw?.printTextureId || null,
+      printMeta: item.raw?.printMeta || null,
       w: item.w,
       h: item.h,
       wall: item.wall
@@ -1783,9 +2033,34 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
 
     let selectedMetaForHighlight = null;
 
+    const makePrintFaceMat = printTex => (
+      hdEnabled
+        ? createMat({
+            color: 0xFFFFFF,
+            map: printTex,
+            roughness: 0.72,
+            metalness: 0.02,
+            envMapIntensity: 0.25
+          })
+        : new THREE.MeshBasicMaterial({
+            color: 0xFFFFFF,
+            map: printTex
+          })
+    );
+
+    const parseSafeColor = hex => {
+      if (!hex || typeof hex !== 'string') return null;
+      try { return new THREE.Color(hex); } catch (_) { return null; }
+    };
+
     resolvedList.forEach(item => {
       const p = item.raw;
       const meta = makePanelMeta(item);
+      const customHex = p.customColorHex || null;
+      const customColor = parseSafeColor(customHex);
+      const edgeHex = p.edgeColorHex || null;
+      const edgeColor = parseSafeColor(edgeHex);
+      const printTex = p.printTextureId ? getWallPhotoTexture({ photoTextureId: p.printTextureId }) : null;
       const isSelected = Boolean(
         state.selectedPanelId &&
         (meta.panelId === state.selectedPanelId || (meta.mergedPanelIds && meta.mergedPanelIds.includes(state.selectedPanelId)))
@@ -1796,7 +2071,79 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       // 9. УГЛОВЫЕ БАС-ЛОВУШКИ (trap / trap_slats)
       // =====================================================================
       if (item.isTrap) {
-        const leg = 0.44;
+        const leg = item.trapLeg || 0.44;
+        const tex = hdEnabled ? getPanelTexture(customColor ? 'tinted_neutral' : 'basstrap') : null;
+        const mat = createMat({
+          map: tex,
+          bumpMap: is4k ? getBumpTexture('basstrap') : null,
+          roughnessMap: hdEnabled ? getRoughnessTexture('basstrap') : null,
+          bumpScale: 0.006,
+          color: customColor || 0x7C5DFA,
+          roughness: 0.88,
+          metalness: 0.04
+        });
+
+        // Вариант 1: плоская резонансно-мембранная панель VPR (под 45° в углу)
+        if (item.isFlatVpr) {
+          const panelW = item.trapWidth || 0.60;
+          const panelD = item.trapDepth || 0.14;
+          const vprEdgeMat = edgeColor
+            ? createMat({
+                map: hdEnabled ? getPanelTexture('tinted_neutral') : null,
+                color: edgeColor,
+                roughness: 0.78,
+                metalness: 0.08
+              })
+            : mat;
+          const vprFrontMat = printTex ? makePrintFaceMat(printTex) : mat;
+          const vprMat = (printTex || edgeColor)
+            ? [vprEdgeMat, vprEdgeMat, vprEdgeMat, vprEdgeMat, vprFrontMat, vprEdgeMat]
+            : mat;
+          const vprMesh = new THREE.Mesh(new THREE.BoxGeometry(panelW, item.h, panelD), vprMat);
+          vprMesh.castShadow = hdEnabled;
+          vprMesh.receiveShadow = hdEnabled;
+          if (!hdEnabled) addEdgeOutline(vprMesh, edgeColor || 0xA78BFA, 0.6);
+
+          // Позиционируем по биссектрисе угла с отступом на толщину панели
+          const bisX = item.hasExactCorner
+            ? ((item.dirPrev[1] + item.dirNext[1]) * 0.5)
+            : (item.isPolyTrap ? Math.sin(((item.cornerAngleDeg || 0) * Math.PI) / 180) : (item.isLeft ? 1 : -1));
+          const bisZ = item.hasExactCorner
+            ? ((item.dirPrev[0] + item.dirNext[0]) * 0.5)
+            : (item.isPolyTrap ? Math.cos(((item.cornerAngleDeg || 0) * Math.PI) / 180) : (item.isFront ? 1 : -1));
+          const bisLen = Math.hypot(bisX, bisZ) || 1;
+          const ux = bisX / bisLen;
+          const uz = bisZ / bisLen;
+          const offsetAlongBis = panelW * 0.34 + panelD * 0.5;
+
+          vprMesh.position.set(
+            item.pos.x + ux * offsetAlongBis,
+            item.pos.y,
+            item.pos.z + uz * offsetAlongBis
+          );
+          vprMesh.rotation.y = Math.atan2(ux, uz);
+
+          if (hdEnabled) {
+            const plateMat = createMat({
+              color: (edgeColor && customColor) ? customColor : 0x334155,
+              metalness: 0.72,
+              roughness: 0.32
+            });
+            const facePlate = new THREE.Mesh(
+              new THREE.BoxGeometry(panelW - 0.04, item.h - 0.04, 0.008),
+              plateMat
+            );
+            facePlate.position.z = panelD * 0.5 + 0.003;
+            vprMesh.add(facePlate);
+          }
+
+          vprMesh.userData.panelMeta = meta;
+          interactivePanels.push(vprMesh);
+          panelsGroup.add(vprMesh);
+          return;
+        }
+
+        // Вариант 2: треугольная угловая ловушка Суперчанк / ППУ с реальным плечом leg
         const shape = new THREE.Shape();
         let pA, pB;
         if (item.hasExactCorner) {
@@ -1835,20 +2182,10 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         geo.rotateX(-Math.PI / 2);
         geo.translate(0, -item.h / 2, 0);
 
-        const tex = hdEnabled ? getPanelTexture('basstrap') : null;
-        const mat = createMat({
-          map: tex,
-          bumpMap: is4k ? getBumpTexture('basstrap') : null,
-          roughnessMap: hdEnabled ? getRoughnessTexture('basstrap') : null,
-          bumpScale: 0.006,
-          color: 0x7C5DFA,
-          roughness: 0.88,
-          metalness: 0.04
-        });
         const trap = new THREE.Mesh(geo, mat);
         trap.castShadow = hdEnabled;
         trap.receiveShadow = hdEnabled;
-        if (!hdEnabled) addEdgeOutline(trap, 0xA78BFA, 0.5);
+        if (!hdEnabled) addEdgeOutline(trap, edgeColor || 0xA78BFA, 0.5);
 
         trap.position.copy(item.pos);
         if (item.hasExactCorner) {
@@ -1867,7 +2204,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           // Верхняя и нижняя деревянные крышки бас-ловушки
           const capGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.016, bevelEnabled: false });
           capGeo.rotateX(-Math.PI / 2);
-          const capMat = createMat({ color: 0x3D2C1E, roughness: 0.62, metalness: 0.06 });
+          const capMat = createMat({ color: edgeColor || 0x3D2C1E, roughness: 0.62, metalness: 0.06 });
           const topCap = new THREE.Mesh(capGeo, capMat);
           topCap.position.y = item.h * 0.5 - 0.002;
           const botCap = topCap.clone();
@@ -1909,6 +2246,22 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           }
         }
 
+        if (printTex && pA && pB) {
+          const diag = pB.clone().sub(pA);
+          const diagLen = diag.length();
+          const mid = pA.clone().add(pB).multiplyScalar(0.5);
+          const outN = mid.clone().setY(0).normalize();
+          const printPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(Math.max(0.1, diagLen - 0.03), Math.max(0.1, item.h - 0.03)),
+            makePrintFaceMat(printTex)
+          );
+          printPlane.position.set(mid.x + outN.x * 0.014, 0, mid.z + outN.z * 0.014);
+          const uDiag = diag.clone().normalize();
+          const mBasis = new THREE.Matrix4().makeBasis(uDiag, new THREE.Vector3(0, 1, 0), outN);
+          printPlane.quaternion.setFromRotationMatrix(mBasis);
+          trap.add(printPlane);
+        }
+
         trap.userData.panelMeta = meta;
         interactivePanels.push(trap);
         panelsGroup.add(trap);
@@ -1927,12 +2280,19 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         const diffStyle = item.diffStyle || item.renderStyle || 'qrd';
 
         if (!hdEnabled) {
+          const diffD = Math.max(0.06, depth);
+          const baseDiffMat = createMat({ color: customColor || (diffStyle === 'skyline' ? 0xCBD5E1 : 0xD99B58) });
+          const edgeDiffMat = edgeColor ? createMat({ color: edgeColor }) : baseDiffMat;
+          const frontDiffMat = printTex ? makePrintFaceMat(printTex) : baseDiffMat;
+          const diffMat = (printTex || edgeColor)
+            ? [edgeDiffMat, edgeDiffMat, edgeDiffMat, edgeDiffMat, frontDiffMat, edgeDiffMat]
+            : baseDiffMat;
           const diffSimple = new THREE.Mesh(
-            new THREE.BoxGeometry(item.w, item.h, Math.max(0.06, depth)),
-            createMat({ color: diffStyle === 'skyline' ? 0xCBD5E1 : 0xD99B58 })
+            new THREE.BoxGeometry(item.w, item.h, diffD),
+            diffMat
           );
-          diffSimple.position.z = Math.max(0.06, depth) * 0.5;
-          addEdgeOutline(diffSimple, 0xF59E0B, 0.6);
+          diffSimple.position.z = diffD * 0.5;
+          addEdgeOutline(diffSimple, edgeColor || customColor || 0xF59E0B, 0.6);
           grp.add(diffSimple);
         } else if (diffStyle === 'pixels') {
           // 3. Пиксельный 2D-диффузор в деревянной рамке по периметру
@@ -1947,7 +2307,14 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           const cellH = innerH / rows;
           const seam = Math.min(0.0022, cellW * 0.045, cellH * 0.045);
 
-          const frameMat = createMat({ map: getPanelTexture('diffuser'), color: 0x6E4726, roughness: 0.62 });
+          const woodTex = getPanelTexture(customColor ? 'wood_neutral' : 'diffuser');
+          const frameWoodTex = getPanelTexture((edgeColor || customColor) ? 'wood_neutral' : 'diffuser');
+          const defaultFrameColor = customColor ? customColor.clone().multiplyScalar(0.74) : 0x6E4726;
+          const frameMat = createMat({
+            map: frameWoodTex,
+            color: edgeColor || defaultFrameColor,
+            roughness: 0.62
+          });
           const backPlate = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, backThick), frameMat);
           backPlate.position.z = backThick * 0.5;
           const topBar = new THREE.Mesh(new THREE.BoxGeometry(item.w, frameT, rimD), frameMat);
@@ -1960,13 +2327,12 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           rightBar.position.x = item.w * 0.5 - frameT * 0.5;
           grp.add(backPlate, topBar, botBar, leftBar, rightBar);
 
-          const woodTex = getPanelTexture('diffuser');
           const pixelMat = createMat({
             map: woodTex,
             bumpMap: getBumpTexture('diffuser'),
             roughnessMap: getRoughnessTexture('diffuser'),
             bumpScale: 0.005,
-            color: 0xD99B58,
+            color: customColor || 0xD99B58,
             roughness: 0.56,
             metalness: 0.04
           });
@@ -2010,7 +2376,11 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           const cellH = innerH / rows;
           const seam = Math.min(0.0025, cellW * 0.05);
 
-          const baseMat = createMat({ color: 0x94A3B8, roughness: 0.72 });
+          const defaultBaseColor = customColor ? customColor.clone().multiplyScalar(0.8) : 0x94A3B8;
+          const baseMat = createMat({
+            color: edgeColor || defaultBaseColor,
+            roughness: 0.72
+          });
           const backPlate = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, backThick), baseMat);
           backPlate.position.z = backThick * 0.5;
           backPlate.castShadow = true;
@@ -2018,9 +2388,9 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           grp.add(backPlate);
 
           const colMat = createMat({
-            map: getPanelTexture('diffuser'),
+            map: getPanelTexture(customColor ? 'wood_neutral' : 'diffuser'),
             bumpMap: getBumpTexture('diffuser'),
-            color: 0xE2E8F0,
+            color: customColor || 0xE2E8F0,
             roughness: 0.62,
             metalness: 0.02
           });
@@ -2062,15 +2432,17 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           const orderN = item.qrdOrder === 13 ? 13 : 7;
           const wellDepthCap = Math.max(0.06, totalDepth - backT);
 
-          const woodTex = getPanelTexture('diffuser');
+          const woodTex = getPanelTexture(customColor ? 'wood_neutral' : 'diffuser');
+          const boxWoodTex = getPanelTexture((edgeColor || customColor) ? 'wood_neutral' : 'diffuser');
           const woodBump = getBumpTexture('diffuser');
           const woodRough = getRoughnessTexture('diffuser');
+          const defaultBoxColor = customColor ? customColor.clone().multiplyScalar(0.84) : 0xB87E45;
           const boxWoodMat = createMat({
-            map: woodTex,
+            map: boxWoodTex,
             bumpMap: woodBump,
             roughnessMap: woodRough,
             bumpScale: 0.005,
-            color: 0xB87E45,
+            color: edgeColor || defaultBoxColor,
             roughness: 0.55,
             metalness: 0.04
           });
@@ -2079,7 +2451,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
             bumpMap: woodBump,
             roughnessMap: woodRough,
             bumpScale: 0.005,
-            color: 0xDFAA6E,
+            color: customColor || 0xDFAA6E,
             roughness: 0.58,
             metalness: 0.03
           });
@@ -2105,18 +2477,7 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
             grp.add(m);
           });
 
-          // Если объединённый высокий диффузор (> 0.9 м) — добавляем горизонтальные стяжки-полки по секциям
-          const horizTiers = Math.max(1, Math.round(innerH / 0.6));
-          if (horizTiers > 1) {
-            for (let t = 1; t < horizTiers; t++) {
-              const shelfY = -innerH * 0.5 + (innerH / horizTiers) * t;
-              const shelf = new THREE.Mesh(new THREE.BoxGeometry(innerW, boxWallT * 0.75, totalDepth), boxWoodMat);
-              shelf.position.set(0, shelfY, totalDepth * 0.5);
-              shelf.castShadow = true;
-              shelf.receiveShadow = true;
-              grp.add(shelf);
-            }
-          }
+          // Сплошной 1D-диффузор Шрёдера (вертикальные колодцы и перегородки без горизонтальной перемычки посередине)
 
           const sections = Math.max(1, Math.round(item.w / 0.6));
           const totalWells = orderN * sections;
@@ -2170,31 +2531,46 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           if (wellInst.instanceColor) wellInst.instanceColor.needsUpdate = true;
           grp.add(wellInst);
         }
+        if (hdEnabled && printTex) {
+          const printOverlay = new THREE.Mesh(
+            new THREE.PlaneGeometry(Math.max(0.08, item.w - 0.02), Math.max(0.08, item.h - 0.02)),
+            makePrintFaceMat(printTex)
+          );
+          printOverlay.position.z = Math.max(0.11, depth) + 0.002;
+          grp.add(printOverlay);
+        }
       } else {
         // ===================================================================
         // 4–8. ПОГЛОЩАЮЩИЕ ПАНЕЛИ И ПОТОЛОЧНЫЕ ОБЛАКА (50/100/150 мм, Slats, Perforated, Foam)
         // ===================================================================
         const rStyle = item.renderStyle || (p.kind === 'cloud' ? 'cloud' : 'fabric');
-        const faceColor = p.kind === 'cloud'
+        const defaultFaceColor = p.kind === 'cloud'
           ? 0x10B981
           : (rStyle === 'perforated' ? 0xE5C396 : (rStyle === 'slats' ? 0xC68E54 : (rStyle.startsWith('foam') ? 0x334155 : (p.matType === 'pet' ? 0x64748B : 0x38BDF8))));
+        const faceColor = customColor || defaultFaceColor;
 
         if (!hdEnabled) {
+          const baseSimpleMat = createMat({ color: faceColor });
+          const sideSimpleMat = edgeColor ? createMat({ color: edgeColor }) : baseSimpleMat;
+          const frontSimpleMat = printTex ? makePrintFaceMat(printTex) : baseSimpleMat;
+          const simpleMat = (printTex || edgeColor)
+            ? [sideSimpleMat, sideSimpleMat, sideSimpleMat, sideSimpleMat, frontSimpleMat, sideSimpleMat]
+            : baseSimpleMat;
           const simplePanel = new THREE.Mesh(
             new THREE.BoxGeometry(item.w, item.h, depth),
-            createMat({ color: faceColor })
+            simpleMat
           );
           simplePanel.position.z = depth * 0.5;
-          addEdgeOutline(simplePanel, faceColor, 0.65);
+          addEdgeOutline(simplePanel, edgeColor || faceColor, 0.65);
           grp.add(simplePanel);
         } else if (rStyle === 'slats') {
           // 6. Реечная панель на тёмном акустическом войлоке
           const feltD = Math.max(0.012, depth * 0.36);
           const slatD = Math.max(0.014, depth - feltD);
           const feltMat = createMat({
-            map: getPanelTexture('pet'),
+            map: getPanelTexture(edgeColor ? 'tinted_neutral' : 'pet'),
             bumpMap: getBumpTexture('pet'),
-            color: 0x1E242D,
+            color: edgeColor || 0x1E242D,
             roughness: 0.94
           });
           const feltBase = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, feltD), feltMat);
@@ -2208,10 +2584,10 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           const slatW = pitch * 0.62;
           const slatGeo = new THREE.BoxGeometry(slatW, item.h - 0.008, slatD);
           const slatMat = createMat({
-            map: getPanelTexture('slats'),
+            map: getPanelTexture(customColor ? 'wood_neutral' : 'slats'),
             bumpMap: getBumpTexture('slats'),
             roughnessMap: getRoughnessTexture('slats'),
-            color: 0xC89158,
+            color: customColor || 0xC89158,
             roughness: 0.54
           });
           const slatInst = new THREE.InstancedMesh(slatGeo, slatMat, slatCount);
@@ -2225,17 +2601,34 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           }
           slatInst.instanceMatrix.needsUpdate = true;
           grp.add(slatInst);
+          if (printTex) {
+            const printOverlay = new THREE.Mesh(
+              new THREE.PlaneGeometry(Math.max(0.08, item.w - 0.016), Math.max(0.08, item.h - 0.016)),
+              makePrintFaceMat(printTex)
+            );
+            printOverlay.position.z = depth + 0.002;
+            grp.add(printOverlay);
+          }
         } else if (rStyle === 'foam_pyramid' || rStyle === 'foam_wave') {
           // 7. Акустический поролон: Пирамида или Волна (кэшированная BufferGeometry)
           const baseD = Math.max(0.012, depth * 0.35);
           const foamMat = createMat({
-            map: getPanelTexture('foam'),
+            map: getPanelTexture(customColor ? 'tinted_neutral' : 'foam'),
             bumpMap: getBumpTexture('foam'),
-            color: 0x2B313D,
+            color: customColor || 0x2B313D,
             roughness: 0.95,
             metalness: 0.01
           });
-          const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, baseD), foamMat);
+          const baseSlabMat = edgeColor
+            ? createMat({
+                map: getPanelTexture('tinted_neutral'),
+                bumpMap: getBumpTexture('foam'),
+                color: edgeColor,
+                roughness: 0.95,
+                metalness: 0.01
+              })
+            : foamMat;
+          const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, baseD), baseSlabMat);
           baseSlab.position.z = baseD * 0.5;
           baseSlab.castShadow = true;
           baseSlab.receiveShadow = true;
@@ -2248,10 +2641,21 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
           reliefMesh.castShadow = true;
           reliefMesh.receiveShadow = true;
           grp.add(baseSlab, reliefMesh);
+          if (printTex) {
+            const printOverlay = new THREE.Mesh(
+              new THREE.PlaneGeometry(Math.max(0.08, item.w - 0.016), Math.max(0.08, item.h - 0.016)),
+              makePrintFaceMat(printTex)
+            );
+            printOverlay.position.z = depth + 0.002;
+            grp.add(printOverlay);
+          }
         } else {
           // 4, 5, 8. Тканевые (50/100/150 мм), перфорированные МДФ и потолочные облака
           const texKind = rStyle === 'perforated' ? 'perforated' : (p.matType || 'broadband');
-          const tex = getPanelTexture(texKind);
+          const texKey = customColor
+            ? (rStyle === 'perforated' ? 'perforated_neutral' : 'tinted_neutral')
+            : texKind;
+          const tex = getPanelTexture(texKey);
           const bodyMat = createMat({
             map: tex,
             bumpMap: getBumpTexture(texKind),
@@ -2261,29 +2665,81 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
             roughness: rStyle === 'perforated' ? 0.46 : 0.90,
             metalness: 0.03
           });
+          const isDiyWood = Boolean(p.modelId && p.modelId.includes('diy'));
+          const defaultRimColor = customColor
+            ? customColor.clone().multiplyScalar(0.72)
+            : (rStyle === 'perforated' ? 0x2A2018 : (isDiyWood ? 0x6B4F35 : 0x1E2430));
           const rimMat = createMat({
-            color: rStyle === 'perforated' ? 0x2A2018 : 0x1E2430,
-            roughness: 0.72,
-            metalness: 0.14
+            color: edgeColor || defaultRimColor,
+            roughness: isDiyWood ? 0.78 : 0.72,
+            metalness: isDiyWood ? 0.05 : 0.14
           });
 
-          const rim = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, depth * 0.88), rimMat);
-          rim.position.z = depth * 0.44;
+          const mountClearance = 0.0035;
+          const airGap = p.kind !== 'cloud' ? (item.airGap || 0) : 0;
+          const bodyZ0 = mountClearance + airGap;
+          let rimStartZ = bodyZ0;
+
+          if (airGap > 0.005) {
+            // Реальный воздушный зазор (например, 50 мм) на 4 дистанционных Z-планках, упирающихся в стену
+            const bracketMat = createMat({
+              color: 0x334155,
+              roughness: 0.48,
+              metalness: 0.45,
+              polygonOffset: true,
+              polygonOffsetFactor: 1,
+              polygonOffsetUnits: 1
+            });
+            const brLen = airGap;
+            const brGeo = new THREE.BoxGeometry(0.045, 0.075, brLen);
+            const bx = Math.max(0.04, item.w * 0.5 - 0.09);
+            const by = Math.max(0.04, item.h * 0.5 - 0.14);
+            [[-bx, -by], [bx, -by], [-bx, by], [bx, by]].forEach(([px, py]) => {
+              const br = new THREE.Mesh(brGeo, bracketMat);
+              br.position.set(px, py, mountClearance + brLen * 0.5);
+              br.castShadow = true;
+              grp.add(br);
+            });
+          } else if (depth >= 0.095 && p.kind !== 'cloud') {
+            // Для 100/150 мм без airGap: тыльная опорная рама разнесена по Z с rim (нет общей грани в z=0!)
+            const cleatDepth = 0.018;
+            const standOffMat = createMat({
+              color: 0x0F172A,
+              roughness: 0.65,
+              metalness: 0.3,
+              polygonOffset: true,
+              polygonOffsetFactor: 1,
+              polygonOffsetUnits: 1
+            });
+            const standOff = new THREE.Mesh(
+              new THREE.BoxGeometry(Math.max(0.08, item.w - 0.08), Math.max(0.08, item.h - 0.08), cleatDepth),
+              standOffMat
+            );
+            standOff.position.z = mountClearance + cleatDepth * 0.5;
+            standOff.castShadow = true;
+            standOff.receiveShadow = true;
+            grp.add(standOff);
+            // rim начинается на 16 мм впереди тыльной плоскости standOff (заходит на него на 2 мм без совпадения граней)
+            rimStartZ = mountClearance + cleatDepth - 0.002;
+          }
+
+          const rimEndZ = bodyZ0 + depth * 0.88;
+          const rimDepth = Math.max(0.016, rimEndZ - rimStartZ);
+          const rim = new THREE.Mesh(new THREE.BoxGeometry(item.w, item.h, rimDepth), rimMat);
+          rim.position.z = rimStartZ + rimDepth * 0.5;
           rim.castShadow = true;
           rim.receiveShadow = true;
 
-          const face = new THREE.Mesh(new THREE.BoxGeometry(item.w - 0.024, item.h - 0.024, depth * 0.24), bodyMat);
-          face.position.z = depth * 0.88;
+          const faceMat = printTex
+            ? [bodyMat, bodyMat, bodyMat, bodyMat, makePrintFaceMat(printTex), bodyMat]
+            : bodyMat;
+          const face = new THREE.Mesh(
+            new THREE.BoxGeometry(Math.max(0.06, item.w - 0.024), Math.max(0.06, item.h - 0.024), depth * 0.24),
+            faceMat
+          );
+          face.position.z = bodyZ0 + depth * 0.88;
           face.castShadow = true;
           face.receiveShadow = true;
-
-          // Для глубоких панелей >= 95 мм рисуем видимый задний дистанционный профиль (отступ/рама)
-          if (depth >= 0.095 && p.kind !== 'cloud') {
-            const standOffMat = createMat({ color: 0x0F172A, roughness: 0.65, metalness: 0.3 });
-            const standOff = new THREE.Mesh(new THREE.BoxGeometry(item.w - 0.08, item.h - 0.08, 0.014), standOffMat);
-            standOff.position.z = 0.007;
-            grp.add(standOff);
-          }
 
           grp.add(rim, face);
 
@@ -2307,12 +2763,13 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         }
       }
 
-      // Невидимый hit-объём по габаритам панели для чёткого Raycasting и подсветки рамкой
+      // Невидимый hit-объём по габаритам панели (с учётом airGap) для Raycasting и подсветки рамкой
+      const hitDepth = Math.max(0.04, depth + (p.kind !== 'cloud' ? (item.airGap || 0) : 0) + 0.004);
       const hitBox = new THREE.Mesh(
-        new THREE.BoxGeometry(item.w, item.h, Math.max(0.04, depth)),
+        new THREE.BoxGeometry(item.w, item.h, hitDepth),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      hitBox.position.z = Math.max(0.04, depth) * 0.5;
+      hitBox.position.z = hitDepth * 0.5;
       hitBox.userData.panelMeta = meta;
       grp.add(hitBox);
       interactivePanels.push(hitBox);
@@ -2411,6 +2868,17 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         trim.position.set(0, 0.02, 0.228);
         spkGrp.lookAt(mlpPos.x, spkGrp.position.y, mlpPos.z);
         spkGrp.add(box, woofer, trim);
+
+        const subStandH = spkGrp.position.y + hy - 0.23;
+        if (subStandH > 0.04) {
+          const subStand = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.032, 0.045, subStandH, is4k ? 20 : (hdEnabled ? 10 : 6)),
+            cabMat
+          );
+          subStand.position.set(spkGrp.position.x, -hy + subStandH / 2, spkGrp.position.z);
+          subStand.castShadow = hdEnabled;
+          speakersGroup.add(subStand);
+        }
       } else if (role === 'height') {
         const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.09, segCyl), cabMat);
         const rim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.012, is4k ? 16 : (hdEnabled ? 8 : 4), segRing), ledMat);
@@ -2545,10 +3013,20 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
   }
 
   function buildRaysConesModes(pal) {
+    interactiveReflectionPoints = [];
+    hoveredReflMeta = null;
     const sim = state.simResult;
     if (!sim) return;
 
-    // 1. Лучи первых отражений
+    if (!sharedGeos.reflHitSphere) {
+      sharedGeos.reflHitSphere = new THREE.SphereGeometry(0.13, 8, 6);
+    }
+    if (!sharedReflHitMat) {
+      sharedReflHitMat = new THREE.MeshBasicMaterial({ visible: false });
+      sharedReflHitMat.userData.sharedMat = true;
+    }
+
+    // 1. Лучи первых отражений и интерактивные точки падения на стены/потолок
     if (state.layers.rays) {
       const list = state.layers.allRays ? (sim.allChannelRays || sim.rays) : sim.rays;
       list.forEach(ray => {
@@ -2573,13 +3051,76 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
         );
         raysGroup.add(line);
 
-        const dotRadius = ray.status === 'uncovered' ? 0.052 : (ray.status === 'near_wall' ? 0.044 : 0.036);
+        const isManualCovered = Boolean(ray.hitPanel && ray.hitPanel.isManual);
+        const dotRadius = ray.status === 'uncovered' ? 0.055 : (ray.status === 'near_wall' ? 0.044 : 0.038);
         const dot = new THREE.Mesh(
-          new THREE.SphereGeometry(dotRadius, is4k ? 18 : (hdEnabled ? 10 : 6), is4k ? 14 : (hdEnabled ? 10 : 5)),
-          new THREE.MeshBasicMaterial({ color: col })
+          new THREE.SphereGeometry(dotRadius, is4k ? 18 : (hdEnabled ? 12 : 6), is4k ? 14 : (hdEnabled ? 10 : 5)),
+          new THREE.MeshBasicMaterial({
+            color: isManualCovered ? 0x10B981 : col,
+            transparent: isManualCovered,
+            opacity: isManualCovered ? 0.88 : 1.0
+          })
         );
         dot.position.copy(pts[1]);
+        dot.renderOrder = 14;
         raysGroup.add(dot);
+
+        // Обводка для погашенных вручную или выделенных точек отражения
+        const reflectionId = ray.reflectionId || `${ray.channelId}::${ray.wall}`;
+        const isReflSelected = state.selectedReflectionId === reflectionId;
+        if (isManualCovered || isReflSelected) {
+          const ringColor = isReflSelected ? (pal.isDark ? 0xFFFFFF : 0x111827) : 0x10B981;
+          const ringMesh = new THREE.Mesh(
+            new THREE.RingGeometry(isReflSelected ? 0.085 : 0.056, isReflSelected ? 0.115 : 0.075, 24),
+            new THREE.MeshBasicMaterial({
+              color: ringColor,
+              transparent: true,
+              opacity: isReflSelected ? 0.95 : 0.55,
+              side: THREE.DoubleSide,
+              depthTest: !isReflSelected
+            })
+          );
+          ringMesh.position.copy(pts[1]);
+          if (Array.isArray(ray.normal)) {
+            const nV = toV3(ray.normal).normalize();
+            ringMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), nV);
+            ringMesh.position.addScaledVector(nV, 0.012);
+          }
+          ringMesh.renderOrder = isReflSelected ? 19 : 13;
+          raysGroup.add(ringMesh);
+        }
+
+        // Невидимый хитбокс точки отражения для точного клика без перекрытия стеной сзади
+        const hitMesh = new THREE.Mesh(sharedGeos.reflHitSphere, sharedReflHitMat);
+        hitMesh.position.copy(pts[1]);
+        hitMesh.userData = {
+          sharedGeo: true,
+          reflectionMeta: {
+            type: 'reflectionPoint',
+            reflectionId,
+            channelId: ray.channelId,
+            channelLabel: DOLBY_SPECS[ray.channelId]?.label || ray.channelId,
+            wall: ray.wall,
+            wallIndex: ray.wallIndex,
+            wallLabel: ray.label,
+            surfaceType: ray.surfaceType || (ray.wall === 'ceiling' ? 'ceiling' : (ray.wall === 'floor' ? 'floor' : 'wall')),
+            pointEngine: [...ray.bounce],
+            point3D: pts[1].clone(),
+            wallLocalU: ray.wallLocalU ?? 0,
+            wallLocalY: ray.wallLocalY ?? ray.bounce[1],
+            normal: ray.normal ? [...ray.normal] : null,
+            delayMs: ray.delayMs,
+            pathLen: ray.pathLen || 0,
+            rawDb: ray.rawDb,
+            trtDb: ray.trtDb,
+            status: ray.status,
+            isTreated: ray.status === 'absorbed' || ray.status === 'diffused',
+            hitPanel: ray.hitPanel || null,
+            dotMesh: dot
+          }
+        };
+        raysGroup.add(hitMesh);
+        interactiveReflectionPoints.push(hitMesh);
       });
     }
 
@@ -3006,13 +3547,25 @@ buildRoomShell(pal);
       updatePointer(e);
       raycaster.setFromCamera(pointerNDC, camera);
       const hits = raycaster.intersectObjects(interactiveNodes, false);
-      const panelHits = hits.length === 0 && state.layers.panels && !state.compareRaw && !atmosFpvActive
+      const reflHits = hits.length === 0 && state.layers.rays && !atmosFpvActive
+        ? raycaster.intersectObjects(interactiveReflectionPoints, false)
+        : [];
+      const sortedReflHits = reflHits.slice().sort((a, b) => {
+        const ua = a.object.userData.reflectionMeta?.status === 'uncovered' ? 0 : 1;
+        const ub = b.object.userData.reflectionMeta?.status === 'uncovered' ? 0 : 1;
+        return (ua - ub) || (a.distance - b.distance);
+      });
+      const panelHits = hits.length === 0 && sortedReflHits.length === 0 && state.layers.panels && !state.compareRaw && !atmosFpvActive
         ? raycaster.intersectObjects(interactivePanels, false)
         : [];
 
-      panelClickCandidate = panelHits.length > 0
+      reflectionClickCandidate = sortedReflHits.length > 0
+        ? { meta: sortedReflHits[0].object.userData.reflectionMeta, x: e.clientX, y: e.clientY }
+        : null;
+
+      panelClickCandidate = !reflectionClickCandidate && panelHits.length > 0
         ? { meta: panelHits[0].object.userData.panelMeta, x: e.clientX, y: e.clientY }
-        : (hits.length === 0 ? { meta: null, x: e.clientX, y: e.clientY } : null);
+        : (hits.length === 0 && !reflectionClickCandidate ? { meta: null, x: e.clientX, y: e.clientY } : null);
 
       if (isOrbitOnly) {
         dragNodeId = null;
@@ -3047,15 +3600,13 @@ buildRoomShell(pal);
         const moveDist = Math.hypot(e.clientX - orbitClickCandidate.x, e.clientY - orbitClickCandidate.y);
         if (moveDist > 5) orbitClickCandidate = null;
       }
+      if (reflectionClickCandidate) {
+        const moveDist = Math.hypot(e.clientX - reflectionClickCandidate.x, e.clientY - reflectionClickCandidate.y);
+        if (moveDist > 5) reflectionClickCandidate = null;
+      }
       if (panelClickCandidate) {
         const moveDist = Math.hypot(e.clientX - panelClickCandidate.x, e.clientY - panelClickCandidate.y);
         if (moveDist > 5) panelClickCandidate = null;
-      }
-
-      const isOrbitOnly = state.interactionMode !== 'move';
-      if (!dragNodeId && isOrbitOnly) {
-        canvas.classList.remove('is-hover-node');
-        return;
       }
 
       updatePointer(e);
@@ -3064,10 +3615,37 @@ buildRoomShell(pal);
       if (!dragNodeId) {
         if (atmosFpvActive) {
           canvas.classList.remove('is-hover-node');
+          if (hoveredReflMeta?.dotMesh) hoveredReflMeta.dotMesh.scale.setScalar(1);
+          hoveredReflMeta = null;
+          canvas.style.cursor = '';
           return;
         }
-        const hits = raycaster.intersectObjects(interactiveNodes, false);
-        canvas.classList.toggle('is-hover-node', hits.length > 0);
+
+        const isOrbitOnly = state.interactionMode !== 'move';
+        const nodeHits = !isOrbitOnly ? raycaster.intersectObjects(interactiveNodes, false) : [];
+        canvas.classList.toggle('is-hover-node', nodeHits.length > 0);
+
+        const reflHits = nodeHits.length === 0 && state.layers.rays
+          ? raycaster.intersectObjects(interactiveReflectionPoints, false)
+          : [];
+        const nextHover = reflHits.length > 0 ? reflHits[0].object.userData.reflectionMeta : null;
+        if (hoveredReflMeta !== nextHover) {
+          if (hoveredReflMeta?.dotMesh) hoveredReflMeta.dotMesh.scale.setScalar(1);
+          hoveredReflMeta = nextHover;
+          if (hoveredReflMeta?.dotMesh) hoveredReflMeta.dotMesh.scale.setScalar(1.38);
+          wakeRender(180);
+        }
+
+        if (nodeHits.length > 0) {
+          canvas.style.cursor = '';
+        } else if (nextHover) {
+          canvas.style.cursor = 'pointer';
+        } else {
+          const panelHover = state.layers.panels && !state.compareRaw
+            ? raycaster.intersectObjects(interactivePanels, false)
+            : [];
+          canvas.style.cursor = panelHover.length > 0 ? 'pointer' : '';
+        }
         return;
       }
 
@@ -3107,18 +3685,37 @@ buildRoomShell(pal);
         orbitClickCandidate = null;
       }
 
+      if (reflectionClickCandidate && e?.type === 'pointerup') {
+        const moveDist = Math.hypot(e.clientX - reflectionClickCandidate.x, e.clientY - reflectionClickCandidate.y);
+        if (moveDist <= 5) {
+          const reflMeta = reflectionClickCandidate.meta;
+          state.selectedPanelId = null;
+          state.selectedReflectionId = reflMeta.reflectionId;
+          updatePanelSelectionHighlight(null);
+          getUIController()?.selectReflectionPoint3D?.(reflMeta);
+          syncScene();
+          wakeRender(300);
+        }
+        reflectionClickCandidate = null;
+        panelClickCandidate = null;
+      }
+
       if (panelClickCandidate && e?.type === 'pointerup') {
         const moveDist = Math.hypot(e.clientX - panelClickCandidate.x, e.clientY - panelClickCandidate.y);
         if (moveDist <= 5) {
           const picked = panelClickCandidate.meta;
           if (picked) {
+            state.selectedReflectionId = null;
             state.selectedPanelId = picked.panelId;
             updatePanelSelectionHighlight(picked);
             getUIController()?.selectPanel3D?.(picked);
-          } else if (state.selectedPanelId) {
+            syncScene();
+          } else if (state.selectedPanelId || state.selectedReflectionId) {
             state.selectedPanelId = null;
+            state.selectedReflectionId = null;
             updatePanelSelectionHighlight(null);
             getUIController()?.closePanel3DInspector?.();
+            syncScene();
           }
           wakeRender(300);
         }
@@ -3144,6 +3741,23 @@ buildRoomShell(pal);
     };
     window.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
+
+    canvas.addEventListener('dblclick', e => {
+      if (atmosFpvActive) return;
+      updatePointer(e);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObjects(interactiveNodes, false);
+      if (hits.length === 0) return;
+      const targetId = hits[0].object.userData.nodeId;
+      if (!targetId || targetId === 'MLP') return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragNodeId = null;
+      activePointerId = null;
+      canvas.classList.remove('is-dragging-node');
+      syncModeUI();
+      getUIController()?.alignSpeakerToDolby?.(targetId);
+    });
 
     // HUD привязки
     document.getElementById('zoomInBtn')?.addEventListener('click', () => applyZoomStep(1.18));
@@ -3731,6 +4345,17 @@ if (!isAnimatingNow) {
       if (isTabVisible) startLoop();
     });
 
+    window.addEventListener('wall-texture:changed', ev => {
+      const changedId = ev?.detail?.id;
+      if (!changedId) {
+        disposePhotoTexCache(null);
+      } else if (photoTexCache.has(changedId)) {
+        photoTexCache.get(changedId)?.texture?.dispose?.();
+        photoTexCache.delete(changedId);
+      }
+      if (isInitialized) syncScene();
+    });
+
     startLoop();
   }
 
@@ -3748,7 +4373,16 @@ if (!isAnimatingNow) {
       sharedGeos.hitSphere.dispose();
       sharedGeos.hitSphere = null;
     }
+    if (sharedGeos.reflHitSphere) {
+      sharedGeos.reflHitSphere.dispose();
+      sharedGeos.reflHitSphere = null;
+    }
+    if (sharedReflHitMat) {
+      sharedReflHitMat.dispose();
+      sharedReflHitMat = null;
+    }
     disposeTexCache();
+    disposePhotoTexCache(null);
     if (envRT) {
       envRT.dispose();
       envRT = null;

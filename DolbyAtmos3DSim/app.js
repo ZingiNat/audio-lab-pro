@@ -348,7 +348,14 @@ const StateStorage = (() => {
       roomShapeMode: state.roomShapeMode || 'rectangular',
       polygon: geom.poly,
       screenWallIndex: geom.screenWallIndex,
-      walls: geom.walls.map(w => ({ materialId: w.materialId })),
+      walls: geom.walls.map(w => ({
+        materialId: w.materialId,
+        photoTextureId: w.photoTextureId || null,
+        photoMeta: w.photoMeta || null
+      })),
+      ceilingPhotoTextureId: state.ceilingPhotoTextureId || null,
+      ceilingPhotoMeta: state.ceilingPhotoMeta || null,
+      ceilingPhotoSeeThrough: state.ceilingPhotoSeeThrough !== false,
       atmosLayout: state.atmosLayout,
       subCount: state.subCount,
       seatingRows: state.seatingRows,
@@ -364,7 +371,9 @@ const StateStorage = (() => {
       allowedPanelSizes: { ...state.allowedPanelSizes },
       panelPriority: state.panelPriority || 'walls',
       autoThickness: state.autoThickness !== false,
+      panelColorDefaults: JSON.parse(JSON.stringify(state.panelColorDefaults || { wall: null, cloud: null, basstrap: null, diffuser: null })),
       panelOverrides: JSON.parse(JSON.stringify(state.panelOverrides || {})),
+      manualPanels: JSON.parse(JSON.stringify(state.manualPanels || [])),
       catalogSelections: { ...(state.catalogSelections || {}) },
       includeBaseInEstimate: state.includeBaseInEstimate !== false,
       wallPanels: state.wallPanels,
@@ -387,6 +396,9 @@ const StateStorage = (() => {
     state.polygon = saved.polygon;
     state.screenWallIndex = saved.screenWallIndex || 0;
     state.walls = saved.walls;
+    state.ceilingPhotoTextureId = saved.ceilingPhotoTextureId || null;
+    state.ceilingPhotoMeta = saved.ceilingPhotoMeta || null;
+    state.ceilingPhotoSeeThrough = saved.ceilingPhotoSeeThrough !== false;
 
     if (saved.atmosLayout && LAYOUT_CHANNELS[saved.atmosLayout]) state.atmosLayout = saved.atmosLayout;
     if ([1, 2].includes(Number(saved.subCount))) state.subCount = Number(saved.subCount);
@@ -412,8 +424,49 @@ const StateStorage = (() => {
     if (ACOUSTIC_PRODUCTS[saved.wallType]) state.wallType = saved.wallType;
     state.panelPriority = saved.panelPriority === 'ceiling' ? 'ceiling' : 'walls';
     state.autoThickness = saved.autoThickness !== false;
+    const rawColDefs = (saved.panelColorDefaults && typeof saved.panelColorDefaults === 'object') ? saved.panelColorDefaults : {};
+    const normColDef = c => {
+      if (!c || typeof c !== 'object') return null;
+      const hex = c.hex ? String(c.hex) : null;
+      const name = c.name ? String(c.name) : null;
+      const edgeHex = c.edgeHex ? String(c.edgeHex) : null;
+      const edgeName = c.edgeName ? String(c.edgeName) : null;
+      return (hex || edgeHex) ? { hex, name, edgeHex, edgeName } : null;
+    };
+    state.panelColorDefaults = {
+      wall: normColDef(rawColDefs.wall),
+      cloud: normColDef(rawColDefs.cloud),
+      basstrap: normColDef(rawColDefs.basstrap),
+      diffuser: normColDef(rawColDefs.diffuser)
+    };
     state.panelOverrides = (saved.panelOverrides && typeof saved.panelOverrides === 'object') ? saved.panelOverrides : {};
+    state.manualPanels = Array.isArray(saved.manualPanels)
+      ? saved.manualPanels
+          .filter(mp => mp && typeof mp === 'object' && mp.id && mp.modelId)
+          .map(mp => ({
+            id: String(mp.id),
+            reflectionId: mp.reflectionId ? String(mp.reflectionId) : null,
+            channelId: mp.channelId ? String(mp.channelId) : '',
+            modelId: String(mp.modelId),
+            customColorHex: mp.customColorHex ? String(mp.customColorHex) : null,
+            customColorName: mp.customColorName ? String(mp.customColorName) : null,
+            edgeColorHex: mp.edgeColorHex ? String(mp.edgeColorHex) : null,
+            edgeColorName: mp.edgeColorName ? String(mp.edgeColorName) : null,
+            printTextureId: mp.printTextureId ? String(mp.printTextureId) : null,
+            printMeta: (mp.printMeta && typeof mp.printMeta === 'object') ? { ...mp.printMeta } : null,
+            surfaceType: mp.surfaceType === 'ceiling' ? 'ceiling' : 'wall',
+            wall: String(mp.wall || 'left'),
+            wallIndex: Number.isInteger(mp.wallIndex) ? mp.wallIndex : -1,
+            u: Number(mp.u) || 0,
+            v: Number(mp.v) || 0,
+            x: Number(mp.x) || 0,
+            z: Number(mp.z) || 0,
+            w: Number(mp.w) || 0.6,
+            h: Number(mp.h) || 1.2
+          }))
+      : [];
     state.selectedPanelId = null;
+    state.selectedReflectionId = null;
     if (typeof window.AcousticCatalog !== 'undefined') {
       state.catalogSelections = window.AcousticCatalog.resolveSelections(saved.catalogSelections || {});
     }
@@ -475,7 +528,8 @@ const StateStorage = (() => {
         allRays: Boolean(saved.layers.allRays),
         cones: Boolean(saved.layers.cones),
         modes: Boolean(saved.layers.modes),
-        panels: Boolean(saved.layers.panels)
+        panels: Boolean(saved.layers.panels),
+        wallPhotos: saved.layers.wallPhotos !== false
       };
     }
 
@@ -734,6 +788,62 @@ const UIController = (() => {
     toast._t = setTimeout(() => toast.classList.remove('is-visible'), 3000);
   }
 
+  function getActiveProjectName() {
+    const typed = el('userPresetNameInput')?.value?.trim();
+    if (typed) return typed;
+    if (activeUserPresetId) {
+      const presetObj = StateStorage.getUserPresets().find(p => p.id === activeUserPresetId);
+      if (presetObj?.name) return presetObj.name;
+    }
+    const presetSel = el('presetSelect');
+    if (state.activePreset && presetSel && presetSel.value === state.activePreset) {
+      const optText = presetSel.options[presetSel.selectedIndex]?.textContent?.trim();
+      if (optText) return optText;
+    }
+    return StateStorage.buildDefaultPresetName(state);
+  }
+
+  function buildProjectFilename(ext, suffix = '') {
+    const raw = getActiveProjectName();
+    const clean = String(raw || 'acoustic-project')
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^\.+|\.+$/g, '')
+      .slice(0, 80) || 'acoustic-project';
+    const suf = suffix ? ` — ${suffix}` : '';
+    const dotExt = String(ext || '').replace(/^\./, '');
+    return `${clean}${suf}.${dotExt}`;
+  }
+
+  if (typeof window !== 'undefined') {
+    window.getAcousticProjectName = getActiveProjectName;
+    window.getAcousticProjectFilename = buildProjectFilename;
+  }
+
+  function alignSpeakerToDolby(speakerId) {
+    if (!speakerId || speakerId === 'MLP' || !state.speakers[speakerId]) return false;
+    const geom = getActiveRoomGeometry(state);
+    state.mlp = clampNodeToRoom(state.mlp, 'mlp', state.L, state.W, state.H, geom.poly);
+    const allCoords = computeDolbyCoordsFromMlp({ ...state, badPositions: false }, state.mlp);
+    const ideal = allCoords[speakerId];
+    if (!ideal) return false;
+
+    state.speakers[speakerId] = {
+      id: speakerId,
+      ...clampNodeToRoom(ideal, DOLBY_SPECS[speakerId].role, state.L, state.W, state.H, geom.poly)
+    };
+    state.selectedNodeId = speakerId;
+    state.activePreset = '';
+    if (el('presetSelect')) el('presetSelect').value = '';
+    syncInspector();
+    recalculate();
+    window.Viewport3D?.triggerPulse?.();
+    const lbl = DOLBY_SPECS[speakerId]?.label || speakerId;
+    showToast(`${lbl}: выровнено по Dolby относительно MLP`);
+    return true;
+  }
+
   function buildNodePicker() {
     const grid = el('nodePickerGrid');
     if (!grid) return;
@@ -742,7 +852,8 @@ const UIController = (() => {
       const isMlp = id === 'MLP';
       const active = state.selectedNodeId === id ? 'is-active' : '';
       const cls = isMlp ? 'node-chip node-chip--mlp' : 'node-chip';
-      return `<button type="button" class="${cls} ${active}" data-select-node="${id}">${id}</button>`;
+      const titleAttr = isMlp ? '' : ' title="Двойной клик — выровнять по Dolby относительно MLP"';
+      return `<button type="button" class="${cls} ${active}" data-select-node="${id}"${titleAttr}>${id}</button>`;
     }).join('');
 
     grid.querySelectorAll('[data-select-node]').forEach(btn => {
@@ -751,6 +862,12 @@ const UIController = (() => {
         syncInspector();
         recalculate();
       });
+      if (btn.dataset.selectNode !== 'MLP') {
+        btn.addEventListener('dblclick', e => {
+          e.preventDefault();
+          alignSpeakerToDolby(btn.dataset.selectNode);
+        });
+      }
     });
   }
 
@@ -771,12 +888,13 @@ const UIController = (() => {
     const zSlider = el('ctrlNodeZ');
     const ySlider = el('ctrlNodeY');
 
+    const isSubNode = !isMlp && DOLBY_SPECS[id]?.role === 'sub';
     xSlider.min = (b.minX + nodeMargin).toFixed(2);
     xSlider.max = (b.maxX - nodeMargin).toFixed(2);
     zSlider.min = (b.minZ + nodeMargin).toFixed(2);
     zSlider.max = (b.maxZ - nodeMargin).toFixed(2);
-    ySlider.min = (0.28).toFixed(2);
-    ySlider.max = (H - 0.08).toFixed(2);
+    ySlider.min = (isSubNode ? 0.24 : 0.45).toFixed(2);
+    ySlider.max = (isSubNode ? (H - 0.24) : (H - 0.08)).toFixed(2);
 
     const floorHeight = node.y + H / 2;
     xSlider.value = node.x.toFixed(2);
@@ -1107,13 +1225,19 @@ const UIController = (() => {
       el('ctrlAutoThickness').setAttribute('aria-checked', String(state.autoThickness !== false));
     }
     const ovEntries = Object.values(state.panelOverrides || {});
-    const ovCount = ovEntries.filter(v => v && (v.modelId || v.hidden)).length;
+    const ovCount = ovEntries.filter(v => v && (v.modelId || v.hidden || v.customColorHex || v.edgeColorHex || v.printTextureId)).length;
     const hiddenCount = ovEntries.filter(v => v && v.hidden).length;
+    const manualCount = Array.isArray(state.manualPanels) ? state.manualPanels.length : 0;
     const ovBar = el('panelOverridesStatusBar');
     if (ovBar) {
-      ovBar.style.display = ovCount > 0 ? 'flex' : 'none';
+      ovBar.style.display = (ovCount > 0 || manualCount > 0) ? 'flex' : 'none';
       const ovTxt = el('panelOverridesCountTxt');
-      if (ovTxt) ovTxt.textContent = `Ручных правок: ${ovCount}${hiddenCount ? ` (скрыто: ${hiddenCount})` : ''}`;
+      if (ovTxt) {
+        const parts = [];
+        if (manualCount > 0) parts.push(`По лучам: ${manualCount}`);
+        if (ovCount > 0) parts.push(`Замен: ${ovCount}${hiddenCount ? ` (скрыто: ${hiddenCount})` : ''}`);
+        ovTxt.textContent = parts.join(' • ');
+      }
     }
     if (el('ctrlIncludeBaseEstimate')) {
       el('ctrlIncludeBaseEstimate').setAttribute('aria-checked', String(state.includeBaseInEstimate !== false));
@@ -1127,7 +1251,7 @@ const UIController = (() => {
     document.querySelectorAll('[data-layer]').forEach(btn => {
       const k = btn.dataset.layer;
       if (k in state.layers) {
-        const on = Boolean(state.layers[k]);
+        const on = k === 'wallPhotos' ? state.layers.wallPhotos !== false : Boolean(state.layers[k]);
         btn.classList.toggle('is-active', on);
         if (btn.hasAttribute('aria-pressed')) btn.setAttribute('aria-pressed', String(on));
       }
@@ -1140,17 +1264,31 @@ const UIController = (() => {
 
     const geom = getActiveRoomGeometry(state);
     const isPoly = state.roomShapeMode === 'polygon';
+    const hasWallPhotos = geom.walls.some(w => Boolean(w.photoTextureId)) || Boolean(state.ceilingPhotoTextureId);
+    const wallPhotosBtn = el('wallPhotosLayerBtn');
+    if (wallPhotosBtn) {
+      const texStore = window.WallTextureStore;
+      const hasLoadedPhotos = Boolean(
+        texStore && (
+          geom.walls.some(w => w.photoTextureId && texStore.getTexture?.(w.photoTextureId)) ||
+          (state.ceilingPhotoTextureId && texStore.getTexture?.(state.ceilingPhotoTextureId))
+        )
+      );
+      wallPhotosBtn.hidden = !hasLoadedPhotos;
+    }
     if (el('ctrlRoomShapeMode')) el('ctrlRoomShapeMode').value = isPoly ? 'polygon' : 'rectangular';
     if (el('ctrlLength')) el('ctrlLength').disabled = isPoly;
     if (el('ctrlWidth')) el('ctrlWidth').disabled = isPoly;
     if (el('polyRoomSummary')) el('polyRoomSummary').style.display = isPoly ? 'block' : 'none';
-    if (el('polyWallsPanel')) el('polyWallsPanel').style.display = isPoly ? 'block' : 'none';
+    if (el('polyWallsPanel')) el('polyWallsPanel').style.display = (isPoly || hasWallPhotos) ? 'block' : 'none';
     if (isPoly) {
       if (el('polyWallsCountLbl')) el('polyWallsCountLbl').textContent = `${geom.walls.length} стен`;
       if (el('polyFloorAreaLbl')) el('polyFloorAreaLbl').textContent = `${geom.areaFloor.toFixed(1)} м²`;
       if (el('polyPerimLbl')) el('polyPerimLbl').textContent = `${geom.perimeter.toFixed(1)} м`;
       if (el('polyVolLbl')) el('polyVolLbl').textContent = `${(geom.areaFloor * state.H).toFixed(1)} м³`;
-      renderPolyWallsList(geom);
+    }
+    if (isPoly || hasWallPhotos) {
+      renderPolyWallsList(geom, isPoly);
     }
     updateRoomShapeBadge(geom);
 
@@ -1183,18 +1321,166 @@ const UIController = (() => {
     buildNodePicker();
   }
 
-  function renderPolyWallsList(geom) {
+  function isSamePolygon2D(polyA, polyB, eps = 0.015) {
+    if (!Array.isArray(polyA) || !Array.isArray(polyB) || polyA.length !== polyB.length) return false;
+    for (let i = 0; i < polyA.length; i++) {
+      if (Math.hypot(polyA[i].x - polyB[i].x, polyA[i].z - polyB[i].z) > eps) return false;
+    }
+    return true;
+  }
+
+  function applyFloorplanImporterPayload(payload) {
+    const prevGeom = getActiveRoomGeometry(state);
+    const nextPoly = normalizePolygonOrientation(payload.polygon);
+    const nextScreenIdx = Math.max(0, Math.min(nextPoly.length - 1, payload.screenWallIndex || 0));
+    const samePoly = isSamePolygon2D(prevGeom.poly, nextPoly);
+    const sameScreenWall = nextScreenIdx === (prevGeom.screenWallIndex || 0);
+    const nextH = Number(payload.H) || state.H;
+    const heightChanged = Math.abs(nextH - state.H) > 0.005;
+
+    state.H = nextH;
+    state.ceilingPhotoTextureId = payload.ceilingPhotoTextureId || null;
+    state.ceilingPhotoMeta = payload.ceilingPhotoMeta || null;
+    state.ceilingPhotoSeeThrough = payload.ceilingPhotoSeeThrough !== false;
+
+    if (samePoly && sameScreenWall) {
+      // Геометрия стен и стена экрана не менялись (менялись только фото стен/потолка или высота H):
+      // сохраняем текущий режим (rectangular/polygon), MLP, колонки, ручные панели и проёмы.
+      state.polygon = nextPoly;
+      state.screenWallIndex = nextScreenIdx;
+      state.walls = buildWallsFromPolygon(state.polygon, payload.walls || state.walls, state.wallBase, state.screenWallIndex);
+      if (heightChanged) {
+        state._fdtdModalCache = null;
+        enforceSeatingConstraints(state);
+        ensureActiveSpeakersMatchConfig();
+      }
+    } else {
+      state.roomShapeMode = 'polygon';
+      state.polygon = nextPoly;
+      state.screenWallIndex = nextScreenIdx;
+      state.L = payload.L;
+      state.W = payload.W;
+      const prevOpenings = Array.isArray(state.openings) ? state.openings : [];
+      state.walls = buildWallsFromPolygon(state.polygon, payload.walls || [], state.wallBase, state.screenWallIndex);
+      state.openings = prevOpenings
+        .filter(op => Number.isInteger(op.wallIndex) && op.wallIndex >= 0 && op.wallIndex < state.walls.length)
+        .filter(op => state.walls[op.wallIndex].length >= 0.45)
+        .map(op => {
+          const wLen = state.walls[op.wallIndex].length;
+          const maxW = Math.max(0.35, wLen - 0.12);
+          const width = Math.min(maxW, Number(op.width) || (op.kind === 'door' ? 0.9 : 1.5));
+          const height = Math.min(Math.max(0.45, state.H - 0.12), Number(op.height) || (op.kind === 'door' ? 2.1 : 1.5));
+          const sill = op.kind === 'door' ? 0 : Math.max(0, Math.min(Math.max(0, state.H - height - 0.05), Number(op.sill) || 0.85));
+          const minOff = Math.min(wLen * 0.5, width * 0.5 + 0.04);
+          const maxOff = Math.max(minOff, wLen - minOff);
+          const offset = Math.max(minOff, Math.min(maxOff, Number(op.offset) || wLen * 0.5));
+          return {
+            ...op,
+            wall: state.walls[op.wallIndex].legacyWall || `wall_${op.wallIndex}`,
+            width,
+            height,
+            sill,
+            offset
+          };
+        });
+      if (!samePoly) state.manualPanels = [];
+      state.selectedReflectionId = null;
+      state._fdtdModalCache = null;
+      enforceSeatingConstraints(state);
+
+      // Перестраиваем АС к центру только если сменилась стена экрана или старый MLP оказался вне/за углом от экрана
+      const nextGeom = getActiveRoomGeometry(state);
+      const mlpStillValid = sameScreenWall &&
+        pointInPolygonXZ(state.mlp.x, state.mlp.z, nextGeom.poly) &&
+        isScreenVisibleFromPoint(state.mlp, state, nextGeom);
+
+      if (mlpStillValid) {
+        ensureActiveSpeakersMatchConfig();
+      } else {
+        generateStandardDolbyPositions(state);
+      }
+    }
+
+    syncControlsFromState();
+    recalculate();
+    window.Viewport3D?.triggerPulse?.();
+    const photoCnt = state.walls.filter(w => w.photoTextureId && window.WallTextureStore?.getTexture?.(w.photoTextureId)).length;
+    const hasCeilPhoto = Boolean(state.ceilingPhotoTextureId && window.WallTextureStore?.getTexture?.(state.ceilingPhotoTextureId));
+    const photoSuffix = (photoCnt > 0 || hasCeilPhoto)
+      ? `, фото стен: ${photoCnt}${hasCeilPhoto ? ' + потолок' : ''}`
+      : '';
+    showToast(samePoly && sameScreenWall
+      ? `Изменения применены (позиции АС и MLP сохранены${photoSuffix})`
+      : `Применён полигон (${state.walls.length} стен, H = ${state.H.toFixed(2)} м${photoSuffix})`);
+  }
+
+  function renderPolyWallsList(geom, isPoly = state.roomShapeMode === 'polygon') {
     const list = el('polyWallsList');
     if (!list) return;
-    list.innerHTML = geom.walls.map(wObj => `
-      <div class="poly-wall-row">
-        <span class="poly-wall-tag tabular-nums">#${wObj.index + 1} (${wObj.length.toFixed(2)}м)</span>
-        <select class="styled-select opening-select" data-poly-wall-mat="${wObj.index}">
-          ${Object.entries(WALL_MATERIALS).map(([k, v]) => `<option value="${k}" ${wObj.materialId === k ? 'selected' : ''}>${v.name}</option>`).join('')}
-        </select>
-        <button type="button" class="preset-btn ${wObj.isScreenWall ? 'is-active' : ''}" data-poly-wall-scr="${wObj.index}" style="padding:0.24rem 0.55rem; font-size:0.7rem;">Экран</button>
-      </div>
-    `).join('');
+    const texStore = window.WallTextureStore || null;
+    const hasCeilId = Boolean(state.ceilingPhotoTextureId);
+    const isCeilLoaded = Boolean(hasCeilId && texStore?.getTexture?.(state.ceilingPhotoTextureId));
+    const ceilBtnLbl = isCeilLoaded ? '📷 Фото ✓' : (hasCeilId ? '📷 С ПК' : '+ Фото');
+    const ceilBtnTitle = isCeilLoaded
+      ? 'Редактировать/заменить фото потолка'
+      : (hasCeilId ? 'Фото потолка не загружено в текущую сессию — загрузить с ПК' : 'Загрузить фото потолка (люстры/светильники)');
+    const ceilRowHtml = `
+      <div class="poly-wall-row" style="flex-wrap:wrap;gap:0.28rem;">
+        <span class="poly-wall-tag">💡 Потолок</span>
+        <span style="font-size:0.72rem;color:var(--text-muted);flex:1;">Люстры / светильники</span>
+        <button type="button" class="preset-btn ${isCeilLoaded ? 'is-active' : ''}" id="polyCeilingPhotoBtn" title="${ceilBtnTitle}" style="padding:0.24rem 0.5rem; font-size:0.7rem;">${ceilBtnLbl}</button>
+        ${hasCeilId ? `<button type="button" class="preset-btn" id="polyCeilingDelPhotoBtn" title="Удалить фото потолка" style="padding:0.24rem 0.42rem; font-size:0.7rem;">×</button>` : ''}
+      </div>`;
+
+    list.innerHTML = ceilRowHtml + geom.walls.map(wObj => {
+      const hasId = Boolean(wObj.photoTextureId);
+      const isLoaded = Boolean(hasId && texStore?.getTexture?.(wObj.photoTextureId));
+      const photoBtnLabel = isLoaded ? '📷 Фото ✓' : (hasId ? '📷 С ПК' : '+ Фото');
+      const photoBtnTitle = isLoaded
+        ? 'Редактировать/заменить фото стены'
+        : (hasId ? 'Фото не загружено в текущую сессию — загрузить с ПК' : 'Загрузить фото стены с ПК');
+      return `
+        <div class="poly-wall-row" style="flex-wrap:wrap;gap:0.28rem;">
+          <span class="poly-wall-tag tabular-nums">#${wObj.index + 1} (${wObj.length.toFixed(2)}м)</span>
+          <select class="styled-select opening-select" data-poly-wall-mat="${wObj.index}">
+            ${Object.entries(WALL_MATERIALS).map(([k, v]) => `<option value="${k}" ${wObj.materialId === k ? 'selected' : ''}>${v.name}</option>`).join('')}
+          </select>
+          ${isPoly ? `<button type="button" class="preset-btn ${wObj.isScreenWall ? 'is-active' : ''}" data-poly-wall-scr="${wObj.index}" style="padding:0.24rem 0.5rem; font-size:0.7rem;">Экран</button>` : ''}
+          <button type="button" class="preset-btn ${isLoaded ? 'is-active' : ''}" data-poly-wall-photo="${wObj.index}" title="${photoBtnTitle}" style="padding:0.24rem 0.5rem; font-size:0.7rem;">${photoBtnLabel}</button>
+          ${hasId ? `<button type="button" class="preset-btn" data-poly-wall-delphoto="${wObj.index}" title="Удалить фото стены" style="padding:0.24rem 0.42rem; font-size:0.7rem;">×</button>` : ''}
+        </div>`;
+    }).join('');
+
+    list.querySelector('#polyCeilingPhotoBtn')?.addEventListener('click', () => {
+      const mod = window.RoomFloorplanImporter;
+      if (!mod || typeof mod.openFloorplanImporter !== 'function') {
+        showToast('Модуль редактора стен ещё загружается...');
+        return;
+      }
+      mod.openFloorplanImporter(
+        {
+          polygon: getActiveRoomGeometry(state).poly,
+          screenWallIndex: state.screenWallIndex,
+          walls: state.walls,
+          ceilingPhotoTextureId: state.ceilingPhotoTextureId,
+          ceilingPhotoMeta: state.ceilingPhotoMeta,
+          ceilingPhotoSeeThrough: state.ceilingPhotoSeeThrough !== false,
+          focusTarget: 'ceiling',
+          H: state.H
+        },
+        payload => applyFloorplanImporterPayload(payload)
+      );
+    });
+    list.querySelector('#polyCeilingDelPhotoBtn')?.addEventListener('click', () => {
+      if (state.ceilingPhotoTextureId) {
+        window.WallTextureStore?.deleteTexture?.(state.ceilingPhotoTextureId);
+      }
+      state.ceilingPhotoTextureId = null;
+      state.ceilingPhotoMeta = null;
+      syncControlsFromState();
+      recalculate();
+      showToast('Фото потолка удалено');
+    });
 
     list.querySelectorAll('[data-poly-wall-mat]').forEach(sel => {
       sel.addEventListener('change', () => {
@@ -1210,6 +1496,44 @@ const UIController = (() => {
         generateStandardDolbyPositions(state);
         syncControlsFromState();
         recalculate();
+      });
+    });
+    list.querySelectorAll('[data-poly-wall-photo]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.polyWallPhoto, 10) || 0;
+        const mod = window.RoomFloorplanImporter;
+        if (!mod || typeof mod.openFloorplanImporter !== 'function') {
+          showToast('Модуль редактора стен ещё загружается...');
+          return;
+        }
+        mod.openFloorplanImporter(
+          {
+            polygon: getActiveRoomGeometry(state).poly,
+            screenWallIndex: state.screenWallIndex,
+            walls: state.walls,
+            ceilingPhotoTextureId: state.ceilingPhotoTextureId,
+            ceilingPhotoMeta: state.ceilingPhotoMeta,
+            ceilingPhotoSeeThrough: state.ceilingPhotoSeeThrough !== false,
+            focusWallIndex: idx,
+            H: state.H
+          },
+          payload => applyFloorplanImporterPayload(payload)
+        );
+      });
+    });
+    list.querySelectorAll('[data-poly-wall-delphoto]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.polyWallDelphoto, 10);
+        if (state.walls[idx]) {
+          if (state.walls[idx].photoTextureId) {
+            window.WallTextureStore?.deleteTexture?.(state.walls[idx].photoTextureId);
+          }
+          state.walls[idx].photoTextureId = null;
+          state.walls[idx].photoMeta = null;
+          syncControlsFromState();
+          recalculate();
+          showToast(`Фото стены #${idx + 1} удалено`);
+        }
       });
     });
   }
@@ -1293,11 +1617,16 @@ const UIController = (() => {
     dolbyBody.innerHTML = sim.channelEvaluations.map(ev => {
       const badgeCls = ev.status === 'ok' ? 'badge-pill--ok' : (ev.status === 'warn' ? 'badge-pill--warn' : 'badge-pill--danger');
       const selCls = state.selectedNodeId === ev.id ? 'is-row-selected' : '';
+      const subObj = ev.role === 'sub' ? state.speakers[ev.id] : null;
+      const subHeightM = subObj ? (subObj.y + state.H * 0.5) : 0.28;
+      const elevCell = ev.role === 'sub'
+        ? (subHeightM <= 0.34 ? 'Пол' : `${subHeightM.toFixed(2)} м`)
+        : `${ev.elev >= 0 ? '+' : ''}${ev.elev.toFixed(0)}°`;
       return `
         <tr class="${selCls}" data-row-node="${ev.id}" style="cursor:pointer;">
           <td><strong>${ev.id}</strong></td>
           <td>${ev.role === 'sub' ? 'LFE' : `${ev.azim >= 0 ? '+' : ''}${ev.azim.toFixed(0)}°`}</td>
-          <td>${ev.role === 'sub' ? 'Пол' : `${ev.elev >= 0 ? '+' : ''}${ev.elev.toFixed(0)}°`}</td>
+          <td>${elevCell}</td>
           <td>${ev.dist.toFixed(2)} м</td>
           <td>+${ev.delayMs.toFixed(1)} мс</td>
           <td><span class="badge-pill ${badgeCls}">${ev.statusText}</span></td>
@@ -1306,11 +1635,18 @@ const UIController = (() => {
     }).join('');
 
     dolbyBody.querySelectorAll('[data-row-node]').forEach(tr => {
+      tr.title = 'Клик — выбрать • Двойной клик — выровнять по Dolby относительно MLP';
       tr.addEventListener('click', () => {
         state.selectedNodeId = tr.dataset.rowNode;
         syncInspector();
         recalculate();
       });
+      if (tr.dataset.rowNode !== 'MLP') {
+        tr.addEventListener('dblclick', e => {
+          e.preventDefault();
+          alignSpeakerToDolby(tr.dataset.rowNode);
+        });
+      }
     });
 
     el('modesTableBody').innerHTML = sim.modes.slice(0, 7).map(m => {
@@ -3007,35 +3343,55 @@ const UIController = (() => {
   }
 
   let activePanelMeta = null;
+  let activeReflectionMeta = null;
+  let activeFinishTarget = 'face';
 
   function renderPanel3DInspector(meta) {
     const box = el('panel3DInspector');
     const catApi = window.AcousticCatalog;
     if (!box || !meta || !catApi) return;
     activePanelMeta = meta;
+    activeReflectionMeta = null;
 
     const simPanel = (state.simResult?.panels3D || []).find(p => p.panelId === meta.panelId) || meta;
     const model = catApi.getModelById(simPanel.modelId || meta.modelId);
     const allModels = catApi.getAllModels();
+    const isManualPanel = Boolean(simPanel.isManual);
 
     const targetCats = simPanel.kind === 'basstrap'
       ? ['corner_trap']
-      : (simPanel.kind === 'cloud'
+      : (simPanel.kind === 'cloud' || simPanel.wall === 'ceiling'
         ? ['ceiling_cloud', 'diffuser']
         : ['wall_absorber', 'diffuser']);
     const candidates = allModels.filter(m => targetCats.includes(m.category));
 
     el('p3dTitle').textContent = simPanel.zoneLabel || meta.zoneLabel || 'Акустический объект';
-    el('p3dIdBadge').textContent = meta.panelId;
+    el('p3dIdBadge').textContent = isManualPanel ? 'Ручная установка' : meta.panelId;
     const wMm = Math.round((simPanel.w || meta.w || 0.6) * 1000);
     const hMm = Math.round((simPanel.h || meta.h || 1.2) * 1000);
     const dMm = Math.round(simPanel.thicknessMm || model?.dimensionsMm?.depth || 50);
-    el('p3dDims').textContent = `${hMm}×${wMm}×${dMm} мм`;
-    el('p3dPrice').textContent = model ? `${catApi.formatRub(model.priceRub)}/${model.unit}` : '—';
+    const gapTxt = simPanel.airGapMm ? ` + ${simPanel.airGapMm}мм` : '';
+    el('p3dDims').textContent = `${hMm}×${wMm}×${dMm}${gapTxt} мм`;
+    if (model) {
+      const mArea = Math.max(0.1, catApi.getModelAreaSqm(model));
+      const pArea = (wMm / 1000) * (hMm / 1000);
+      const areaRatio = simPanel.kind === 'basstrap'
+        ? Math.max(0.45, Math.min(1.2, (hMm / 1000) / Math.max(0.4, (model.dimensionsMm?.height || 1200) / 1000)))
+        : Math.max(0.35, Math.min(1.5, pArea / mArea));
+      const effPrice = model.unit === 'м²'
+        ? model.priceRub
+        : (Math.abs(areaRatio - 1) > 0.08 ? Math.round(model.priceRub * areaRatio) : model.priceRub);
+      el('p3dPrice').textContent = `${catApi.formatRub(effPrice)}/${model.unit}`;
+    } else {
+      el('p3dPrice').textContent = '—';
+    }
 
     const recMm = simPanel.recommendedThicknessMm || meta.recommendedThicknessMm || 50;
     const recoBadge = el('p3dRecoBadge');
-    if (simPanel.kind === 'diffuser') {
+    if (isManualPanel) {
+      recoBadge.className = 'badge-pill badge-pill--ok';
+      recoBadge.textContent = `Установлено вручную • толщ. ${dMm} мм`;
+    } else if (simPanel.kind === 'diffuser') {
       recoBadge.className = 'badge-pill badge-pill--info';
       recoBadge.textContent = `Рассеиватель • глубина ${dMm} мм`;
     } else if (simPanel.kind === 'basstrap') {
@@ -3049,27 +3405,924 @@ const UIController = (() => {
       recoBadge.textContent = `Рекомендуется ${recMm} мм (сейчас ${dMm} мм)`;
     }
 
+    const calcModelPanelDb = m => {
+      const aArr = catApi.alphaToArray(m?.alpha);
+      const effA = m?.category === 'diffuser' ? Math.max(0.85, aArr[4] ?? 0.88) : (aArr[4] ?? 0.85);
+      return 10 * Math.log10(Math.max(0.015, 1 - effA));
+    };
+
+    const hintEl = el('p3dReflHint');
+    if (hintEl) {
+      const curEffA = simPanel.kind === 'diffuser'
+        ? Math.max(0.85, simPanel.alpha?.[4] ?? 0.88)
+        : (simPanel.alpha?.[4] ?? 0.85);
+      const ownAttenDb = 10 * Math.log10(Math.max(0.015, 1 - curEffA));
+      const hittingRay = (state.simResult?.allChannelRays || []).find(r => r.hitPanel && r.hitPanel.panelId === simPanel.panelId);
+      hintEl.style.display = 'block';
+      if (hittingRay) {
+        const gainDb = Number(hittingRay.trtDb) - Number(hittingRay.rawDb);
+        hintEl.textContent = `Эффективность по лучу ${hittingRay.channelId}: ${gainDb.toFixed(1)} дБ (отражение снижено с ${Number(hittingRay.rawDb).toFixed(1)} до ${Number(hittingRay.trtDb).toFixed(1)} дБ)`;
+      } else {
+        hintEl.textContent = simPanel.kind === 'diffuser'
+          ? `Эффективность рассеивания/поглощения (1 кГц): ${ownAttenDb.toFixed(1)} дБ (α_eff = ${curEffA.toFixed(2)})`
+          : `Подавление отражения на 1 кГц: ${ownAttenDb.toFixed(1)} дБ (α = ${curEffA.toFixed(2)})`;
+      }
+    }
+    if (el('p3dModelField')) el('p3dModelField').style.display = 'block';
+    if (el('p3dModelSelectLabel')) el('p3dModelSelectLabel').textContent = 'Заменить модель из каталога РФ';
+
     const selEl = el('p3dModelSelect');
     const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-    selEl.innerHTML = candidates.map(m =>
-      `<option value="${esc(m.id)}" ${m.id === (simPanel.modelId || meta.modelId) ? 'selected' : ''}>${esc(m.name)} (${m.dimensionsMm.depth} мм • ${catApi.formatRub(m.priceRub)})</option>`
-    ).join('');
+    selEl.innerHTML = candidates.map(m => {
+      const dbStr = `${calcModelPanelDb(m).toFixed(1)} дБ`;
+      return `<option value="${esc(m.id)}" ${m.id === (simPanel.modelId || meta.modelId) ? 'selected' : ''}>${esc(m.name)} (${m.dimensionsMm.depth} мм • ${dbStr} • ${catApi.formatRub(m.priceRub)})</option>`;
+    }).join('');
 
-    const hasOv = Boolean(state.panelOverrides && state.panelOverrides[meta.panelId]);
+    ensurePanelFinishControls(box);
+    syncPanelFinishControls(simPanel);
+
+    el('p3dInstallReflBtn').hidden = true;
+    el('p3dEditPanelBtn').hidden = true;
+    el('p3dApplyZoneBtn').hidden = isManualPanel;
+    el('p3dResetBtn').hidden = false;
+    el('p3dHideBtn').hidden = false;
+    el('p3dHideBtn').textContent = isManualPanel ? 'Удалить ручную панель' : 'Убрать';
+    box.querySelector('.p3d-actions')?.classList.toggle('is-single-action', false);
+
+    const hasOv = Boolean(
+      (state.panelOverrides && state.panelOverrides[meta.panelId]) ||
+      (isManualPanel && (simPanel.customColorHex || simPanel.edgeColorHex || simPanel.printTextureId))
+    );
     el('p3dResetBtn').disabled = !hasOv;
     el('p3dApplyZoneBtn').textContent = `Ко всем в зоне (${simPanel.zoneRole === 'cloud' ? 'облака' : (simPanel.zoneRole === 'trap' ? 'ловушки' : 'эта зона')})`;
     box.hidden = false;
   }
 
+  function getSessionTexStore() {
+    if (window.WallTextureStore) return window.WallTextureStore;
+    const map = new Map();
+    const listeners = new Set();
+    let rev = 1;
+    const notify = detail => {
+      listeners.forEach(fn => { try { fn(detail); } catch (_) {} });
+      window.dispatchEvent(new CustomEvent('wall-texture:changed', { detail }));
+    };
+    window.WallTextureStore = {
+      saveTexture(id, blob, meta = {}, extra = {}) {
+        const prev = map.get(id);
+        if (prev?.objectUrl) try { URL.revokeObjectURL(prev.objectUrl); } catch (_) {}
+        const objectUrl = URL.createObjectURL(blob);
+        const srcBlob = extra?.srcBlob || prev?.srcBlob || null;
+        const entry = { id, blob, srcBlob, objectUrl, meta: { ...meta }, rev: rev++ };
+        map.set(id, entry);
+        notify({ type: 'save', id });
+        return entry;
+      },
+      getTexture: id => map.get(id) || null,
+      getObjectUrl: id => map.get(id)?.objectUrl || null,
+      deleteTexture(id) {
+        const prev = map.get(id);
+        if (prev?.objectUrl) try { URL.revokeObjectURL(prev.objectUrl); } catch (_) {}
+        const ok = map.delete(id);
+        if (ok) notify({ type: 'delete', id });
+        return ok;
+      },
+      clearAll() {
+        map.forEach(v => { if (v?.objectUrl) try { URL.revokeObjectURL(v.objectUrl); } catch (_) {} });
+        map.clear();
+        notify({ type: 'clear' });
+      },
+      blobToDataUrl: blob => new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result || ''));
+        r.onerror = rej;
+        r.readAsDataURL(blob);
+      }),
+      dataUrlToBlob: async url => (await fetch(url)).blob(),
+      onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); }
+    };
+    return window.WallTextureStore;
+  }
+
+  const panelPrintSources = new Map(); // texId -> сжатый исходник Blob (до 1024 px) для безпотерного поворота и «Вписать/Заполнить»
+
+  async function processPanelPrintFile(fileOrBlob, panelW, panelH, opts = {}) {
+    const rotDeg = ((Number(opts.rotationDeg) || 0) % 360 + 360) % 360;
+    const fitMode = opts.fit === 'contain' ? 'contain' : 'cover';
+    const bgColor = opts.bgColor || '#1e293b';
+    const tempUrl = URL.createObjectURL(fileOrBlob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = tempUrl;
+      });
+
+      // Если это новый файл с ПК, сжимаем его исходник до 1024 px без обрезки для дальнейших поворотов
+      let srcBlob = opts.existingSrcBlob || null;
+      if (!srcBlob) {
+        const maxOrig = Math.max(img.naturalWidth, img.naturalHeight);
+        if (maxOrig > 1024) {
+          const s = 1024 / maxOrig;
+          const sc = document.createElement('canvas');
+          sc.width = Math.max(1, Math.round(img.naturalWidth * s));
+          sc.height = Math.max(1, Math.round(img.naturalHeight * s));
+          sc.getContext('2d').drawImage(img, 0, 0, sc.width, sc.height);
+          srcBlob = await new Promise(resolve => {
+            sc.toBlob(b => {
+              if (b && b.type === 'image/webp') resolve(b);
+              else sc.toBlob(b2 => resolve(b2), 'image/jpeg', 0.86);
+            }, 'image/webp', 0.85);
+          });
+        } else {
+          srcBlob = fileOrBlob;
+        }
+      }
+
+      const swap = rotDeg === 90 || rotDeg === 270;
+      const srcW = swap ? img.naturalHeight : img.naturalWidth;
+      const srcH = swap ? img.naturalWidth : img.naturalHeight;
+      const aspect = Math.max(0.25, Math.min(4.0, (panelW || 0.6) / Math.max(0.2, panelH || 1.2)));
+      const MAX_SIDE = 768;
+      const outW = aspect >= 1 ? MAX_SIDE : Math.max(128, Math.round(MAX_SIDE * aspect));
+      const outH = aspect >= 1 ? Math.max(128, Math.round(MAX_SIDE / aspect)) : MAX_SIDE;
+
+      const rotCanvas = document.createElement('canvas');
+      rotCanvas.width = srcW;
+      rotCanvas.height = srcH;
+      const rCtx = rotCanvas.getContext('2d');
+      rCtx.translate(srcW * 0.5, srcH * 0.5);
+      rCtx.rotate((rotDeg * Math.PI) / 180);
+      rCtx.drawImage(img, -img.naturalWidth * 0.5, -img.naturalHeight * 0.5);
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const oCtx = outCanvas.getContext('2d');
+      oCtx.fillStyle = bgColor;
+      oCtx.fillRect(0, 0, outW, outH);
+
+      const scale = fitMode === 'contain'
+        ? Math.min(outW / srcW, outH / srcH)
+        : Math.max(outW / srcW, outH / srcH);
+      const dw = srcW * scale;
+      const dh = srcH * scale;
+      oCtx.drawImage(rotCanvas, (outW - dw) * 0.5, (outH - dh) * 0.5, dw, dh);
+
+      const blob = await new Promise(resolve => {
+        outCanvas.toBlob(b => {
+          if (b && b.type === 'image/webp') resolve(b);
+          else outCanvas.toBlob(b2 => resolve(b2), 'image/jpeg', 0.84);
+        }, 'image/webp', 0.82);
+      });
+      return { blob, srcBlob, width: outW, height: outH, rotationDeg: rotDeg, fit: fitMode };
+    } finally {
+      try { URL.revokeObjectURL(tempUrl); } catch (_) {}
+    }
+  }
+
+  function applyColorToActivePanel(hex, name, previewOnly = false, target = activeFinishTarget) {
+    if (!activePanelMeta) return;
+    const isEdge = target === 'edge';
+    if (previewOnly) {
+      const badge = el('p3dColorBadge');
+      if (badge) badge.textContent = name || hex || 'По умолчанию';
+      const dotEl = el(isEdge ? 'p3dEdgeTargetDot' : 'p3dFaceTargetDot');
+      if (dotEl) {
+        dotEl.style.background = hex || '';
+        dotEl.classList.toggle('is-empty', !hex);
+      }
+      return;
+    }
+    const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+    const manualTarget = (state.manualPanels || []).find(mp => mp.id === activePanelMeta.panelId);
+    if (manualTarget) {
+      if (isEdge) {
+        manualTarget.edgeColorHex = hex || null;
+        manualTarget.edgeColorName = name || null;
+      } else {
+        manualTarget.customColorHex = hex || null;
+        manualTarget.customColorName = name || null;
+      }
+    } else {
+      if (!state.panelOverrides) state.panelOverrides = {};
+      ids.forEach(pid => {
+        const cur = state.panelOverrides[pid] || {};
+        const next = isEdge
+          ? { ...cur, edgeColorHex: hex || null, edgeColorName: name || null, locked: true }
+          : { ...cur, customColorHex: hex || null, customColorName: name || null, locked: true };
+        if (!next.modelId && !next.customColorHex && !next.edgeColorHex && !next.printTextureId && !next.hidden) {
+          delete state.panelOverrides[pid];
+        } else {
+          state.panelOverrides[pid] = next;
+        }
+      });
+    }
+    syncControlsFromState();
+    recalculate();
+    const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
+    if (updated) {
+      syncPanelFinishControls(updated);
+      el('p3dResetBtn').disabled = !(
+        (state.panelOverrides && state.panelOverrides[activePanelMeta.panelId]) ||
+        (updated.isManual && (updated.customColorHex || updated.edgeColorHex || updated.printTextureId))
+      );
+    }
+  }
+
+  async function applyPrintFileToActivePanel(fileOrBlob, opts = {}) {
+    if (!activePanelMeta || !fileOrBlob) return;
+    const simPanel = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId) || activePanelMeta;
+    const store = getSessionTexStore();
+    try {
+      const texId = (simPanel.printTextureId && simPanel.printTextureId.startsWith('ptex_'))
+        ? simPanel.printTextureId
+        : `ptex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const existingSrc = opts.existingSrcBlob || panelPrintSources.get(texId) || null;
+      const sourceToRender = existingSrc || fileOrBlob;
+
+      const res = await processPanelPrintFile(sourceToRender, simPanel.w, simPanel.h, {
+        ...opts,
+        existingSrcBlob: existingSrc,
+        bgColor: simPanel.customColorHex || '#1e293b'
+      });
+      if (!res?.blob) throw new Error('Не удалось обработать фото');
+      if (res.srcBlob) panelPrintSources.set(texId, res.srcBlob);
+
+      const meta = { width: res.width, height: res.height, rotationDeg: res.rotationDeg, fit: res.fit };
+      store.saveTexture(texId, res.blob, meta);
+
+      const manualTarget = (state.manualPanels || []).find(mp => mp.id === activePanelMeta.panelId);
+      if (manualTarget) {
+        manualTarget.printTextureId = texId;
+        manualTarget.printMeta = meta;
+      } else {
+        const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+        if (!state.panelOverrides) state.panelOverrides = {};
+        ids.forEach(pid => {
+          state.panelOverrides[pid] = {
+            ...(state.panelOverrides[pid] || {}),
+            printTextureId: texId,
+            printMeta: meta,
+            locked: true
+          };
+        });
+      }
+      syncControlsFromState();
+      recalculate();
+      const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
+      if (updated) renderPanel3DInspector({ ...activePanelMeta, ...updated });
+      showToast(`Принт нанесён на панель (${Math.round(res.blob.size / 1024)} КБ)`);
+    } catch (err) {
+      console.error('Ошибка загрузки принта панели:', err);
+      showToast('Не удалось загрузить фото для принта');
+    }
+  }
+
+  function removePrintFromActivePanel() {
+    if (!activePanelMeta) return;
+    const simPanel = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId) || activePanelMeta;
+    const oldTexId = simPanel.printTextureId;
+    const manualTarget = (state.manualPanels || []).find(mp => mp.id === activePanelMeta.panelId);
+    if (manualTarget) {
+      manualTarget.printTextureId = null;
+      manualTarget.printMeta = null;
+    } else if (state.panelOverrides) {
+      const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+      ids.forEach(pid => {
+        if (!state.panelOverrides[pid]) return;
+        delete state.panelOverrides[pid].printTextureId;
+        delete state.panelOverrides[pid].printMeta;
+        const o = state.panelOverrides[pid];
+        if (!o.modelId && !o.customColorHex && !o.edgeColorHex && !o.hidden) delete state.panelOverrides[pid];
+      });
+    }
+    if (oldTexId) {
+      const stillUsed = Object.values(state.panelOverrides || {}).some(v => v?.printTextureId === oldTexId)
+        || (state.manualPanels || []).some(mp => mp.printTextureId === oldTexId);
+      if (!stillUsed) {
+        panelPrintSources.delete(oldTexId);
+        getSessionTexStore().deleteTexture(oldTexId);
+      }
+    }
+    syncControlsFromState();
+    recalculate();
+    const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
+    if (updated) renderPanel3DInspector({ ...activePanelMeta, ...updated });
+    showToast('Принт панели удалён');
+  }
+
+  function getRalContrastText(hex) {
+    const m = String(hex || '').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return '#FFFFFF';
+    const [r, g, b] = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)].map(v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.36 ? '#111827' : '#FFFFFF';
+  }
+
+  function createRalDropdown({ id, placeholder = 'Выбрать цвет RAL (200+)...', dropUp = false, onSelect }) {
+    const allRal = Array.isArray(window.ralColors) ? window.ralColors : [];
+    const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    const root = document.createElement('div');
+    root.className = `ral-dd${dropUp ? ' ral-dd--up' : ''}`;
+    if (id) root.id = id;
+
+    root.innerHTML = `
+      <button type="button" class="ral-dd-trigger" aria-haspopup="listbox" aria-expanded="false">
+        <span class="ral-dd-dot" aria-hidden="true"></span>
+        <span class="ral-dd-label">${esc(placeholder)}</span>
+        <svg class="ral-dd-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="ral-dd-menu" role="listbox" hidden>
+        <div class="ral-dd-search-wrap">
+          <input type="search" class="ral-dd-search" placeholder="Поиск: 7016, 9005, зелёный..." aria-label="Поиск цвета RAL">
+        </div>
+        <div class="ral-dd-list"></div>
+      </div>
+    `;
+
+    const trigger = root.querySelector('.ral-dd-trigger');
+    const dot = root.querySelector('.ral-dd-dot');
+    const labelEl = root.querySelector('.ral-dd-label');
+    const menu = root.querySelector('.ral-dd-menu');
+    const searchInput = root.querySelector('.ral-dd-search');
+    const listEl = root.querySelector('.ral-dd-list');
+
+    let currentHex = '';
+    let currentPlaceholder = placeholder;
+
+    const renderList = (query = '') => {
+      const q = String(query || '').trim().toLowerCase();
+      const filtered = q
+        ? allRal.filter(c => `${c.name} ${c.code} ${c.desc}`.toLowerCase().includes(q))
+        : allRal;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="ral-dd-empty">Оттенок не найден</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(c => {
+        const fg = getRalContrastText(c.hex);
+        const isSel = currentHex && c.hex.toLowerCase() === currentHex.toLowerCase();
+        return `
+          <button type="button" class="ral-dd-item${isSel ? ' is-selected' : ''}" role="option" aria-selected="${isSel}"
+            data-ral-opt-hex="${esc(c.hex)}"
+            data-ral-opt-label="${esc(c.name)} - ${esc(c.desc)}"
+            style="background-color:${esc(c.hex)};color:${fg};">
+            <span>${esc(c.name)} - ${esc(c.desc)}</span>
+            ${isSel ? '<span aria-hidden="true">✓</span>' : ''}
+          </button>`;
+      }).join('');
+    };
+
+    const setOpen = open => {
+      if (open) {
+        document.querySelectorAll('.ral-dd.is-open').forEach(other => {
+          if (other !== root) other._ralClose?.();
+        });
+        if (!dropUp) {
+          const rect = trigger.getBoundingClientRect();
+          const spaceBelow = window.innerHeight - rect.bottom;
+          root.classList.toggle('ral-dd--up', spaceBelow < 290 && rect.top > spaceBelow);
+        }
+        renderList(searchInput.value);
+      }
+      menu.hidden = !open;
+      root.classList.toggle('is-open', open);
+      trigger.setAttribute('aria-expanded', String(open));
+      if (open) {
+        const activeRow = listEl.querySelector('.ral-dd-item.is-selected');
+        if (activeRow) activeRow.scrollIntoView({ block: 'nearest' });
+        requestAnimationFrame(() => searchInput.focus());
+      }
+    };
+
+    root._ralClose = () => setOpen(false);
+    root.setPlaceholder = nextPlaceholder => {
+      currentPlaceholder = nextPlaceholder || placeholder;
+      if (!currentHex) labelEl.textContent = currentPlaceholder;
+    };
+    root.setValue = (hex, labelText = '') => {
+      currentHex = hex || '';
+      const matched = currentHex
+        ? allRal.find(c => c.hex.toLowerCase() === currentHex.toLowerCase())
+        : null;
+      if (matched) {
+        dot.style.background = matched.hex;
+        dot.classList.remove('is-empty');
+        labelEl.textContent = `${matched.name} - ${matched.desc}`;
+      } else if (currentHex) {
+        dot.style.background = currentHex;
+        dot.classList.remove('is-empty');
+        labelEl.textContent = labelText || currentHex.toUpperCase();
+      } else {
+        dot.style.background = '';
+        dot.classList.add('is-empty');
+        labelEl.textContent = currentPlaceholder;
+      }
+      if (!menu.hidden) renderList(searchInput.value);
+    };
+
+    trigger.addEventListener('click', e => {
+      e.stopPropagation();
+      setOpen(menu.hidden);
+    });
+
+    searchInput.addEventListener('input', () => renderList(searchInput.value));
+    searchInput.addEventListener('click', e => e.stopPropagation());
+
+    listEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-ral-opt-hex]');
+      if (!btn) return;
+      const hex = btn.dataset.ralOptHex;
+      const lbl = btn.dataset.ralOptLabel;
+      root.setValue(hex, lbl);
+      setOpen(false);
+      onSelect?.(hex, lbl);
+    });
+
+    document.addEventListener('pointerdown', e => {
+      if (!menu.hidden && !root.contains(e.target)) setOpen(false);
+    });
+
+    root.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        e.stopPropagation();
+        setOpen(false);
+        trigger.focus();
+      }
+    });
+
+    root.setValue('', '');
+    return root;
+  }
+
+  function ensurePanelFinishControls(box) {
+    if (!box || box.querySelector('#p3dFinishWrap')) return;
+    const actionsEl = box.querySelector('.p3d-actions');
+    const wrap = document.createElement('div');
+    wrap.id = 'p3dFinishWrap';
+    wrap.className = 'p3d-finish-wrap';
+
+    const quickList = Array.isArray(window.quickRalColors) ? window.quickRalColors : [];
+    const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+    wrap.innerHTML = `
+      <div class="p3d-finish-head">
+        <span>Цвет панели (RAL) и принт</span>
+        <span id="p3dColorBadge" class="p3d-color-badge">По умолчанию</span>
+      </div>
+      <div class="p3d-finish-targets" role="tablist" aria-label="Элемент панели для покраски">
+        <button type="button" class="p3d-target-btn is-active" data-p3d-color-target="face" role="tab" aria-selected="true">
+          <span class="p3d-target-dot is-empty" id="p3dFaceTargetDot" aria-hidden="true"></span>
+          <span>Поверхность</span>
+        </button>
+        <button type="button" class="p3d-target-btn" data-p3d-color-target="edge" role="tab" aria-selected="false">
+          <span class="p3d-target-dot is-empty" id="p3dEdgeTargetDot" aria-hidden="true"></span>
+          <span>Торец</span>
+        </button>
+      </div>
+      <div class="p3d-ral-row">
+        <div class="p3d-ral-swatches" id="p3dRalSwatches">
+          ${quickList.map(c => `
+            <button type="button" class="p3d-ral-swatch" data-ral-hex="${esc(c.hex)}" data-ral-name="${esc(c.name)} - ${esc(c.desc)}" title="${esc(c.name)} — ${esc(c.desc)}" style="background:${esc(c.hex)};" aria-label="${esc(c.name)} ${esc(c.desc)}"></button>
+          `).join('')}
+        </div>
+        <input type="color" id="p3dCustomColorPicker" class="p3d-color-picker" value="#3d474a" title="Выбрать произвольный оттенок">
+        <button type="button" class="btn btn-ghost btn-sm p3d-mini-btn" id="p3dResetColorBtn" title="Сбросить цвет выбранного элемента">Сброс</button>
+      </div>
+      <div id="p3dRalDropdownSlot"></div>
+      <div class="p3d-print-row" id="p3dPrintDropzone">
+        <img id="p3dPrintPreviewImg" class="p3d-print-thumb" alt="Принт панели" hidden>
+        <div class="p3d-print-actions">
+          <label class="btn btn-ghost btn-sm p3d-mini-btn" for="p3dPrintFileInput" style="cursor:pointer;">
+            <input type="file" id="p3dPrintFileInput" accept="image/*" hidden>
+            🖼 Фото-принт
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm p3d-mini-btn" id="p3dPrintRotateBtn" title="Повернуть принт на 90°" hidden>↻ 90°</button>
+          <button type="button" class="btn btn-ghost btn-sm p3d-mini-btn" id="p3dPrintFitBtn" title="Переключить: заполнить / вписать целиком" hidden>⤢ Вписать</button>
+          <button type="button" class="btn btn-ghost btn-sm p3d-mini-btn" id="p3dPrintDeleteBtn" title="Убрать фото-принт" hidden>✕</button>
+        </div>
+      </div>`;
+
+    if (actionsEl) box.insertBefore(wrap, actionsEl);
+    else box.appendChild(wrap);
+
+    const dd = createRalDropdown({
+      id: 'p3dRalDropdown',
+      placeholder: 'Цвет поверхности RAL (200+)...',
+      dropUp: true,
+      onSelect: (hex, name) => applyColorToActivePanel(hex, name, false, activeFinishTarget)
+    });
+    wrap.querySelector('#p3dRalDropdownSlot')?.appendChild(dd);
+
+    wrap.querySelectorAll('[data-p3d-color-target]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFinishTarget = btn.dataset.p3dColorTarget === 'edge' ? 'edge' : 'face';
+        const simPanel = activePanelMeta && ((state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId) || activePanelMeta);
+        syncPanelFinishControls(simPanel);
+      });
+    });
+
+    wrap.querySelectorAll('[data-ral-hex]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyColorToActivePanel(btn.dataset.ralHex, btn.dataset.ralName);
+      });
+    });
+    let p3dColorTimer = null;
+    const customPickerEl = wrap.querySelector('#p3dCustomColorPicker');
+    customPickerEl?.addEventListener('input', e => {
+      const hex = e.target.value;
+      applyColorToActivePanel(hex, hex.toUpperCase(), true);
+      clearTimeout(p3dColorTimer);
+      p3dColorTimer = setTimeout(() => {
+        applyColorToActivePanel(hex, hex.toUpperCase(), false);
+      }, 140);
+    });
+    customPickerEl?.addEventListener('change', e => {
+      clearTimeout(p3dColorTimer);
+      applyColorToActivePanel(e.target.value, e.target.value.toUpperCase(), false);
+    });
+
+    wrap.querySelector('#p3dResetColorBtn')?.addEventListener('click', () => {
+      clearTimeout(p3dColorTimer);
+      applyColorToActivePanel(null, null);
+    });
+    wrap.querySelector('#p3dPrintFileInput')?.addEventListener('change', e => {
+      const f = e.target.files?.[0];
+      if (f) {
+        const simPanel = activePanelMeta && ((state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId) || activePanelMeta);
+        if (simPanel?.printTextureId) panelPrintSources.delete(simPanel.printTextureId);
+        applyPrintFileToActivePanel(f, { fit: 'cover', rotationDeg: 0 });
+      }
+      e.target.value = '';
+    });
+    wrap.querySelector('#p3dPrintRotateBtn')?.addEventListener('click', () => {
+      if (!activePanelMeta) return;
+      const simPanel = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId) || activePanelMeta;
+      const texId = simPanel.printTextureId;
+      const entry = texId ? getSessionTexStore().getTexture(texId) : null;
+      const src = (texId && panelPrintSources.get(texId)) || entry?.blob;
+      if (!src) return;
+      const nextFit = entry?.meta?.fit || 'cover';
+      const nextRot = ((entry?.meta?.rotationDeg || 0) + 90) % 360;
+      applyPrintFileToActivePanel(src, { fit: nextFit, rotationDeg: nextRot, existingSrcBlob: src });
+    });
+    wrap.querySelector('#p3dPrintFitBtn')?.addEventListener('click', () => {
+      if (!activePanelMeta) return;
+      const simPanel = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId) || activePanelMeta;
+      const texId = simPanel.printTextureId;
+      const entry = texId ? getSessionTexStore().getTexture(texId) : null;
+      const src = (texId && panelPrintSources.get(texId)) || entry?.blob;
+      if (!src) return;
+      const nextFit = entry?.meta?.fit === 'contain' ? 'cover' : 'contain';
+      const curRot = entry?.meta?.rotationDeg || 0;
+      applyPrintFileToActivePanel(src, { fit: nextFit, rotationDeg: curRot, existingSrcBlob: src });
+    });
+    wrap.querySelector('#p3dPrintDeleteBtn')?.addEventListener('click', removePrintFromActivePanel);
+
+    const dz = wrap.querySelector('#p3dPrintDropzone');
+    dz?.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('is-dragover'); });
+    dz?.addEventListener('dragleave', () => dz.classList.remove('is-dragover'));
+    dz?.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('is-dragover');
+      const f = e.dataTransfer?.files?.[0];
+      if (f && f.type.startsWith('image/')) applyPrintFileToActivePanel(f, { fit: 'cover', rotationDeg: 0 });
+    });
+  }
+
+  function syncPanelFinishControls(simPanel) {
+    const wrap = el('p3dFinishWrap');
+    if (!wrap) return;
+    if (!simPanel) {
+      wrap.hidden = true;
+      return;
+    }
+    wrap.hidden = false;
+    const isEdge = activeFinishTarget === 'edge';
+    wrap.querySelectorAll('[data-p3d-color-target]').forEach(btn => {
+      const act = btn.dataset.p3dColorTarget === activeFinishTarget;
+      btn.classList.toggle('is-active', act);
+      btn.setAttribute('aria-selected', String(act));
+    });
+    const faceHex = simPanel.customColorHex || '';
+    const edgeHex = simPanel.edgeColorHex || '';
+    const faceDot = el('p3dFaceTargetDot');
+    const edgeDot = el('p3dEdgeTargetDot');
+    if (faceDot) {
+      faceDot.style.background = faceHex || '';
+      faceDot.classList.toggle('is-empty', !faceHex);
+    }
+    if (edgeDot) {
+      edgeDot.style.background = edgeHex || '';
+      edgeDot.classList.toggle('is-empty', !edgeHex);
+    }
+
+    const hex = isEdge ? edgeHex : faceHex;
+    const colorName = isEdge ? (simPanel.edgeColorName || '') : (simPanel.customColorName || '');
+    const badge = el('p3dColorBadge');
+    if (badge) badge.textContent = colorName || hex || 'По умолчанию';
+    const picker = el('p3dCustomColorPicker');
+    if (picker) picker.value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : (isEdge ? '#1e2430' : '#3d474a');
+    const ralDd = el('p3dRalDropdown');
+    if (ralDd) {
+      ralDd.setPlaceholder?.(isEdge ? 'Цвет кромки RAL (200+)...' : 'Цвет поверхности RAL (200+)...');
+      ralDd.setValue?.(hex, colorName);
+    }
+    wrap.querySelectorAll('[data-ral-hex]').forEach(btn => {
+      btn.classList.toggle('is-active', Boolean(hex && btn.dataset.ralHex.toLowerCase() === hex.toLowerCase()));
+    });
+
+    const texId = simPanel.printTextureId;
+    const entry = texId ? getSessionTexStore().getTexture(texId) : null;
+    const imgEl = el('p3dPrintPreviewImg');
+    const rotBtn = el('p3dPrintRotateBtn');
+    const fitBtn = el('p3dPrintFitBtn');
+    const delBtn = el('p3dPrintDeleteBtn');
+    if (entry?.objectUrl) {
+      if (imgEl) { imgEl.src = entry.objectUrl; imgEl.hidden = false; }
+      if (rotBtn) rotBtn.hidden = false;
+      if (fitBtn) {
+        fitBtn.hidden = false;
+        fitBtn.textContent = entry.meta?.fit === 'contain' ? '⤢ Заполнить' : '⤢ Вписать';
+      }
+      if (delBtn) delBtn.hidden = false;
+    } else {
+      if (imgEl) { imgEl.removeAttribute('src'); imgEl.hidden = true; }
+      if (rotBtn) rotBtn.hidden = true;
+      if (fitBtn) fitBtn.hidden = true;
+      if (delBtn) delBtn.hidden = true;
+    }
+  }
+
+  function recommendModelForReflectionPoint(meta, candidates) {
+    const catApi = window.AcousticCatalog;
+    const geom = getActiveRoomGeometry(state);
+    const V = (geom.isPoly ? geom.areaFloor : (state.L * state.W)) * state.H;
+    const { L, W, H, wallBase } = state;
+    const hasDimMatch =
+      Math.abs(L - W) < 0.22 || Math.abs(W - H) < 0.22 || Math.abs(L - H) < 0.22 ||
+      Math.abs(L / H - 2.0) < 0.08 || Math.abs(W / H - 2.0) < 0.08 || Math.abs(L / W - 2.0) < 0.08;
+    const deepRoomMode = hasDimMatch || V < 75 || wallBase === 'concrete' || wallBase === 'brick';
+    const autoThick = state.autoThickness !== false;
+
+    const pt = Array.isArray(meta.pointEngine) ? meta.pointEngine : [0, 0, 0];
+    const mlpPt = state.mlp || { x: 0, y: 0, z: 0 };
+    const distFromMlpXZ = Math.hypot(pt[0] - mlpPt.x, pt[2] - mlpPt.z);
+    const delayMs = Number(meta.delayMs || 0);
+    const isPrimaryFront = ['L', 'C', 'R', 'Lw', 'Rw'].includes(meta.channelId);
+    const isLate = delayMs >= 12 && distFromMlpXZ >= 1.50;
+
+    let rankedIds = [];
+    let reason = 'Стандартный подбор из каталога';
+
+    if (meta.surfaceType === 'ceiling') {
+      const baseCloudId = state.catalogSelections?.ceiling_cloud || 'cc_ecophon_cloud_1200';
+      const nearHeightSpk = Object.values(state.speakers || {}).some(s =>
+        DOLBY_SPECS[s.id]?.role === 'height' && Math.hypot(s.x - pt[0], s.z - pt[2]) < 0.95
+      );
+      if (nearHeightSpk) {
+        rankedIds = ['cc_echoton_cloud_1200x600', 'cc_ecophon_cloud_50'];
+        reason = 'Компактное 1200×600 мм — не перекрывает потолочную АС Atmos';
+      } else if (isLate && !isPrimaryFront) {
+        rankedIds = ['df_skyline_eps_600', 'cc_ecophon_cloud_50', 'cc_echoton_cloud_1200x600'];
+        reason = `Лёгкий 2D-диффузор (позднее отражение +${delayMs.toFixed(1)} мс, ≥ 1.5 м от MLP)`;
+      } else if (autoThick && deepRoomMode && isPrimaryFront) {
+        rankedIds = ['cc_ecophon_cloud_100', 'cc_diy_cloud_1200', 'cc_ecophon_cloud_1200', 'cc_rockfon_eclipse_1200'];
+        reason = 'Глубокое облако 100 мм — 1-е отражение LCR в НЧ-критичном зале';
+      } else if (autoThick && !isPrimaryFront) {
+        rankedIds = ['cc_ecophon_cloud_50', 'cc_ecophon_cloud_1200', 'cc_echoton_cloud_1200x600', 'cc_rockfon_eclipse_1200'];
+        reason = `Облако 50 мм — потолочное отражение канала ${meta.channelId}`;
+      } else {
+        rankedIds = [baseCloudId, 'cc_ecophon_cloud_1200', 'cc_rockfon_eclipse_1200', 'cc_ecophon_cloud_100', 'cc_echoton_cloud_1200x600', 'cc_ecophon_cloud_50'];
+        reason = 'Потолочное облако для ранних отражений (возможна замена глубины)';
+      }
+    } else {
+      const scrWall = geom.walls[geom.screenWallIndex] || geom.walls[0];
+      const curWall = Number.isInteger(meta.wallIndex) ? geom.walls[meta.wallIndex] : null;
+      const isScreenWall = meta.wall === 'front' || meta.wallIndex === geom.screenWallIndex;
+      const isRearWall = meta.wall === 'rear' || (curWall && scrWall && (curWall.normal.x * scrWall.normal.x + curWall.normal.z * scrWall.normal.z) < -0.5);
+      const nearFrontSpk = ['L', 'C', 'R', 'Lw', 'Rw'].some(id =>
+        state.speakers?.[id] && Math.hypot(pt[0] - state.speakers[id].x, pt[2] - state.speakers[id].z) < 1.35
+      );
+      const baseWallId = state.catalogSelections?.wall_absorber || 'wa_acoustic_fabric_100';
+      const baseWallModel = catApi?.getModelById?.(baseWallId);
+      const isDiy = Boolean(baseWallModel?.brand?.includes('DIY'));
+
+      if (isScreenWall || nearFrontSpk) {
+        if (deepRoomMode || wallBase === 'concrete') {
+          rankedIds = ['wa_acoustic_fabric_150', 'wa_acoustic_fabric_100', 'wa_diy_rockwool_100'];
+          reason = 'Усиленная 150 мм — подавление SBIR-провала у фронтальной АС';
+        } else {
+          rankedIds = isDiy
+            ? ['wa_diy_rockwool_100', 'wa_acoustic_fabric_100', 'wa_acoustic_fabric_150']
+            : ['wa_acoustic_fabric_100', 'wa_acoustic_fabric_150', 'wa_diy_rockwool_100'];
+          reason = '100 мм + отступ 50 мм — фронтальная зона SBIR';
+        }
+      } else if (isRearWall) {
+        if (distFromMlpXZ >= 1.55 && (isLate || meta.channelId !== 'C')) {
+          rankedIds = [
+            'df_qrd7_large_1200', 'df_qrd7_wood_600', 'df_qrd13_large_1200',
+            'df_qrd13_wood_600', 'df_diy_qrd7', 'df_echoton_pixels_600',
+            'wa_acoustic_fabric_100', 'wa_slats_felt_45'
+          ];
+          reason = `Диффузор QRD — тыл на дистанции ${distFromMlpXZ.toFixed(1)} м (≥ 1.5 м от MLP)`;
+        } else {
+          rankedIds = isDiy
+            ? ['wa_diy_rockwool_100', 'wa_acoustic_fabric_100', 'wa_acoustic_fabric_150', 'wa_acoustic_fabric_50']
+            : ['wa_acoustic_fabric_100', 'wa_acoustic_fabric_150', 'wa_diy_rockwool_100', 'wa_acoustic_fabric_50'];
+          reason = '100 мм — тыловое поглощение ближе 1.5 м к слушателю';
+        }
+      } else if (isLate && !isPrimaryFront) {
+        const firstLate = state.allowedPanelSizes?.diffuserPixels !== false ? 'df_echoton_pixels_600' : 'df_qrd7_wood_600';
+        rankedIds = [
+          firstLate, 'df_qrd7_large_1200', 'df_qrd7_wood_600',
+          'df_qrd13_large_1200', 'df_qrd13_wood_600', 'df_skyline_eps_600',
+          'wa_slats_felt_45', 'wa_mdf_perforated_45'
+        ];
+        reason = `Рассеиватель (позднее отражение +${delayMs.toFixed(1)} мс, ≥ 1.5 м от MLP)`;
+      } else if (autoThick) {
+        if (deepRoomMode && isPrimaryFront) {
+          rankedIds = isDiy
+            ? ['wa_diy_rockwool_100', 'wa_acoustic_fabric_100', 'wa_acoustic_fabric_150', 'wa_acoustic_fabric_50', 'wa_mdf_perforated_45']
+            : ['wa_acoustic_fabric_100', 'wa_acoustic_fabric_150', 'wa_diy_rockwool_100', 'wa_acoustic_fabric_50', 'wa_mdf_perforated_45'];
+          reason = `100 мм — 1-е отражение ${meta.channelId} в проблемном НЧ-зале`;
+        } else if (state.wallType === 'perforated') {
+          rankedIds = ['wa_mdf_perforated_45', 'wa_acoustic_fabric_50', 'wa_slats_felt_45', 'wa_heradesign_35', 'wa_acoustic_fabric_100'];
+          reason = `Перфорированный МДФ 45 мм — 1-е отражение ${meta.channelId}`;
+        } else if (state.wallType === 'pet') {
+          rankedIds = ['wa_pet_felt_24', 'wa_acoustic_fabric_50', 'wa_mdf_perforated_45', 'wa_slats_felt_45'];
+          reason = `PET-войлок 24 мм — раннее СЧ/ВЧ-отражение ${meta.channelId}`;
+        } else {
+          rankedIds = ['wa_acoustic_fabric_50', 'wa_acoustic_fabric_100', 'wa_diy_rockwool_100', 'wa_mdf_perforated_45', 'wa_slats_felt_45', 'wa_heradesign_35'];
+          reason = `50 мм — стандартное 1-е боковое отражение (${meta.channelId})`;
+        }
+      } else {
+        rankedIds = [baseWallId, 'wa_acoustic_fabric_100', 'wa_acoustic_fabric_50', 'wa_acoustic_fabric_150', 'wa_mdf_perforated_45'];
+        reason = 'Модель из каталога (допустимые аналоги отмечены ★)';
+      }
+    }
+
+    const candMap = new Map(candidates.map(m => [m.id, m]));
+    const uniqueStarIds = [...new Set(rankedIds)].filter(id => candMap.has(id));
+    const bestId = uniqueStarIds[0] || candidates[0]?.id;
+    const starSet = new Set(uniqueStarIds);
+    const orderedCandidates = [
+      ...uniqueStarIds.map(id => candMap.get(id)),
+      ...candidates.filter(m => !starSet.has(m.id))
+    ];
+
+    return { bestId, starSet, orderedCandidates, reason };
+  }
+
+  function estimateReflectionWithModel(meta, model) {
+    const catApi = window.AcousticCatalog;
+    if (!meta || !model || !catApi) return null;
+    let baseAlpha = 0.05;
+    if (meta.hitOpening) {
+      const opSpec = meta.hitOpening.subtype === 'window_curtain' ? OPENING_TYPES.window_std : meta.hitOpening.spec;
+      baseAlpha = opSpec?.alpha?.[4] ?? 0.05;
+    } else if (meta.surfaceType === 'ceiling') {
+      const cMat = resolveCatalogBaseMaterial(state, 'ceiling', { alpha: [0.02, 0.04, 0.04, 0.04, 0.05, 0.05, 0.06, 0.06] });
+      baseAlpha = cMat?.alpha?.[4] ?? 0.05;
+    } else {
+      const wObj = Number.isInteger(meta.wallIndex) ? state.simResult?.geom?.walls?.[meta.wallIndex] : null;
+      const wFallback = WALL_MATERIALS[wObj?.materialId] || WALL_MATERIALS[state.wallBase] || WALL_MATERIALS.drywall;
+      const wMat = (wObj && wObj.materialId !== state.wallBase)
+        ? wFallback
+        : resolveCatalogBaseMaterial(state, 'wall', wFallback);
+      baseAlpha = wMat?.alpha?.[4] ?? 0.05;
+    }
+    const alphaArr = catApi.alphaToArray(model.alpha);
+    const effAlpha = model.category === 'diffuser' ? Math.max(0.85, alphaArr[4] ?? 0.88) : (alphaArr[4] ?? 0.85);
+    const rawTerm = 10 * Math.log10(Math.max(0.03, 1 - baseAlpha));
+    const panelTerm = 10 * Math.log10(Math.max(0.015, 1 - effAlpha));
+    const rawDb = Number(meta.rawDb || 0);
+    const predDb = Number(Math.max(-34, rawDb - rawTerm + panelTerm).toFixed(1));
+    const deltaDb = Number((predDb - rawDb).toFixed(1));
+    return { rawDb, predDb, deltaDb, effAlpha };
+  }
+
+  function renderReflectionPointInspector(meta) {
+    const box = el('panel3DInspector');
+    const catApi = window.AcousticCatalog;
+    if (!box || !meta || !catApi) return;
+    activeReflectionMeta = meta;
+    activePanelMeta = null;
+
+    const surfLabel = meta.surfaceType === 'ceiling'
+      ? 'Потолок'
+      : (meta.surfaceType === 'floor' ? 'Пол' : meta.wallLabel);
+    el('p3dTitle').textContent = `Точка отражения: ${meta.channelId} → ${surfLabel}`;
+    el('p3dIdBadge').textContent = `Δt = +${Number(meta.delayMs || 0).toFixed(1)} мс`;
+    el('p3dDims').textContent = `Путь: ${Number(meta.pathLen || 0).toFixed(2)} м`;
+    const activeDb = state.compareRaw ? meta.rawDb : meta.trtDb;
+    el('p3dPrice').textContent = `${Number(activeDb || 0).toFixed(1)} дБ`;
+
+    const recoBadge = el('p3dRecoBadge');
+    const hintEl = el('p3dReflHint');
+    const modelField = el('p3dModelField');
+    const selEl = el('p3dModelSelect');
+    const installBtn = el('p3dInstallReflBtn');
+    const editPanelBtn = el('p3dEditPanelBtn');
+
+    syncPanelFinishControls(null);
+    box.querySelector('.p3d-actions')?.classList.remove('is-single-action');
+    el('p3dApplyZoneBtn').hidden = true;
+    el('p3dResetBtn').hidden = true;
+    el('p3dHideBtn').hidden = true;
+
+    const isTreatedByPanel = Boolean(meta.hitPanel && !state.compareRaw);
+    if (meta.surfaceType === 'floor') {
+      recoBadge.className = 'badge-pill badge-pill--info';
+      recoBadge.textContent = 'Отражение от пола';
+      if (hintEl) {
+        hintEl.style.display = 'block';
+        hintEl.textContent = 'На пол панели не крепятся — выберите «Ковролин кинотеатра» в разделе «1. Зал» или постелите ковёр.';
+      }
+      if (modelField) modelField.style.display = 'none';
+      installBtn.hidden = true;
+      editPanelBtn.hidden = true;
+    } else if (isTreatedByPanel) {
+      const gainDb = Number(meta.trtDb) - Number(meta.rawDb);
+      recoBadge.className = 'badge-pill badge-pill--ok';
+      recoBadge.textContent = `Закрыто: ${meta.hitPanel.modelName || 'Панель'} (${gainDb.toFixed(1)} дБ)`;
+      if (hintEl) {
+        hintEl.style.display = 'block';
+        hintEl.textContent = `Отражение ослаблено на ${gainDb.toFixed(1)} дБ: стало ${Number(meta.trtDb).toFixed(1)} дБ (без отделки ${Number(meta.rawDb).toFixed(1)} дБ).`;
+      }
+      if (modelField) modelField.style.display = 'none';
+      installBtn.hidden = true;
+      editPanelBtn.hidden = false;
+    } else {
+      const isUncovered = meta.status === 'uncovered';
+      recoBadge.className = `badge-pill ${isUncovered ? 'badge-pill--danger' : 'badge-pill--warn'}`;
+      recoBadge.textContent = isUncovered
+        ? 'Свободная точка (панель не установлена)'
+        : 'Близко к стене (можно закрыть панелью)';
+
+      const targetCats = meta.surfaceType === 'ceiling'
+        ? ['ceiling_cloud', 'diffuser']
+        : ['wall_absorber', 'diffuser'];
+      const candidates = catApi.getAllModels().filter(m => targetCats.includes(m.category));
+      const rec = recommendModelForReflectionPoint(meta, candidates);
+      const bestModel = catApi.getModelById(rec.bestId) || rec.orderedCandidates[0];
+      const bestEst = estimateReflectionWithModel(meta, bestModel);
+
+      if (hintEl) {
+        hintEl.style.display = 'block';
+        const effTxt = bestEst
+          ? `Прогноз: ${bestEst.deltaDb.toFixed(1)} дБ (станет ${bestEst.predDb.toFixed(1)} дБ, сейчас ${bestEst.rawDb.toFixed(1)} дБ). `
+          : '';
+        hintEl.textContent = `${effTxt}${rec.reason}`;
+      }
+
+      if (el('p3dModelSelectLabel')) {
+        el('p3dModelSelectLabel').textContent = meta.surfaceType === 'ceiling'
+          ? 'Установить потолочное облако / диффузор'
+          : 'Установить стеновую панель / диффузор';
+      }
+      const esc = s => String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      selEl.innerHTML = rec.orderedCandidates.map(m => {
+        const prefix = m.id === rec.bestId ? '★ [Лучший] ' : (rec.starSet.has(m.id) ? '★ ' : '');
+        const est = estimateReflectionWithModel(meta, m);
+        const dbBadge = est ? ` • ${est.deltaDb.toFixed(1)} дБ` : '';
+        return `<option value="${esc(m.id)}" ${m.id === rec.bestId ? 'selected' : ''}>${prefix}${esc(m.name)} (${m.dimensionsMm.depth} мм${dbBadge} • ${catApi.formatRub(m.priceRub)})</option>`;
+      }).join('');
+      if (modelField) modelField.style.display = 'block';
+      installBtn.hidden = false;
+      editPanelBtn.hidden = true;
+    }
+
+    box.hidden = false;
+  }
+
   function selectPanel3D(meta) {
     if (!meta || !meta.panelId) return;
+    state.selectedReflectionId = null;
     state.selectedPanelId = meta.panelId;
     renderPanel3DInspector(meta);
   }
 
+  function selectReflectionPoint3D(meta) {
+    if (!meta || !meta.reflectionId) return;
+    state.selectedPanelId = null;
+    state.selectedReflectionId = meta.reflectionId;
+    renderReflectionPointInspector(meta);
+  }
+
   function closePanel3DInspector() {
     state.selectedPanelId = null;
+    state.selectedReflectionId = null;
     activePanelMeta = null;
+    activeReflectionMeta = null;
     const box = el('panel3DInspector');
     if (box) box.hidden = true;
     window.Viewport3D?.highlightPanel?.(null);
@@ -3100,8 +4353,31 @@ const UIController = (() => {
     const floorArea = V / Math.max(2.2, state.H);
     const targetMid = (baseSim.targetMidMin + baseSim.targetMidMax) * 0.5;
 
+    // Сброс ручных замен и выбор оптимальных конструкций каталога под физику зала
+    const catApi = window.AcousticCatalog;
+    if (catApi) {
+      const defs = catApi.DEFAULT_SELECTED_MODELS;
+      const optTrapModel = (baseSim.hasDimMatch && state.wallBase === 'concrete')
+        ? 'ct_vpr_membrane_pro'
+        : defs.corner_trap;
+      state.catalogSelections = {
+        ...(state.catalogSelections || {}),
+        corner_trap: optTrapModel,
+        wall_absorber: defs.wall_absorber,
+        ceiling_cloud: defs.ceiling_cloud,
+        diffuser: defs.diffuser
+      };
+    }
+    state.wallType = 'broadband';
+    state.autoThickness = true;
+    state.panelOverrides = {};
+    if (state.allowedPanelSizes) {
+      state.allowedPanelSizes.diffuserPixels = true;
+    }
+    closePanel3DInspector();
+
     const optTraps = (baseSim.hasDimMatch || V > 110 || Math.abs(state.mlp.z) > state.W * 0.22) ? 6 : 4;
-    const optClouds = Math.max(2, Math.min(8, Math.round(floorArea / 10)));
+    const optClouds = Math.max(2, Math.min(12, Math.round(floorArea / 10)));
     const optDiffusers = state.L >= 4.5 ? (state.W >= 4.6 ? 6 : 4) : 0;
     const optLateDiffusers = V > 110 ? 6 : (V > 65 ? 4 : 2);
 
@@ -3119,11 +4395,12 @@ const UIController = (() => {
     state.diffusers = optDiffusers;
     state.compareRaw = false;
     el('compareRawBtn').classList.remove('is-raw');
+    el('compareRawBtn').setAttribute('aria-pressed', 'false');
     el('compareRawLabel').textContent = 'С отделкой';
     syncControlsFromState();
     recalculate();
     window.Viewport3D?.triggerPulse?.();
-    showToast(`Оптимизировано под Dolby Atmos: ${bestWP} панелей, ${optLateDiffusers} QRD поздних, ${optClouds} облака, ${optTraps} НЧ-ловушки`);
+    showToast(`Подобраны оптимальные модели и объём: ${bestWP} панелей, ${optLateDiffusers} QRD поздних, ${optClouds} облака, ${optTraps} НЧ-ловушки`);
   }
 
   let techModalFilterCat = 'all';
@@ -3278,7 +4555,7 @@ const UIController = (() => {
     } else if (slotKey === 'base_wall' && model.engineKey && WALL_MATERIALS[model.engineKey]) {
       state.wallBase = model.engineKey;
       const geom = getActiveRoomGeometry(state);
-      state.walls = buildWallsFromPolygon(geom.poly, [], state.wallBase, state.screenWallIndex || 0);
+      state.walls = buildWallsFromPolygon(geom.poly, state.walls, state.wallBase, state.screenWallIndex || 0, { preserveMaterial: false });
     } else if (slotKey === 'base_floor' && model.engineKey && FLOOR_MATERIALS[model.engineKey]) {
       state.floorBase = model.engineKey;
     }
@@ -3480,7 +4757,7 @@ const UIController = (() => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `smeta-atmos-${state.L.toFixed(1)}x${state.W.toFixed(1)}.csv`;
+    a.download = buildProjectFilename('csv', 'смета');
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast(`Смета выгружена в ${a.download}`);
@@ -3638,14 +4915,15 @@ const UIController = (() => {
           : 'Baffle Wall отключена: активирована защита от SBIR на передней стене');
       });
     }
+
     el('ctrlWallBase').addEventListener('change', e => {
       state.wallBase = e.target.value;
       if (window.AcousticCatalog?.WALL_BASE_TO_MODEL[state.wallBase]) {
         state.catalogSelections.base_wall = window.AcousticCatalog.WALL_BASE_TO_MODEL[state.wallBase];
       }
       const geom = getActiveRoomGeometry(state);
-      state.walls = buildWallsFromPolygon(geom.poly, [], state.wallBase, state.screenWallIndex || 0);
-      if (state.roomShapeMode === 'polygon') {
+      state.walls = buildWallsFromPolygon(geom.poly, state.walls, state.wallBase, state.screenWallIndex || 0, { preserveMaterial: false });
+      if (state.roomShapeMode === 'polygon' || state.walls.some(w => w.photoTextureId)) {
         renderPolyWallsList(getActiveRoomGeometry(state));
       }
       renderCatalogQuickList();
@@ -3672,7 +4950,7 @@ const UIController = (() => {
           state.roomShapeMode = 'rectangular';
           state.polygon = rectToPolygon(state.L, state.W);
           state.screenWallIndex = 0;
-          state.walls = buildWallsFromPolygon(state.polygon, [], state.wallBase, 0);
+          state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, 0, { preserveMaterial: false });
         }
         syncControlsFromState();
         recalculate();
@@ -3688,33 +4966,25 @@ const UIController = (() => {
         }
         mod.openFloorplanImporter(
           {
-            polygon: state.polygon,
+            polygon: getActiveRoomGeometry(state).poly,
             screenWallIndex: state.screenWallIndex,
+            walls: state.walls,
+            ceilingPhotoTextureId: state.ceilingPhotoTextureId,
+            ceilingPhotoMeta: state.ceilingPhotoMeta,
+            ceilingPhotoSeeThrough: state.ceilingPhotoSeeThrough !== false,
             H: state.H
           },
-          payload => {
-            state.roomShapeMode = 'polygon';
-            state.polygon = normalizePolygonOrientation(payload.polygon);
-            state.screenWallIndex = payload.screenWallIndex || 0;
-            state.H = payload.H;
-            state.L = payload.L;
-            state.W = payload.W;
-            state.walls = buildWallsFromPolygon(state.polygon, [], state.wallBase, state.screenWallIndex);
-            state.openings = [];
-            state._fdtdModalCache = null;
-            enforceSeatingConstraints(state);
-            generateStandardDolbyPositions(state);
-            syncControlsFromState();
-            recalculate();
-            window.Viewport3D?.triggerPulse?.();
-            showToast(`Применён полигон (${state.walls.length} стен, H = ${state.H.toFixed(2)} м)`);
-          }
+          payload => applyFloorplanImporterPayload(payload)
         );
       });
     }
 
     window.addEventListener('acoustic-fdtd-ready', () => {
       if (state.roomShapeMode === 'polygon') recalculate();
+    });
+
+    window.addEventListener('wall-texture:changed', () => {
+      syncControlsFromState();
     });
 
     const OPENINGS_COLLAPSED_KEY = 'acoustic_atmos_openings_collapsed_v1';
@@ -3861,7 +5131,7 @@ const UIController = (() => {
       const ov = state.panelOverrides || {};
       Object.keys(ov).forEach(k => {
         if (ov[k]?.hidden) {
-          if (ov[k].modelId) delete ov[k].hidden;
+          if (ov[k].modelId || ov[k].customColorHex || ov[k].edgeColorHex || ov[k].printTextureId) delete ov[k].hidden;
           else delete ov[k];
         }
       });
@@ -3872,22 +5142,66 @@ const UIController = (() => {
 
     el('resetAllPanelOverridesBtn')?.addEventListener('click', () => {
       state.panelOverrides = {};
+      state.manualPanels = [];
       closePanel3DInspector();
       syncControlsFromState();
       recalculate();
-      showToast('Все ручные замены панелей сброшены к авто-подбору');
+      showToast('Все ручные замены и панели по лучам сброшены');
     });
 
     el('p3dCloseBtn')?.addEventListener('click', closePanel3DInspector);
 
     el('p3dModelSelect')?.addEventListener('change', e => {
+      if (activeReflectionMeta) {
+        const m = window.AcousticCatalog?.getModelById?.(e.target.value);
+        const hintEl = el('p3dReflHint');
+        if (m && hintEl) {
+          hintEl.style.display = 'block';
+          hintEl.textContent = `Выбрано: ${m.dimensionsMm.height}×${m.dimensionsMm.width}×${m.dimensionsMm.depth} мм • ${window.AcousticCatalog.formatRub(m.priceRub)}/${m.unit}`;
+        }
+        return;
+      }
       if (!activePanelMeta) return;
       const newModelId = e.target.value;
-      const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
-      if (!state.panelOverrides) state.panelOverrides = {};
-      ids.forEach(pid => {
-        state.panelOverrides[pid] = { modelId: newModelId, locked: true };
-      });
+      const manualTarget = (state.manualPanels || []).find(mp => mp.id === activePanelMeta.panelId);
+      if (manualTarget) {
+        const prevSnapshot = { ...manualTarget };
+        const m = window.AcousticCatalog?.getModelById?.(newModelId);
+        manualTarget.modelId = newModelId;
+        if (m?.dimensionsMm) {
+          manualTarget.w = Math.max(0.24, m.dimensionsMm.width / 1000);
+          manualTarget.h = Math.max(0.24, m.dimensionsMm.height / 1000);
+        }
+        const geom = getActiveRoomGeometry(state);
+        const occupied = (state.simResult?.panels3D || []).filter(
+          p => p.panelId !== manualTarget.id && (p.kind === 'basstrap' || p.isManual)
+        );
+        const check = resolveManualPanelPlacement(
+          manualTarget,
+          state,
+          geom,
+          normalizeOpenings(state),
+          occupied
+        );
+        if (check.blocked) {
+          Object.assign(manualTarget, prevSnapshot);
+          e.target.value = prevSnapshot.modelId;
+          showToast(check.reason || 'Выбранная модель не помещается в эту точку');
+          return;
+        }
+        Object.assign(manualTarget, check);
+        if (state.panelOverrides) delete state.panelOverrides[manualTarget.id];
+      } else {
+        const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+        if (!state.panelOverrides) state.panelOverrides = {};
+        ids.forEach(pid => {
+          state.panelOverrides[pid] = {
+            ...(state.panelOverrides[pid] || {}),
+            modelId: newModelId,
+            locked: true
+          };
+        });
+      }
       syncControlsFromState();
       recalculate();
       const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
@@ -3895,35 +5209,134 @@ const UIController = (() => {
       showToast('Модель объекта заменена и учтена в RT60 и смете');
     });
 
+    el('p3dInstallReflBtn')?.addEventListener('click', () => {
+      if (!activeReflectionMeta || activeReflectionMeta.surfaceType === 'floor') return;
+      const catApi = window.AcousticCatalog;
+      const modelId = el('p3dModelSelect')?.value;
+      const model = catApi?.getModelById?.(modelId);
+      if (!model) return;
+
+      const geom = getActiveRoomGeometry(state);
+      const openings = normalizeOpenings(state);
+      const id = `manual_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      const isCeiling = activeReflectionMeta.surfaceType === 'ceiling';
+      const rawSpec = {
+        id,
+        reflectionId: activeReflectionMeta.reflectionId,
+        channelId: activeReflectionMeta.channelId,
+        modelId: model.id,
+        surfaceType: activeReflectionMeta.surfaceType,
+        wall: activeReflectionMeta.wall,
+        wallIndex: activeReflectionMeta.wallIndex,
+        u: activeReflectionMeta.wallLocalU || 0,
+        v: activeReflectionMeta.wallLocalY || 0,
+        x: activeReflectionMeta.pointEngine[0],
+        z: activeReflectionMeta.pointEngine[2],
+        w: Math.max(0.24, (model.dimensionsMm?.width || 600) / 1000),
+        h: Math.max(0.24, (model.dimensionsMm?.height || (isCeiling ? 1200 : 1200)) / 1000)
+      };
+
+      const occupied = (state.simResult?.panels3D || []).filter(p => p.kind === 'basstrap' || p.isManual);
+      const resolved = resolveManualPanelPlacement(rawSpec, state, geom, openings, occupied);
+      if (resolved.blocked) {
+        showToast(resolved.reason || 'Невозможно установить панель: зона занята АС Atmos или проёмом');
+        return;
+      }
+
+      const finalModelId = resolved.modelIdOverride || rawSpec.modelId;
+      const finalModel = catApi?.getModelById?.(finalModelId) || model;
+      const newEntry = { ...rawSpec, ...resolved, modelId: finalModelId };
+      if (!Array.isArray(state.manualPanels)) state.manualPanels = [];
+      state.manualPanels.push(newEntry);
+
+      state.compareRaw = false;
+      el('compareRawBtn')?.classList.remove('is-raw');
+      if (el('compareRawLabel')) el('compareRawLabel').textContent = 'С отделкой';
+      state.layers.panels = true;
+      state.selectedReflectionId = null;
+      state.selectedPanelId = id;
+
+      syncControlsFromState();
+      recalculate();
+
+      const placed = (state.simResult?.panels3D || []).find(p => p.panelId === id);
+      if (placed) {
+        renderPanel3DInspector(placed);
+        window.Viewport3D?.highlightPanel?.(placed);
+      } else {
+        closePanel3DInspector();
+      }
+      showToast(resolved.shifted
+        ? `Установлена «${finalModel.name}» (со сдвигом/адаптацией под АС Atmos и проёмы)`
+        : `Установлена «${finalModel.name}» в точку отражения ${activeReflectionMeta.channelId}`);
+    });
+
+    el('p3dEditPanelBtn')?.addEventListener('click', () => {
+      if (!activeReflectionMeta?.hitPanel) return;
+      const target = (state.simResult?.panels3D || []).find(p => p.panelId === activeReflectionMeta.hitPanel.panelId) || activeReflectionMeta.hitPanel;
+      selectPanel3D(target);
+      window.Viewport3D?.highlightPanel?.(target);
+      window.Viewport3D?.syncScene?.();
+    });
+
     el('p3dApplyZoneBtn')?.addEventListener('click', () => {
       if (!activePanelMeta) return;
+      const curPanel = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId) || activePanelMeta;
       const newModelId = el('p3dModelSelect').value;
       const targetRole = activePanelMeta.zoneRole;
       const sameZonePanels = (state.simResult?.panels3D || []).filter(p => p.zoneRole === targetRole);
       if (!state.panelOverrides) state.panelOverrides = {};
       sameZonePanels.forEach(p => {
-        state.panelOverrides[p.panelId] = { modelId: newModelId, locked: true };
+        state.panelOverrides[p.panelId] = {
+          modelId: newModelId,
+          customColorHex: curPanel.customColorHex || null,
+          customColorName: curPanel.customColorName || null,
+          edgeColorHex: curPanel.edgeColorHex || null,
+          edgeColorName: curPanel.edgeColorName || null,
+          printTextureId: curPanel.printTextureId || null,
+          printMeta: curPanel.printMeta ? { ...curPanel.printMeta } : null,
+          locked: true
+        };
       });
       syncControlsFromState();
       recalculate();
       const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
       if (updated) renderPanel3DInspector({ ...activePanelMeta, ...updated });
-      showToast(`Применено ко всем в зоне (${sameZonePanels.length} шт.)`);
+      showToast(`Модель и отделка применены ко всем в зоне (${sameZonePanels.length} шт.)`);
     });
 
     el('p3dResetBtn')?.addEventListener('click', () => {
-      if (!activePanelMeta || !state.panelOverrides) return;
-      const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
-      ids.forEach(pid => delete state.panelOverrides[pid]);
+      if (!activePanelMeta) return;
+      const manualTarget = (state.manualPanels || []).find(mp => mp.id === activePanelMeta.panelId);
+      if (manualTarget) {
+        manualTarget.customColorHex = null;
+        manualTarget.customColorName = null;
+        manualTarget.edgeColorHex = null;
+        manualTarget.edgeColorName = null;
+        manualTarget.printTextureId = null;
+        manualTarget.printMeta = null;
+      } else if (state.panelOverrides) {
+        const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
+        ids.forEach(pid => delete state.panelOverrides[pid]);
+      }
       syncControlsFromState();
       recalculate();
       const updated = (state.simResult?.panels3D || []).find(p => p.panelId === activePanelMeta.panelId);
       if (updated) renderPanel3DInspector({ ...activePanelMeta, ...updated });
-      showToast('Восстановлен авто-подбор для выбранного объекта');
+      showToast('Восстановлены авто-подбор, цвет и принт по умолчанию');
     });
 
     el('p3dHideBtn')?.addEventListener('click', () => {
       if (!activePanelMeta) return;
+      const manualIdx = (state.manualPanels || []).findIndex(mp => mp.id === activePanelMeta.panelId);
+      if (manualIdx !== -1) {
+        state.manualPanels.splice(manualIdx, 1);
+        closePanel3DInspector();
+        syncControlsFromState();
+        recalculate();
+        showToast('Ручная панель удалена из 3D-сцены и сметы');
+        return;
+      }
       const ids = activePanelMeta.mergedPanelIds?.length ? activePanelMeta.mergedPanelIds : [activePanelMeta.panelId];
       if (!state.panelOverrides) state.panelOverrides = {};
       ids.forEach(pid => {
@@ -3936,8 +5349,9 @@ const UIController = (() => {
     });
 
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && state.selectedPanelId && !el('techCatalogModal')?.classList.contains('is-open')) {
+      if (e.key === 'Escape' && (state.selectedPanelId || state.selectedReflectionId) && !el('techCatalogModal')?.classList.contains('is-open')) {
         closePanel3DInspector();
+        window.Viewport3D?.syncScene?.();
       }
     });
 
@@ -4005,6 +5419,76 @@ const UIController = (() => {
     };
     el('addCustomDiyModelBtn')?.addEventListener('click', createDiyAndOpen);
     el('techCatNewModelBtn')?.addEventListener('click', createDiyAndOpen);
+
+    el('resetCatalogDefaultsBtn')?.addEventListener('click', () => {
+      const catApi = window.AcousticCatalog;
+      if (!catApi) return;
+      const defs = catApi.DEFAULT_SELECTED_MODELS;
+      state.catalogSelections = {
+        ...defs,
+        base_wall: catApi.WALL_BASE_TO_MODEL[state.wallBase] || defs.base_wall,
+        base_floor: catApi.FLOOR_BASE_TO_MODEL[state.floorBase] || defs.base_floor,
+        base_ceiling: defs.base_ceiling
+      };
+      state.wallType = 'broadband';
+      state.autoThickness = true;
+      state.panelOverrides = {};
+      if (state.allowedPanelSizes) {
+        state.allowedPanelSizes.diffuserPixels = true;
+      }
+      closePanel3DInspector();
+      syncControlsFromState();
+      recalculate();
+      showToast('Модели каталога сброшены к заводским настройкам');
+    });
+
+    el('factoryResetProjectBtn')?.addEventListener('click', () => {
+      StateStorage.clear();
+      window.WallTextureStore?.clearAll?.();
+      const catApi = window.AcousticCatalog;
+      const cfgClone = JSON.parse(JSON.stringify(PRESETS.atmos714));
+      const rectPoly = rectToPolygon(cfgClone.L, cfgClone.W);
+      closePanel3DInspector();
+      Object.assign(state, cfgClone, {
+        badPositions: false,
+        roomShapeMode: 'rectangular',
+        polygon: rectPoly,
+        screenWallIndex: 0,
+        walls: buildWallsFromPolygon(rectPoly, [], cfgClone.wallBase || 'drywall', 0),
+        ceilingPhotoTextureId: null,
+        ceilingPhotoMeta: null,
+        ceilingPhotoSeeThrough: true,
+        openings: cfgClone.openings || [],
+        activePreset: 'atmos714',
+        panelPriority: 'walls',
+        autoThickness: true,
+        includeBaseInEstimate: true,
+        allowedPanelSizes: {
+          wallHoriz: true,
+          wallMini: true,
+          cloudCompact: true,
+          trapMini: true,
+          diffuserPixels: true
+        },
+        catalogSelections: catApi ? { ...catApi.DEFAULT_SELECTED_MODELS } : {},
+        panelColorDefaults: { wall: null, cloud: null, basstrap: null, diffuser: null },
+        panelOverrides: {},
+        manualPanels: [],
+        selectedReflectionId: null,
+        compareRaw: false,
+        _fdtdModalCache: null
+      });
+      generateStandardDolbyPositions(state);
+      el('compareRawBtn')?.classList.remove('is-raw');
+      el('compareRawBtn')?.setAttribute('aria-pressed', 'false');
+      if (el('compareRawLabel')) el('compareRawLabel').textContent = 'С отделкой';
+      setActiveUserPreset('');
+      renderUserPresetsSelect('');
+      syncControlsFromState();
+      recalculate();
+      Viewport3D.triggerPulse();
+      showToast('Выполнен полный сброс проекта к заводским настройкам');
+    });
 
     const commitTechEditor = useInProject => {
       const catApi = window.AcousticCatalog;
@@ -4174,15 +5658,32 @@ const UIController = (() => {
       if (!cfg) return;
       const cfgClone = JSON.parse(JSON.stringify(cfg));
       const rectPoly = rectToPolygon(cfgClone.L, cfgClone.W);
+      const catApi = window.AcousticCatalog;
+      const presetCatalog = catApi ? {
+        ...catApi.DEFAULT_SELECTED_MODELS,
+        wall_absorber: catApi.WALL_TYPE_TO_MODEL[cfgClone.wallType] || catApi.DEFAULT_SELECTED_MODELS.wall_absorber,
+        base_wall: catApi.WALL_BASE_TO_MODEL[cfgClone.wallBase] || catApi.DEFAULT_SELECTED_MODELS.base_wall,
+        base_floor: catApi.FLOOR_BASE_TO_MODEL[cfgClone.floorBase] || catApi.DEFAULT_SELECTED_MODELS.base_floor
+      } : {};
       closePanel3DInspector();
+      window.WallTextureStore?.clearAll?.();
       Object.assign(state, cfgClone, {
+        badPositions: Boolean(cfgClone.badPositions),
         roomShapeMode: 'rectangular',
         polygon: rectPoly,
         screenWallIndex: 0,
         walls: buildWallsFromPolygon(rectPoly, [], cfgClone.wallBase || 'drywall', 0),
+        ceilingPhotoTextureId: null,
+        ceilingPhotoMeta: null,
+        ceilingPhotoSeeThrough: true,
         openings: cfgClone.openings || [],
         activePreset: pKey,
+        catalogSelections: presetCatalog,
+        autoThickness: true,
+        panelColorDefaults: { wall: null, cloud: null, basstrap: null, diffuser: null },
         panelOverrides: {},
+        manualPanels: [],
+        selectedReflectionId: null,
         compareRaw: false,
         _fdtdModalCache: null
       });
@@ -4224,8 +5725,11 @@ const UIController = (() => {
     el('copySpecBtn').addEventListener('click', copySpecification);
 
     let savedPrintFilter = null;
+    let savedDocTitle = null;
     const prepareForPrint = (specOnly = false) => {
       if (savedPrintFilter === null) savedPrintFilter = activeSurfaceFilter;
+      if (savedDocTitle === null) savedDocTitle = document.title;
+      document.title = `${getActiveProjectName()} — ТЗ и 2D-чертежи`;
       activeSurfaceFilter = 'all';
       if (state.simResult) {
         const sched = state._panelSchedule || buildPanelSchedule(state.simResult, state);
@@ -4237,6 +5741,10 @@ const UIController = (() => {
     };
     const restoreAfterPrint = () => {
       document.body.classList.remove('print-spec-only');
+      if (savedDocTitle !== null) {
+        document.title = savedDocTitle;
+        savedDocTitle = null;
+      }
       if (savedPrintFilter !== null) {
         activeSurfaceFilter = savedPrintFilter;
         savedPrintFilter = null;
@@ -4410,7 +5918,7 @@ const UIController = (() => {
         const roomSim = {
           version: 1,
           source: 'DolbyAtmos3DSim',
-          name: StateStorage.buildDefaultPresetName(state),
+          name: getActiveProjectName(),
           room: {
             L, W, H,
             abs: {
@@ -4467,7 +5975,7 @@ const UIController = (() => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `acoustic-room-${L.toFixed(1)}x${W.toFixed(1)}x${H.toFixed(1)}.txt`;
+        a.download = buildProjectFilename('txt');
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         showToast(`Файл ${a.download} сохранён`);
@@ -4493,18 +6001,21 @@ const UIController = (() => {
         state.polygon = rectToPolygon(L, W);
         state.walls = buildWallsFromPolygon(state.polygon, [], state.wallBase, 0);
         state.openings = [];
+        state.manualPanels = [];
+        state.selectedReflectionId = null;
         state._fdtdModalCache = null;
         enforceSeatingConstraints(state);
         ensureActiveSpeakersMatchConfig();
 
-        const fromRoomSim = (p, role) => clampNodeToRoom(
-          {
-            x: (Number(p.y) || L / 2) - L / 2,
-            y: (Number(p.z) || 1.12) - H / 2,
-            z: (Number(p.x) || W / 2) - W / 2
-          },
-          role, L, W, H
-        );
+        const numOr = (v, fb) => (Number.isFinite(Number(v)) ? Number(v) : fb);
+         const fromRoomSim = (p, role) => clampNodeToRoom(
+           {
+             x: numOr(p.y, L / 2) - L / 2,
+             y: numOr(p.z, 1.12) - H / 2,
+             z: numOr(p.x, W / 2) - W / 2
+           },
+           role, L, W, H
+         );
 
         if (rs.mlp) state.mlp = fromRoomSim(rs.mlp, 'mlp');
 
@@ -4542,6 +6053,10 @@ const UIController = (() => {
             ok = applyRoomSimBackToAtmos(parsed.roomSim || parsed);
           }
           if (!ok) throw new Error('Неизвестный формат файла');
+          const importedName = String(parsed.projectName || parsed.roomSim?.name || file.name.replace(/\.(txt|json)$/i, '')).trim();
+          if (userPresetNameInput && importedName) {
+            userPresetNameInput.value = importedName.slice(0, 42);
+          }
           state.compareRaw = false;
           el('compareRawBtn').classList.remove('is-raw');
           el('compareRawLabel').textContent = 'С отделкой';
@@ -4554,6 +6069,159 @@ const UIController = (() => {
         } catch (err) {
           console.error('Ошибка импорта .txt:', err);
           showToast('Не удалось прочитать .txt файл конфигурации');
+        }
+      });
+    }
+
+    // Сохранение и загрузка полного проекта с фото стен (.json) на ПК
+    if (exportRoomTxtBtn && exportRoomTxtBtn.parentElement && !el('exportProjectPhotosBtn')) {
+      const parentBox = exportRoomTxtBtn.parentElement;
+      const expJsonBtn = document.createElement('button');
+      expJsonBtn.type = 'button';
+      expJsonBtn.id = 'exportProjectPhotosBtn';
+      expJsonBtn.className = 'btn btn-ghost btn-sm header-json-btn';
+      expJsonBtn.title = 'Сохранить проект вместе со всеми фото стен на ПК (.json)';
+      expJsonBtn.setAttribute('aria-label', 'Сохранить проект с фото (.json)');
+      expJsonBtn.innerHTML = `
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+          <polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
+        </svg>
+        <span>.json</span>`;
+
+      const impJsonBtn = document.createElement('button');
+      impJsonBtn.type = 'button';
+      impJsonBtn.id = 'importProjectPhotosBtn';
+      impJsonBtn.className = 'btn btn-ghost btn-sm header-json-btn';
+      impJsonBtn.title = 'Загрузить проект с фото стен (.json) с ПК';
+      impJsonBtn.setAttribute('aria-label', 'Загрузить проект с фото (.json)');
+      impJsonBtn.innerHTML = `
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>Открыть .json</span>`;
+
+      const impJsonInput = document.createElement('input');
+      impJsonInput.type = 'file';
+      impJsonInput.id = 'importProjectPhotosInput';
+      impJsonInput.accept = '.json,application/json';
+      impJsonInput.hidden = true;
+
+      parentBox.append(expJsonBtn, impJsonBtn, impJsonInput);
+
+      expJsonBtn.addEventListener('click', async () => {
+        try {
+          const texStore = window.WallTextureStore;
+          const wallTextures = {};
+          const geom = getActiveRoomGeometry(state);
+          if (texStore) {
+            for (const w of geom.walls) {
+              if (!w.photoTextureId) continue;
+              const entry = texStore.getTexture(w.photoTextureId);
+              if (entry && entry.blob) {
+                wallTextures[w.photoTextureId] = {
+                  dataUrl: await texStore.blobToDataUrl(entry.blob),
+                  meta: entry.meta || {}
+                };
+              }
+            }
+            if (state.ceilingPhotoTextureId) {
+              const cEntry = texStore.getTexture(state.ceilingPhotoTextureId);
+              if (cEntry && cEntry.blob) {
+                wallTextures[state.ceilingPhotoTextureId] = {
+                  dataUrl: await texStore.blobToDataUrl(cEntry.blob),
+                  meta: cEntry.meta || {}
+                };
+              }
+            }
+            const panelPrintIds = new Set([
+              ...Object.values(state.panelOverrides || {}).map(o => o?.printTextureId),
+              ...(state.manualPanels || []).map(mp => mp?.printTextureId),
+              ...(state.simResult?.panels3D || []).map(p => p?.printTextureId)
+            ].filter(Boolean));
+            for (const pTexId of panelPrintIds) {
+              const pEntry = texStore.getTexture(pTexId);
+              if (pEntry && pEntry.blob) {
+                wallTextures[pTexId] = {
+                  dataUrl: await texStore.blobToDataUrl(pEntry.blob),
+                  meta: pEntry.meta || {}
+                };
+              }
+            }
+          }
+          const projectName = getActiveProjectName();
+          const bundle = {
+            format: 'ACOUSTIC_LAB_PROJECT_PHOTOS_V1',
+            projectName,
+            exportedAt: new Date().toISOString(),
+            atmosState: StateStorage.serializeState(),
+            wallTextures
+          };
+          const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = buildProjectFilename('json');
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(`Проект с фото сохранён в ${a.download}`);
+        } catch (err) {
+          console.error('Ошибка экспорта проекта с фото:', err);
+          showToast('Не удалось сохранить проект с фото (.json)');
+        }
+      });
+
+      impJsonBtn.addEventListener('click', () => impJsonInput.click());
+      impJsonInput.addEventListener('change', async () => {
+        const file = impJsonInput.files?.[0];
+        impJsonInput.value = '';
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          const texStore = window.WallTextureStore;
+          texStore?.clearAll?.();
+          if (texStore && parsed.wallTextures && typeof parsed.wallTextures === 'object') {
+            for (const [texId, texObj] of Object.entries(parsed.wallTextures)) {
+              if (texObj && typeof texObj.dataUrl === 'string' && texObj.dataUrl.startsWith('data:image/')) {
+                const blob = await texStore.dataUrlToBlob(texObj.dataUrl);
+                texStore.saveTexture(texId, blob, texObj.meta || {});
+              }
+            }
+          }
+          if (parsed.atmosState) {
+            StateStorage.applySavedObject(parsed.atmosState);
+          } else if (parsed.floorplan && Array.isArray(parsed.floorplan.polygon)) {
+            state.roomShapeMode = 'polygon';
+            state.polygon = normalizePolygonOrientation(parsed.floorplan.polygon);
+            state.screenWallIndex = parsed.floorplan.screenWallIndex || 0;
+            if (Number.isFinite(Number(parsed.floorplan.H))) state.H = Number(parsed.floorplan.H);
+            const b = getPolygonBounds(state.polygon);
+            state.L = Number(b.L.toFixed(2));
+            state.W = Number(b.W.toFixed(2));
+            state.walls = buildWallsFromPolygon(state.polygon, parsed.floorplan.walls || [], state.wallBase, state.screenWallIndex);
+            state.ceilingPhotoTextureId = parsed.floorplan.ceilingPhotoTextureId || null;
+            state.ceilingPhotoMeta = parsed.floorplan.ceilingPhotoMeta || null;
+            state.ceilingPhotoSeeThrough = parsed.floorplan.ceilingPhotoSeeThrough !== false;
+            generateStandardDolbyPositions(state);
+          } else {
+            throw new Error('Некорректный формат JSON');
+          }
+          const importedName = String(parsed.projectName || parsed.roomSim?.name || file.name.replace(/\.json$/i, '')).trim();
+          if (userPresetNameInput && importedName) {
+            userPresetNameInput.value = importedName.slice(0, 42);
+          }
+          state.compareRaw = false;
+          el('compareRawBtn')?.classList.remove('is-raw');
+          if (el('compareRawLabel')) el('compareRawLabel').textContent = 'С отделкой';
+          setActiveUserPreset('');
+          renderUserPresetsSelect('');
+          syncControlsFromState();
+          recalculate();
+          Viewport3D.triggerPulse();
+          showToast(`Проект и фото загружены из ${file.name}`);
+        } catch (err) {
+          console.error('Ошибка импорта проекта с фото:', err);
+          showToast('Не удалось загрузить проект с фото (.json)');
         }
       });
     }
@@ -4701,7 +6369,7 @@ function initSplitResizer() {
     }
   }
 
-  return { init, recalculate, syncInspector, selectPanel3D, closePanel3DInspector };
+  return { init, recalculate, syncInspector, selectPanel3D, selectReflectionPoint3D, closePanel3DInspector, alignSpeakerToDolby };
 })();
 
 

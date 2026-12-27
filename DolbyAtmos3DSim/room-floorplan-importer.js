@@ -636,8 +636,221 @@ function injectImporterStyles() {
       font-size: 0.73rem;
       color: var(--text-muted, #94a3b8);
     }
+    /* --- Блок фото-текстур стен --- */
+    .fp-wall-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.3rem;
+      max-height: 128px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .fp-wall-pill {
+      appearance: none;
+      border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+      background: rgba(148, 163, 184, 0.06);
+      color: inherit;
+      font: inherit;
+      font-size: 0.71rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 0.32rem 0.45rem;
+      border-radius: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.3rem;
+      text-align: left;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .fp-wall-pill:hover {
+      background: rgba(148, 163, 184, 0.14);
+    }
+    .fp-wall-pill.is-selected {
+      background: rgba(34, 211, 238, 0.16);
+      border-color: var(--accent-primary, #22d3ee);
+      color: var(--accent-primary, #22d3ee);
+    }
+    html[data-theme="light"] .fp-wall-pill.is-selected {
+      background: rgba(2, 132, 199, 0.12);
+      border-color: #0284c7;
+      color: #0284c7;
+    }
+    .fp-wall-pill-badge {
+      font-size: 0.65rem;
+      padding: 0.08rem 0.32rem;
+      border-radius: 5px;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text-muted, #94a3b8);
+      flex-shrink: 0;
+    }
+    .fp-wall-pill-badge.has-photo {
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+    }
+    html[data-theme="light"] .fp-wall-pill-badge.has-photo {
+      color: #047857;
+    }
+    .fp-wall-pill-badge.is-missing {
+      background: var(--fp-warn-bg);
+      color: var(--fp-warn-fg);
+    }
+    .fp-photo-dropzone {
+      position: relative;
+      border: 1px dashed var(--border-subtle, rgba(148, 163, 184, 0.32));
+      border-radius: 10px;
+      padding: 0.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      background: rgba(15, 23, 42, 0.28);
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+    html[data-theme="light"] .fp-photo-dropzone {
+      background: #f8fafc;
+    }
+    .fp-photo-dropzone.is-dragover {
+      border-color: var(--accent-primary, #22d3ee);
+      background: rgba(34, 211, 238, 0.12);
+    }
+    .fp-photo-preview-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 7px;
+      overflow: hidden;
+      background: rgba(2, 6, 23, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.18));
+    }
+    html[data-theme="light"] .fp-photo-preview-wrap {
+      background: #e2e8f0;
+    }
+    .fp-photo-preview-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .fp-photo-empty {
+      font-size: 0.72rem;
+      color: var(--text-muted, #94a3b8);
+      text-align: center;
+      padding: 0.5rem;
+      line-height: 1.35;
+    }
+    .fp-photo-empty.is-missing {
+      color: var(--fp-warn-fg);
+      font-weight: 600;
+    }
+    .fp-photo-actions {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.3rem;
+    }
+    .fp-photo-actions .fp-btn {
+      font-size: 0.7rem;
+      padding: 0.34rem 0.35rem;
+    }
+
+    /* --- Встроенный редактор обрезки и перспективной коррекции фото --- */
+    .fp-crop-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 10020;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      background: rgba(3, 6, 14, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-family: var(--font-sans, 'Manrope', system-ui, sans-serif);
+      color: var(--text-primary, #f1f5f9);
+    }
+    html[data-theme="light"] .fp-crop-backdrop {
+      background: rgba(15, 23, 42, 0.58);
+      color: #0f172a;
+    }
+    .fp-crop-backdrop.is-open {
+      display: flex;
+    }
+    .fp-crop-shell {
+      width: min(1120px, 100%);
+      height: min(88dvh, 820px);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: var(--bg-surface, #0f172a);
+      border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.24));
+      border-radius: 18px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.62);
+      overflow: hidden;
+    }
+    html[data-theme="light"] .fp-crop-shell {
+      background: #ffffff;
+    }
+    .fp-crop-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+      min-height: 0;
+      overflow: hidden;
+    }
+    @media (max-width: 900px) {
+      .fp-crop-body {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(240px, 44dvh) auto;
+        overflow-y: auto;
+      }
+    }
+    .fp-crop-stage {
+      position: relative;
+      background: var(--bg-canvas, #090d16);
+      overflow: hidden;
+      min-height: 0;
+    }
+    html[data-theme="light"] .fp-crop-stage {
+      background: #e2e8f0;
+    }
+    .fp-crop-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .fp-crop-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      padding: 0.85rem;
+      border-left: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.18));
+      background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
+      overflow-y: auto;
+    }
+    .fp-crop-preview-box {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+      background: rgba(2, 6, 23, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    html[data-theme="light"] .fp-crop-preview-box {
+      background: #f1f5f9;
+    }
+    .fp-crop-preview-canvas {
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+    }
     @media (prefers-reduced-motion: reduce) {
-      .fp-tool-btn, .fp-btn, .fp-seg-btn, .fp-mini-pill { transition: none; }
+      .fp-tool-btn, .fp-btn, .fp-seg-btn, .fp-mini-pill, .fp-wall-pill, .fp-photo-dropzone { transition: none; }
     }
   `;
   document.head.appendChild(style);
@@ -1164,6 +1377,271 @@ function orthogonalizePolygon2D(pts, snapDeg = 9) {
 }
 
 /* --------------------------------------------------------------------------
+   Сессионный менеджер текстур стен (строго RAM: Blob + ObjectURL, без IndexedDB/localStorage)
+   -------------------------------------------------------------------------- */
+function createWallTextureStore() {
+  const entries = new Map(); // id -> { id, blob, objectUrl, width, height, meta, rev }
+  const listeners = new Set();
+
+  const notify = (action, id) => {
+    listeners.forEach(cb => {
+      try { cb({ action, id }); } catch (_) {}
+    });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('wall-texture:changed', { detail: { action, id } }));
+    }
+  };
+
+  return {
+    saveTexture(id, blob, meta = {}) {
+      if (!id || !blob) return null;
+      const prev = entries.get(id);
+      if (prev && prev.objectUrl) {
+        try { URL.revokeObjectURL(prev.objectUrl); } catch (_) {}
+      }
+      const objectUrl = URL.createObjectURL(blob);
+      const rev = (prev ? prev.rev : 0) + 1;
+      const next = {
+        id: String(id),
+        blob,
+        objectUrl,
+        width: Number(meta.width) || 0,
+        height: Number(meta.height) || 0,
+        meta: { ...meta },
+        rev
+      };
+      entries.set(next.id, next);
+      notify('save', next.id);
+      return next;
+    },
+    getTexture(id) {
+      if (!id) return null;
+      return entries.get(String(id)) || null;
+    },
+    getObjectUrl(id) {
+      const entry = entries.get(String(id));
+      return entry ? entry.objectUrl : null;
+    },
+    deleteTexture(id) {
+      if (!id) return false;
+      const key = String(id);
+      const prev = entries.get(key);
+      if (!prev) return false;
+      if (prev.objectUrl) {
+        try { URL.revokeObjectURL(prev.objectUrl); } catch (_) {}
+      }
+      entries.delete(key);
+      notify('delete', key);
+      return true;
+    },
+    clearAll() {
+      entries.forEach(entry => {
+        if (entry.objectUrl) {
+          try { URL.revokeObjectURL(entry.objectUrl); } catch (_) {}
+        }
+      });
+      entries.clear();
+      notify('clear', null);
+    },
+    listIds() {
+      return Array.from(entries.keys());
+    },
+    onChange(cb) {
+      if (typeof cb !== 'function') return () => {};
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('FileReader error'));
+        reader.readAsDataURL(blob);
+      });
+    },
+    async dataUrlToBlob(dataUrl) {
+      const res = await fetch(dataUrl);
+      return await res.blob();
+    }
+  };
+}
+
+export const WallTextureStore = (typeof window !== 'undefined' && window.WallTextureStore)
+  ? window.WallTextureStore
+  : (() => {
+      const store = createWallTextureStore();
+      if (typeof window !== 'undefined') window.WallTextureStore = store;
+      return store;
+    })();
+
+/* --------------------------------------------------------------------------
+   Проективная гомография (Perspective Warp) и сжатие текстуры стены
+   -------------------------------------------------------------------------- */
+function computeHomographyMatrix(quadPts) {
+  const [p0, p1, p2, p3] = quadPts; // TL, TR, BR, BL
+  const x0 = p0.x, y0 = p0.y;
+  const x1 = p1.x, y1 = p1.y;
+  const x2 = p2.x, y2 = p2.y;
+  const x3 = p3.x, y3 = p3.y;
+
+  const dx1 = x1 - x2;
+  const dx2 = x3 - x2;
+  const dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2;
+  const dy2 = y3 - y2;
+  const dy3 = y0 - y1 + y2 - y3;
+
+  const det = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(det) < 1e-8) return null;
+
+  const g = (dx3 * dy2 - dx2 * dy3) / det;
+  const h = (dx1 * dy3 - dx3 * dy1) / det;
+
+  return [
+    x1 - x0 + g * x1, x3 - x0 + h * x3, x0,
+    y1 - y0 + g * y1, y3 - y0 + h * y3, y0,
+    g,                h,                1
+  ];
+}
+
+function isConvexQuad(pts) {
+  if (!Array.isArray(pts) || pts.length !== 4) return false;
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % 4];
+    const c = pts[(i + 2) % 4];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cross) < 1e-6) return false;
+    const s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (sign !== s) return false;
+  }
+  return true;
+}
+
+function buildTransformedSourceCanvas(img, rotationDeg = 0, flipX = false, maxSide = 1800) {
+  const rot = ((rotationDeg % 360) + 360) % 360;
+  const swap = rot === 90 || rot === 270;
+  const rawW = swap ? img.height : img.width;
+  const rawH = swap ? img.width : img.height;
+  const scale = Math.min(1, maxSide / Math.max(1, rawW, rawH));
+  const outW = Math.max(16, Math.round(rawW * scale));
+  const outH = Math.max(16, Math.round(rawH * scale));
+
+  const c = document.createElement('canvas');
+  c.width = outW;
+  c.height = outH;
+  const ctx = c.getContext('2d');
+  ctx.save();
+  ctx.translate(outW * 0.5, outH * 0.5);
+  if (flipX) ctx.scale(-1, 1);
+  ctx.rotate((rot * Math.PI) / 180);
+  const drawW = swap ? outH : outW;
+  const drawH = swap ? outW : outH;
+  ctx.drawImage(img, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+  ctx.restore();
+  return c;
+}
+
+function warpWallPhotoToCanvas(srcCanvas, quadNorm, wallAspect = 1.5, brightness = 1.0, maxSide = 1024) {
+  const safeAspect = Math.max(0.25, Math.min(6.0, Number(wallAspect) || 1.5));
+  let dw, dh;
+  if (safeAspect >= 1) {
+    dw = maxSide;
+    dh = Math.max(64, Math.round(maxSide / safeAspect));
+  } else {
+    dh = maxSide;
+    dw = Math.max(64, Math.round(maxSide * safeAspect));
+  }
+
+  const sw = srcCanvas.width;
+  const sh = srcCanvas.height;
+  const sCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+  const srcImgData = sCtx.getImageData(0, 0, sw, sh).data;
+
+  const quadPx = quadNorm.map(p => ({ x: p.x * (sw - 1), y: p.y * (sh - 1) }));
+  const H = computeHomographyMatrix(quadPx);
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = dw;
+  outCanvas.height = dh;
+  const oCtx = outCanvas.getContext('2d');
+  if (!H) {
+    oCtx.drawImage(srcCanvas, 0, 0, dw, dh);
+    return outCanvas;
+  }
+
+  const outImg = oCtx.createImageData(dw, dh);
+  const dst = outImg.data;
+  const gain = Math.max(0.4, Math.min(2.0, Number(brightness) || 1.0));
+  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = H;
+  const swMax = sw - 1;
+  const shMax = sh - 1;
+
+  for (let y = 0; y < dh; y++) {
+    const v = (y + 0.5) / dh;
+    const rowX = m1 * v + m2;
+    const rowY = m4 * v + m5;
+    const rowW = m7 * v + m8;
+    const rowOff = y * dw * 4;
+
+    for (let x = 0; x < dw; x++) {
+      const u = (x + 0.5) / dw;
+      const denom = m6 * u + rowW;
+      if (Math.abs(denom) < 1e-8) continue;
+      let sx = (m0 * u + rowX) / denom;
+      let sy = (m3 * u + rowY) / denom;
+      if (sx < 0) sx = 0; else if (sx > swMax) sx = swMax;
+      if (sy < 0) sy = 0; else if (sy > shMax) sy = shMax;
+
+      const x0 = sx | 0;
+      const y0 = sy | 0;
+      const x1 = x0 < swMax ? x0 + 1 : swMax;
+      const y1 = y0 < shMax ? y0 + 1 : shMax;
+      const fx = sx - x0;
+      const fy = sy - y0;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+
+      const i00 = (y0 * sw + x0) * 4;
+      const i10 = (y0 * sw + x1) * 4;
+      const i01 = (y1 * sw + x0) * 4;
+      const i11 = (y1 * sw + x1) * 4;
+
+      const r = (srcImgData[i00] * w00 + srcImgData[i10] * w10 + srcImgData[i01] * w01 + srcImgData[i11] * w11) * gain;
+      const g = (srcImgData[i00 + 1] * w00 + srcImgData[i10 + 1] * w10 + srcImgData[i01 + 1] * w01 + srcImgData[i11 + 1] * w11) * gain;
+      const b = (srcImgData[i00 + 2] * w00 + srcImgData[i10 + 2] * w10 + srcImgData[i01 + 2] * w01 + srcImgData[i11 + 2] * w11) * gain;
+
+      const di = rowOff + x * 4;
+      dst[di] = r > 255 ? 255 : (r < 0 ? 0 : r | 0);
+      dst[di + 1] = g > 255 ? 255 : (g < 0 ? 0 : g | 0);
+      dst[di + 2] = b > 255 ? 255 : (b < 0 ? 0 : b | 0);
+      dst[di + 3] = 255;
+    }
+  }
+
+  oCtx.putImageData(outImg, 0, 0);
+  return outCanvas;
+}
+
+function canvasToOptimizedBlob(canvas) {
+  return new Promise(resolve => {
+    canvas.toBlob(webpBlob => {
+      if (webpBlob && webpBlob.type === 'image/webp') {
+        resolve(webpBlob);
+        return;
+      }
+      canvas.toBlob(jpegBlob => {
+        resolve(jpegBlob || webpBlob);
+      }, 'image/jpeg', 0.82);
+    }, 'image/webp', 0.80);
+  });
+}
+
+/* --------------------------------------------------------------------------
    Главный класс модального редактора FloorplanImporterModal
    -------------------------------------------------------------------------- */
 
@@ -1199,13 +1677,20 @@ export class FloorplanImporterModal {
     this.rulerUnit = 'm'; // 'm' | 'mm'
     this.roomHeight = 3.1;
     this.screenWallIndex = 0;
+    this.selectedWallIndex = 0;
+    this.selectedPhotoTarget = 'wall'; // 'wall' | 'ceiling'
+    this.wallMeta = []; // [{ materialId, photoTextureId, photoMeta }, ...]
+    this.ceilingPhotoTextureId = null;
+    this.ceilingPhotoMeta = null;
+    this.ceilingPhotoSeeThrough = true;
 
     // Вершины в экранных мировых метрах (x = глубина/вертикаль, z = ширина/горизонталь)
     this.vertices = [];
     this.selectedIndices = new Set();
     this.selectedVertex = -1;
     this.hoverVertex = -1;
-    this.hoverEdge = -1;
+    this.hoverEdge = -1; // индекс середины ребра '+'
+    this.hoverWallEdge = -1; // индекс сегмента стены под курсором
     this.draggingVertex = -1;
     this.dragStartWorld = null;
     this.dragStartVertices = null;
@@ -1220,6 +1705,31 @@ export class FloorplanImporterModal {
     this.seedPointImg = null;
     this.lastMaskPreview = null;
 
+    // Состояние встроенного редактора обрезки и перспективного выпрямления
+    this._crop = {
+      open: false,
+      targetType: 'wall', // 'wall' | 'ceiling'
+      wallIndex: 0,
+      mode: 'quad', // 'rect' | 'quad'
+      rawImg: null,
+      rawObjectUrl: null,
+      srcCanvas: null,
+      rotationDeg: 0,
+      flipX: false,
+      brightness: 1.0,
+      quad: [
+        { x: 0.08, y: 0.08 },
+        { x: 0.92, y: 0.08 },
+        { x: 0.92, y: 0.92 },
+        { x: 0.08, y: 0.92 }
+      ],
+      draggingCorner: -1,
+      hoverCorner: -1,
+      drawRect: { x: 0, y: 0, w: 1, h: 1 }
+    };
+    this._cropAbortController = null;
+    this._previewTimer = null;
+
     // История Undo (минимум 20, используем 30 состояний)
     this.undoStack = [];
     this._noticeTimer = null;
@@ -1230,10 +1740,13 @@ export class FloorplanImporterModal {
     this.cam = { x: 0, y: 0, pxPerMeter: 72 };
 
     this._buildDOM();
+    this._buildCropDOM();
     this._bindStaticEvents();
+    this._bindCropEvents();
     this.loadTemplate('lShape', { recordUndo: false });
     this._updateScaleUI();
     this._updateSelectionUI();
+    this._updateWallPhotoUI();
   }
 
   _buildDOM() {
@@ -1249,13 +1762,16 @@ export class FloorplanImporterModal {
         <header class="fp-modal-header">
           <div class="fp-modal-title-wrap">
             <h2 id="fpModalTitle">Импорт плана помещения и редактор N стен</h2>
-            <p>Загрузите чертёж (PNG/JPG/WebP или Ctrl+V), задайте масштаб 1:N или откалибруйте линейкой, отредактируйте вершины</p>
+            <p>Загрузите чертёж (PNG/JPG/WebP или Ctrl+V), задайте масштаб 1:N, кликните по стене для загрузки её фото</p>
           </div>
           <div class="fp-header-tools">
             <label class="fp-btn fp-btn--accent" for="fpFileInput">
               <input type="file" id="fpFileInput" accept="image/*" hidden>
               Загрузить схему
             </label>
+            <button type="button" class="fp-btn" id="fpExportJsonBtn" title="Сохранить проект и вырезанные фото стен в .json на ПК">💾 Проект (.json)</button>
+            <button type="button" class="fp-btn" id="fpImportJsonBtn" title="Загрузить проект с фото (.json) с ПК">📂 Загрузить (.json)</button>
+            <input type="file" id="fpImportJsonInput" accept=".json,application/json" hidden>
             <button type="button" class="fp-btn" id="fpFitViewBtn">По центру</button>
             <button type="button" class="fp-btn" id="fpCloseBtn" aria-label="Закрыть редактор">✕ Закрыть</button>
           </div>
@@ -1266,7 +1782,7 @@ export class FloorplanImporterModal {
             <div class="fp-canvas-toolbar">
               <div class="fp-toolbar-left">
                 <div class="fp-tool-group" role="toolbar" aria-label="Инструменты 2D-редактора">
-                  <button type="button" class="fp-tool-btn is-active" data-fp-tool="edit" title="Рамка выделения, перетаскивание группы, клик по + на стене добавляет угол">✦ Редактор углов</button>
+                  <button type="button" class="fp-tool-btn is-active" data-fp-tool="edit" title="Рамка выделения, клик по стене выбирает её для фото, + добавляет угол">✦ Редактор углов</button>
                   <button type="button" class="fp-tool-btn" data-fp-tool="seed" title="Кликните внутри комнаты на загруженной картинке для авто-захвата стен">⌖ Точка внутри</button>
                   <button type="button" class="fp-tool-btn" data-fp-tool="ruler" title="Укажите 2 точки на чертеже для калибровки масштаба">📏 Линейка</button>
                   <button type="button" class="fp-tool-btn" data-fp-tool="screen" title="Кликните по стене, на которой расположен экран / L-C-R">🎬 Экран</button>
@@ -1366,7 +1882,6 @@ export class FloorplanImporterModal {
                 <button type="button" class="fp-mini-pill" data-fp-scale-n="200">1:200</button>
               </div>
 
-              <!-- Подраздел DPI -->
               <div class="fp-scale-pane" id="fpScaleDpiPane">
                 <div class="fp-scale-input-row">
                   <label for="fpDpiInput">DPI:</label>
@@ -1381,7 +1896,6 @@ export class FloorplanImporterModal {
                 <div class="fp-meta-note" id="fpDpiMetaInfo">DPI по умолчанию: 96 (загрузите PNG/JPG для авточтения)</div>
               </div>
 
-              <!-- Подраздел Лист A4-A1 -->
               <div class="fp-scale-pane" id="fpScaleSheetPane" hidden>
                 <div class="fp-sheet-presets" role="group" aria-label="Формат листа чертежа">
                   <button type="button" class="fp-mini-pill is-active" data-fp-sheet="A4">A4</button>
@@ -1398,7 +1912,6 @@ export class FloorplanImporterModal {
                 <div class="fp-meta-note" id="fpSheetMetaInfo">Лист A4 (297 мм) • загрузка картинки подставит ширину в px</div>
               </div>
 
-              <!-- Подраздел Линейка -->
               <div class="fp-scale-pane" id="fpScaleRulerPane" hidden>
                 <div class="fp-meta-note" id="fpRulerSummaryInfo">Укажите 2 точки инструментом «Линейка» на чертеже для вычисления масштаба.</div>
                 <div class="fp-row">
@@ -1441,12 +1954,44 @@ export class FloorplanImporterModal {
               </div>
               <div class="fp-status-pill is-ok" id="fpValidBadge">Контур валиден • Стена экрана #1</div>
             </div>
+
+            <div class="fp-card" id="fpWallPhotoCard">
+              <div class="fp-card-title">
+                <span>5. Фото-текстуры стен и потолка</span>
+                <span id="fpSelectedWallBadge" style="color: var(--accent-primary, #22d3ee);">Стена #1</span>
+              </div>
+              <button type="button" class="fp-wall-pill" id="fpSelectCeilingBtn" style="width:100%;" aria-pressed="false">
+                <span>💡 Потолок (люстры и светильники)</span>
+                <span class="fp-wall-pill-badge" id="fpCeilingPhotoBadge">—</span>
+              </button>
+              <div class="fp-wall-list" id="fpWallSelectorList" role="listbox" aria-label="Выбор стены для фото-текстуры"></div>
+              <div class="fp-photo-dropzone" id="fpWallPhotoDropzone">
+                <div class="fp-meta-note" id="fpWallPhotoDims">Длина × Высота: 0.00 × 3.10 м</div>
+                <div class="fp-photo-preview-wrap" id="fpWallPhotoPreviewWrap">
+                  <div class="fp-photo-empty" id="fpWallPhotoEmpty">Фото не загружено — выберите файл с ПК или перетащите сюда</div>
+                  <img id="fpWallPhotoPreviewImg" alt="Превью текстуры поверхности" hidden>
+                </div>
+                <div class="fp-photo-actions">
+                  <label class="fp-btn fp-btn--accent" for="fpWallPhotoInput" style="cursor:pointer;">
+                    <input type="file" id="fpWallPhotoInput" accept="image/*" hidden>
+                    📷 Загрузить
+                  </label>
+                  <button type="button" class="fp-btn" id="fpEditWallPhotoBtn" disabled>✂ Обрезать</button>
+                  <button type="button" class="fp-btn fp-tool-btn--danger" id="fpDeleteWallPhotoBtn" disabled>✕ Удалить</button>
+                </div>
+                <label class="fp-check-row" id="fpCeilingSeeThroughRow" style="display:none;">
+                  <span>Просвечивать потолок сверху (ориентир по люстрам)</span>
+                  <input type="checkbox" id="fpCeilingSeeThroughCheck" checked>
+                </label>
+                <div class="fp-meta-note">Текстуры хранятся только в памяти сессии (RAM). Для переноса используйте «Проект (.json)».</div>
+              </div>
+            </div>
           </aside>
         </div>
 
         <footer class="fp-modal-footer">
           <div class="fp-help-hint">
-            Совет: ЛКМ на пустом месте — рамка выделения (Shift добавляет); Shift/Ctrl+клик — выбор точек; Del — удалить; Ctrl+Z — отмена; Пробел/Alt+ЛКМ или СКМ — панорама.
+            Совет: клик по линии стены — выбор стены для фото; ЛКМ на пустом месте — рамка выделения; Del — удалить вершины; Ctrl+Z — отмена; СКМ/Пробел — панорама.
           </div>
           <div style="display: flex; gap: 0.5rem;">
             <button type="button" class="fp-btn" id="fpCancelBtn">Отмена</button>
@@ -1461,6 +2006,83 @@ export class FloorplanImporterModal {
     this.canvas = wrap.querySelector('#fpEditorCanvas');
     this.ctx = this.canvas.getContext('2d');
     this.stage = wrap.querySelector('#fpCanvasStage');
+  }
+
+  _buildCropDOM() {
+    const crop = document.createElement('div');
+    crop.className = 'fp-crop-backdrop';
+    crop.setAttribute('role', 'dialog');
+    crop.setAttribute('aria-modal', 'true');
+    crop.setAttribute('aria-labelledby', 'fpCropTitle');
+    crop.innerHTML = `
+      <div class="fp-crop-shell">
+        <header class="fp-modal-header">
+          <div class="fp-modal-title-wrap">
+            <h2 id="fpCropTitle">Обрезка и выпрямление фото стены</h2>
+            <p id="fpCropSubTitle">Подтяните 4 угла к границам стены — перспектива выпрямится под точные пропорции в 3D</p>
+          </div>
+          <div class="fp-header-tools">
+            <label class="fp-btn fp-btn--accent" for="fpCropFileInput">
+              <input type="file" id="fpCropFileInput" accept="image/*" hidden>
+              Заменить фото
+            </label>
+            <button type="button" class="fp-btn" id="fpCropCloseBtn" aria-label="Закрыть редактор фото">✕ Закрыть</button>
+          </div>
+        </header>
+
+        <div class="fp-crop-body">
+          <div class="fp-crop-stage" id="fpCropStage">
+            <canvas class="fp-crop-canvas" id="fpCropCanvas"></canvas>
+          </div>
+
+          <aside class="fp-crop-sidebar">
+            <div class="fp-card">
+              <div class="fp-card-title"><span>Режим рамки</span></div>
+              <div class="fp-seg-group" style="grid-template-columns: repeat(2, minmax(0, 1fr));" role="tablist">
+                <button type="button" class="fp-seg-btn" data-fp-crop-mode="rect" role="tab">Прямоугольник</button>
+                <button type="button" class="fp-seg-btn is-active" data-fp-crop-mode="quad" role="tab">Перспектива (4 угла)</button>
+              </div>
+              <div class="fp-row">
+                <button type="button" class="fp-btn" id="fpCropRot90Btn">↻ Поворот 90°</button>
+                <button type="button" class="fp-btn" id="fpCropFlipXBtn">⇄ Отразить X</button>
+              </div>
+              <button type="button" class="fp-btn" id="fpCropResetQuadBtn">Сбросить углы</button>
+            </div>
+
+            <div class="fp-card">
+              <div class="fp-card-title"><span>Яркость / Экспозиция</span><span id="fpCropBrightVal">100%</span></div>
+              <div class="fp-slider-row">
+                <input type="range" id="fpCropBrightRange" min="45" max="185" step="5" value="100">
+              </div>
+            </div>
+
+            <div class="fp-card">
+              <div class="fp-card-title">
+                <span>Превью для 3D-стены</span>
+                <span id="fpCropAspectBadge" style="color: var(--accent-primary, #22d3ee);">1.00×</span>
+              </div>
+              <div class="fp-crop-preview-box">
+                <canvas class="fp-crop-preview-canvas" id="fpCropPreviewCanvas"></canvas>
+              </div>
+              <div class="fp-meta-note" id="fpCropOutSizeNote">Итоговый размер: до 1024 px (WebP / JPEG)</div>
+            </div>
+          </aside>
+        </div>
+
+        <footer class="fp-modal-footer">
+          <div class="fp-help-hint">Поддерживается перетаскивание фото (Drag&Drop) и вставка Ctrl+V.</div>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="button" class="fp-btn" id="fpCropCancelBtn">Отмена</button>
+            <button type="button" class="fp-btn fp-btn--primary" id="fpCropApplyBtn">Применить текстуру к стене</button>
+          </div>
+        </footer>
+      </div>
+    `;
+    document.body.appendChild(crop);
+    this.cropEl = crop;
+    this.cropCanvas = crop.querySelector('#fpCropCanvas');
+    this.cropCtx = this.cropCanvas.getContext('2d');
+    this.cropPreviewCanvas = crop.querySelector('#fpCropPreviewCanvas');
   }
 
   _bindStaticEvents() {
@@ -1543,6 +2165,7 @@ export class FloorplanImporterModal {
       this.roomHeight = Number(e.target.value);
       q('#fpHeightVal').textContent = `${this.roomHeight.toFixed(2)} м`;
       this._updateStats();
+      this._updateWallPhotoUI();
     });
 
     q('#fpAutoDetectBtn').addEventListener('click', () => this.autoDetectContour());
@@ -1740,6 +2363,134 @@ export class FloorplanImporterModal {
     this.canvas.addEventListener('pointerdown', e => this._onPointerDown(e));
     this.canvas.addEventListener('wheel', e => this._onWheel(e), { passive: false });
     this.canvas.addEventListener('contextmenu', e => this._onContextMenu(e));
+
+    // События блока «5. Фото-текстуры стен и потолка»
+    q('#fpSelectCeilingBtn').addEventListener('click', () => {
+      this.selectedPhotoTarget = 'ceiling';
+      this._updateWallPhotoUI();
+      this.render();
+    });
+    q('#fpCeilingSeeThroughCheck').addEventListener('change', e => {
+      this.ceilingPhotoSeeThrough = e.target.checked;
+    });
+    q('#fpWallPhotoInput').addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0];
+      const target = this.selectedPhotoTarget === 'ceiling' ? 'ceiling' : this.selectedWallIndex;
+      if (f) this.openWallPhotoCropper(target, f);
+      e.target.value = '';
+    });
+    q('#fpEditWallPhotoBtn').addEventListener('click', () => {
+      this._reopenCurrentWallCropper();
+    });
+    q('#fpDeleteWallPhotoBtn').addEventListener('click', () => {
+      if (this.selectedPhotoTarget === 'ceiling') this._deleteCeilingPhoto();
+      else this._deleteWallPhoto(this.selectedWallIndex);
+    });
+
+    const dz = q('#fpWallPhotoDropzone');
+    dz.addEventListener('dragover', e => {
+      e.preventDefault();
+      dz.classList.add('is-dragover');
+    });
+    dz.addEventListener('dragleave', () => dz.classList.remove('is-dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('is-dragover');
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f && f.type.startsWith('image/')) {
+        const target = this.selectedPhotoTarget === 'ceiling' ? 'ceiling' : this.selectedWallIndex;
+        this.openWallPhotoCropper(target, f);
+      }
+    });
+
+    // Экспорт / Импорт проекта с фото (.json)
+    q('#fpExportJsonBtn').addEventListener('click', () => this._exportProjectJson());
+    q('#fpImportJsonBtn').addEventListener('click', () => q('#fpImportJsonInput').click());
+    q('#fpImportJsonInput').addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0];
+      if (f) this._importProjectJsonFile(f);
+      e.target.value = '';
+    });
+  }
+
+  _bindCropEvents() {
+    const q = sel => this.cropEl.querySelector(sel);
+    const stage = q('#fpCropStage');
+
+    q('#fpCropCloseBtn').addEventListener('click', () => this.closeWallPhotoCropper());
+    q('#fpCropCancelBtn').addEventListener('click', () => this.closeWallPhotoCropper());
+    q('#fpCropApplyBtn').addEventListener('click', () => this._applyWallPhotoCrop());
+
+    q('#fpCropFileInput').addEventListener('change', e => {
+      const f = e.target.files && e.target.files[0];
+      if (f) this._loadImageIntoCropper(f);
+      e.target.value = '';
+    });
+
+    stage.addEventListener('dragover', e => e.preventDefault());
+    stage.addEventListener('drop', e => {
+      e.preventDefault();
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f && f.type.startsWith('image/')) this._loadImageIntoCropper(f);
+    });
+
+    this.cropEl.querySelectorAll('[data-fp-crop-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this._crop.mode = btn.dataset.fpCropMode === 'rect' ? 'rect' : 'quad';
+        if (this._crop.mode === 'rect') {
+          const xs = this._crop.quad.map(p => p.x);
+          const ys = this._crop.quad.map(p => p.y);
+          const x0 = Math.min(...xs), x1 = Math.max(...xs);
+          const y0 = Math.min(...ys), y1 = Math.max(...ys);
+          this._crop.quad = [
+            { x: x0, y: y0 },
+            { x: x1, y: y0 },
+            { x: x1, y: y1 },
+            { x: x0, y: y1 }
+          ];
+        }
+        this._syncCropModeUI();
+        this._renderCropCanvas();
+        this._scheduleCropPreview();
+      });
+    });
+
+    q('#fpCropRot90Btn').addEventListener('click', () => {
+      if (!this._crop.rawImg) return;
+      this._crop.rotationDeg = (this._crop.rotationDeg + 90) % 360;
+      this._crop.srcCanvas = buildTransformedSourceCanvas(this._crop.rawImg, this._crop.rotationDeg, this._crop.flipX);
+      this._renderCropCanvas();
+      this._scheduleCropPreview();
+    });
+
+    q('#fpCropFlipXBtn').addEventListener('click', () => {
+      if (!this._crop.rawImg) return;
+      this._crop.flipX = !this._crop.flipX;
+      this._crop.srcCanvas = buildTransformedSourceCanvas(this._crop.rawImg, this._crop.rotationDeg, this._crop.flipX);
+      this._renderCropCanvas();
+      this._scheduleCropPreview();
+    });
+
+    q('#fpCropResetQuadBtn').addEventListener('click', () => {
+      this._crop.quad = [
+        { x: 0.04, y: 0.04 },
+        { x: 0.96, y: 0.04 },
+        { x: 0.96, y: 0.96 },
+        { x: 0.04, y: 0.96 }
+      ];
+      this._renderCropCanvas();
+      this._scheduleCropPreview();
+    });
+
+    q('#fpCropBrightRange').addEventListener('input', e => {
+      const pct = Number(e.target.value) || 100;
+      this._crop.brightness = pct / 100;
+      q('#fpCropBrightVal').textContent = `${pct}%`;
+      this._renderCropCanvas();
+      this._scheduleCropPreview();
+    });
+
+    this.cropCanvas.addEventListener('pointerdown', e => this._onCropPointerDown(e));
   }
 
   _attachOpenListeners() {
@@ -1749,7 +2500,7 @@ export class FloorplanImporterModal {
     const { signal } = ac;
 
     window.addEventListener('paste', e => {
-      if (!this.el.classList.contains('is-open')) return;
+      if (!this.el.classList.contains('is-open') || this._crop.open) return;
       const items = e.clipboardData && e.clipboardData.items;
       if (!items) return;
       for (let i = 0; i < items.length; i++) {
@@ -1762,7 +2513,7 @@ export class FloorplanImporterModal {
     }, { signal });
 
     window.addEventListener('keydown', e => {
-      if (!this.el.classList.contains('is-open')) return;
+      if (!this.el.classList.contains('is-open') || this._crop.open) return;
       const inputFocused = this._isInputFocused();
 
       if (e.key === 'Escape') {
@@ -1867,6 +2618,44 @@ export class FloorplanImporterModal {
   }
 
 
+  _normalizeWallMetaList(sourceWalls, count) {
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const w = Array.isArray(sourceWalls) ? sourceWalls[i] : null;
+      out.push({
+        materialId: w && w.materialId ? String(w.materialId) : null,
+        photoTextureId: w && w.photoTextureId ? String(w.photoTextureId) : null,
+        photoMeta: w && w.photoMeta && typeof w.photoMeta === 'object' ? { ...w.photoMeta } : null
+      });
+    }
+    return out;
+  }
+
+  _getWallLengthM(idx) {
+    const n = this.vertices.length;
+    if (n < 2 || idx < 0 || idx >= n) return 1.0;
+    const a = this.vertices[idx];
+    const b = this.vertices[(idx + 1) % n];
+    return Math.max(0.25, Math.hypot(b.x - a.x, b.z - a.z));
+  }
+
+  _getCeilingSpanM() {
+    if (!Array.isArray(this.vertices) || this.vertices.length < 3) {
+      return { wM: 4.8, lM: 6.8, aspect: 4.8 / 6.8 };
+    }
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < this.vertices.length; i++) {
+      const v = this.vertices[i];
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.z < minZ) minZ = v.z;
+      if (v.z > maxZ) maxZ = v.z;
+    }
+    const wM = Math.max(0.5, maxZ - minZ);
+    const lM = Math.max(0.5, maxX - minX);
+    return { wM, lM, aspect: wM / lM };
+  }
+
   open(initialState = null) {
     if (initialState) {
       if (Number.isFinite(initialState.H)) {
@@ -1878,6 +2667,13 @@ export class FloorplanImporterModal {
       if (Array.isArray(initialState.polygon) && initialState.polygon.length >= 3) {
         this.vertices = initialState.polygon.map(p => ({ x: Number(p.x), z: Number(p.z) }));
         this.screenWallIndex = Math.max(0, Math.min(this.vertices.length - 1, initialState.screenWallIndex || 0));
+        this.wallMeta = this._normalizeWallMetaList(initialState.walls, this.vertices.length);
+        const focusWall = Number.isInteger(initialState.focusWallIndex) ? initialState.focusWallIndex : 0;
+        this.selectedWallIndex = Math.max(0, Math.min(this.vertices.length - 1, focusWall));
+        this.selectedPhotoTarget = initialState.focusTarget === 'ceiling' ? 'ceiling' : 'wall';
+        this.ceilingPhotoTextureId = initialState.ceilingPhotoTextureId ? String(initialState.ceilingPhotoTextureId) : null;
+        this.ceilingPhotoMeta = initialState.ceilingPhotoMeta && typeof initialState.ceilingPhotoMeta === 'object' ? { ...initialState.ceilingPhotoMeta } : null;
+        this.ceilingPhotoSeeThrough = initialState.ceilingPhotoSeeThrough !== false;
         this.selectedIndices.clear();
         this.selectedVertex = -1;
         this.undoStack = [];
@@ -1891,11 +2687,29 @@ export class FloorplanImporterModal {
       this._updateStats();
       this._updateScaleUI();
       this._updateSelectionUI();
+      this._updateWallPhotoUI();
       this.render();
+      if (initialState && initialState.focusTarget === 'ceiling' && initialState.openCropForCeiling) {
+        this.selectedPhotoTarget = 'ceiling';
+        this._updateWallPhotoUI();
+        if (initialState.cropFile) this.openWallPhotoCropper('ceiling', initialState.cropFile);
+        else this._reopenCurrentWallCropper();
+      } else if (initialState && Number.isInteger(initialState.openCropForWall)) {
+        const wIdx = Math.max(0, Math.min(this.vertices.length - 1, initialState.openCropForWall));
+        this.selectedPhotoTarget = 'wall';
+        this.selectedWallIndex = wIdx;
+        this._updateWallPhotoUI();
+        if (initialState.cropFile) {
+          this.openWallPhotoCropper(wIdx, initialState.cropFile);
+        } else {
+          this._reopenCurrentWallCropper();
+        }
+      }
     });
   }
 
   close() {
+    this.closeWallPhotoCropper();
     this._detachOpenListeners();
     this.panning = false;
     this.spaceDown = false;
@@ -1913,6 +2727,9 @@ export class FloorplanImporterModal {
     this.close();
     if (this.el && this.el.parentNode) {
       this.el.parentNode.removeChild(this.el);
+    }
+    if (this.cropEl && this.cropEl.parentNode) {
+      this.cropEl.parentNode.removeChild(this.cropEl);
     }
   }
 
@@ -1934,7 +2751,9 @@ export class FloorplanImporterModal {
     if (this.spaceDown || this.panning) {
       this.canvas.style.cursor = 'grab';
     } else if (this.mode === 'edit') {
-      this.canvas.style.cursor = this.hoverVertex >= 0 ? 'grab' : (this.hoverEdge >= 0 ? 'copy' : 'default');
+      this.canvas.style.cursor = this.hoverVertex >= 0
+        ? 'grab'
+        : (this.hoverEdge >= 0 ? 'copy' : (this.hoverWallEdge >= 0 ? 'pointer' : 'default'));
     } else if (this.mode === 'screen') {
       this.canvas.style.cursor = this.hoverEdge >= 0 ? 'pointer' : 'crosshair';
     } else {
@@ -1949,13 +2768,17 @@ export class FloorplanImporterModal {
     const tpl = COMPLEX_ROOM_TEMPLATES[key] || COMPLEX_ROOM_TEMPLATES.lShape;
     this.vertices = tpl.points.map(p => ({ ...p }));
     this.screenWallIndex = tpl.screenWallIndex || 0;
+    this.selectedWallIndex = 0;
+    this.wallMeta = this._normalizeWallMetaList([], this.vertices.length);
     this.selectedIndices.clear();
     this.selectedVertex = -1;
     this.hoverVertex = -1;
     this.hoverEdge = -1;
+    this.hoverWallEdge = -1;
     this._updateStats();
     this._updateScaleUI();
     this._updateSelectionUI();
+    this._updateWallPhotoUI();
     this.fitView();
     this.render();
   }
@@ -1967,6 +2790,8 @@ export class FloorplanImporterModal {
     return {
       vertices: this.vertices.map(v => ({ x: v.x, z: v.z })),
       screenWallIndex: this.screenWallIndex,
+      selectedWallIndex: this.selectedWallIndex,
+      wallMeta: this.wallMeta.map(m => ({ ...m, photoMeta: m.photoMeta ? { ...m.photoMeta } : null })),
       selectedIndices: Array.from(this.selectedIndices)
     };
   }
@@ -1989,6 +2814,8 @@ export class FloorplanImporterModal {
     const prev = this.undoStack.pop();
     this.vertices = prev.vertices.map(v => ({ x: v.x, z: v.z }));
     this.screenWallIndex = Math.max(0, Math.min(this.vertices.length - 1, prev.screenWallIndex || 0));
+    this.selectedWallIndex = Math.max(0, Math.min(this.vertices.length - 1, prev.selectedWallIndex || 0));
+    this.wallMeta = this._normalizeWallMetaList(prev.wallMeta, this.vertices.length);
     this.selectedIndices = new Set(
       (prev.selectedIndices || []).filter(i => i >= 0 && i < this.vertices.length)
     );
@@ -1997,9 +2824,11 @@ export class FloorplanImporterModal {
       : -1;
     this.hoverVertex = -1;
     this.hoverEdge = -1;
+    this.hoverWallEdge = -1;
     this._updateStats();
     this._updateScaleUI();
     this._updateSelectionUI();
+    this._updateWallPhotoUI();
     this.render();
     this._showNotice('Последнее изменение отменено (Undo)');
   }
@@ -2038,7 +2867,6 @@ export class FloorplanImporterModal {
     if (!deletedSet.has(oldScreenIdx) && oldToNew[oldScreenIdx] !== undefined) {
       return oldToNew[oldScreenIdx];
     }
-    // Если стартовая вершина стены экрана удалена — ищем ближайшую выжившую вершину перед ней
     for (let step = 1; step < oldLen; step++) {
       const candidate = (oldScreenIdx - step + oldLen) % oldLen;
       if (!deletedSet.has(candidate) && oldToNew[candidate] !== undefined) {
@@ -2062,10 +2890,12 @@ export class FloorplanImporterModal {
 
     const oldToNew = new Array(oldLen);
     const nextVertices = [];
+    const nextMeta = [];
     for (let i = 0; i < oldLen; i++) {
       if (!this.selectedIndices.has(i)) {
         oldToNew[i] = nextVertices.length;
         nextVertices.push(this.vertices[i]);
+        nextMeta.push(this.wallMeta[i] || { materialId: null, photoTextureId: null, photoMeta: null });
       }
     }
 
@@ -2075,15 +2905,24 @@ export class FloorplanImporterModal {
       this.selectedIndices,
       oldToNew
     );
+    this.selectedWallIndex = this._remapScreenWallIndexAfterDeletion(
+      oldLen,
+      this.selectedWallIndex,
+      this.selectedIndices,
+      oldToNew
+    );
     this.vertices = nextVertices;
+    this.wallMeta = nextMeta;
     this.selectedIndices.clear();
     this.selectedVertex = -1;
     this.hoverVertex = -1;
     this.hoverEdge = -1;
+    this.hoverWallEdge = -1;
 
     this._updateStats();
     this._updateScaleUI();
     this._updateSelectionUI();
+    this._updateWallPhotoUI();
     this.render();
     this._showNotice(`Удалено вершин: ${delCount}`);
   }
@@ -2099,14 +2938,18 @@ export class FloorplanImporterModal {
     const delSet = new Set([idx]);
     const oldToNew = new Array(oldLen);
     const nextVertices = [];
+    const nextMeta = [];
     for (let i = 0; i < oldLen; i++) {
       if (i !== idx) {
         oldToNew[i] = nextVertices.length;
         nextVertices.push(this.vertices[i]);
+        nextMeta.push(this.wallMeta[i] || { materialId: null, photoTextureId: null, photoMeta: null });
       }
     }
     this.screenWallIndex = this._remapScreenWallIndexAfterDeletion(oldLen, this.screenWallIndex, delSet, oldToNew);
+    this.selectedWallIndex = this._remapScreenWallIndexAfterDeletion(oldLen, this.selectedWallIndex, delSet, oldToNew);
     this.vertices = nextVertices;
+    this.wallMeta = nextMeta;
 
     const nextSelected = new Set();
     this.selectedIndices.forEach(s => {
@@ -2116,10 +2959,12 @@ export class FloorplanImporterModal {
     this.selectedVertex = nextSelected.size > 0 ? Array.from(nextSelected)[nextSelected.size - 1] : -1;
     this.hoverVertex = -1;
     this.hoverEdge = -1;
+    this.hoverWallEdge = -1;
 
     this._updateStats();
     this._updateScaleUI();
     this._updateSelectionUI();
+    this._updateWallPhotoUI();
     this.render();
   }
 
@@ -2136,10 +2981,11 @@ export class FloorplanImporterModal {
   }
 
   _recalculateScaleFromParams() {
-    const baseMpp = this._getBaseMetersPerPixel1to1();
-    const newMpp = baseMpp * Math.max(1, this.scaleDenom);
-    this._applyMetersPerPixel(newMpp, { rescaleVertices: true, preserveView: true });
-  }
+      const baseMpp = this._getBaseMetersPerPixel1to1();
+      const newMpp = baseMpp * Math.max(1, this.scaleDenom);
+      const hasImage = Boolean(this.image);
+      this._applyMetersPerPixel(newMpp, { rescaleVertices: hasImage, preserveView: hasImage });
+    }
 
   _applyMetersPerPixel(newMpp, options = {}) {
     if (!Number.isFinite(newMpp) || newMpp <= 1e-6 || newMpp >= 1.0) return;
@@ -2467,10 +3313,686 @@ export class FloorplanImporterModal {
     this.selectedVertex = -1;
     this.hoverVertex = -1;
     this.hoverEdge = -1;
+    this.wallMeta = this._normalizeWallMetaList([], this.vertices.length);
+    this.selectedWallIndex = 0;
     this._updateStats();
     this._updateScaleUI();
     this._updateSelectionUI();
+    this._updateWallPhotoUI();
     this.render();
+  }
+
+  /* ------------------------------------------------------------------------
+     Фото-текстуры стен + редактор перспективной коррекции (Canvas 2D)
+     ------------------------------------------------------------------------ */
+  _updateWallPhotoUI() {
+    const n = this.vertices.length;
+    if (n === 0) return;
+    if (this.wallMeta.length !== n) {
+      this.wallMeta = this._normalizeWallMetaList(this.wallMeta, n);
+    }
+    this.selectedWallIndex = Math.max(0, Math.min(n - 1, this.selectedWallIndex));
+
+    const q = sel => this.el.querySelector(sel);
+    const listEl = q('#fpWallSelectorList');
+    const ceilBtn = q('#fpSelectCeilingBtn');
+    const ceilBadge = q('#fpCeilingPhotoBadge');
+    const ceilSeeRow = q('#fpCeilingSeeThroughRow');
+    const ceilSeeChk = q('#fpCeilingSeeThroughCheck');
+    const badgeEl = q('#fpSelectedWallBadge');
+    const dimsEl = q('#fpWallPhotoDims');
+    const emptyEl = q('#fpWallPhotoEmpty');
+    const imgEl = q('#fpWallPhotoPreviewImg');
+    const editBtn = q('#fpEditWallPhotoBtn');
+    const delBtn = q('#fpDeleteWallPhotoBtn');
+
+    const isCeilingSel = this.selectedPhotoTarget === 'ceiling';
+    const hasCeilId = Boolean(this.ceilingPhotoTextureId);
+    const ceilEntry = hasCeilId ? WallTextureStore.getTexture(this.ceilingPhotoTextureId) : null;
+
+    if (ceilBtn && ceilBadge) {
+      ceilBtn.classList.toggle('is-selected', isCeilingSel);
+      ceilBtn.setAttribute('aria-pressed', String(isCeilingSel));
+      ceilBadge.className = `fp-wall-pill-badge ${ceilEntry ? 'has-photo' : (hasCeilId ? 'is-missing' : '')}`;
+      ceilBadge.textContent = ceilEntry ? '📷 Фото' : (hasCeilId ? 'С ПК' : '—');
+    }
+    if (ceilSeeRow) ceilSeeRow.style.display = (isCeilingSel || Boolean(ceilEntry)) ? 'flex' : 'none';
+    if (ceilSeeChk) ceilSeeChk.checked = this.ceilingPhotoSeeThrough !== false;
+
+    if (listEl) {
+      listEl.innerHTML = this.vertices.map((_, wi) => {
+        const lenM = this._getWallLengthM(wi);
+        const wm = this.wallMeta[wi];
+        const hasId = Boolean(wm && wm.photoTextureId);
+        const loaded = hasId ? WallTextureStore.getTexture(wm.photoTextureId) : null;
+        const badgeCls = loaded ? 'has-photo' : (hasId ? 'is-missing' : '');
+        const badgeTxt = loaded ? '📷 Фото' : (hasId ? 'С ПК' : '—');
+        const selCls = !isCeilingSel && wi === this.selectedWallIndex ? 'is-selected' : '';
+        return `
+          <button type="button" class="fp-wall-pill ${selCls}" data-fp-select-wall="${wi}" role="option" aria-selected="${!isCeilingSel && wi === this.selectedWallIndex}">
+            <span>#${wi + 1}${wi === this.screenWallIndex ? ' ★' : ''} · ${lenM.toFixed(2)}м</span>
+            <span class="fp-wall-pill-badge ${badgeCls}">${badgeTxt}</span>
+          </button>`;
+      }).join('');
+
+      listEl.querySelectorAll('[data-fp-select-wall]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.selectedPhotoTarget = 'wall';
+          this.selectedWallIndex = Number(btn.dataset.fpSelectWall) || 0;
+          this._updateWallPhotoUI();
+          this.render();
+        });
+      });
+    }
+
+    let hasId = false;
+    let entry = null;
+
+    if (isCeilingSel) {
+      const span = this._getCeilingSpanM();
+      hasId = hasCeilId;
+      entry = ceilEntry;
+      if (badgeEl) badgeEl.textContent = 'Потолок (люстры)';
+      if (dimsEl) dimsEl.textContent = `Габариты потолка: ${span.wM.toFixed(2)} × ${span.lM.toFixed(2)} м (верх = экран)`;
+    } else {
+      const curIdx = this.selectedWallIndex;
+      const curLen = this._getWallLengthM(curIdx);
+      const curMeta = this.wallMeta[curIdx];
+      hasId = Boolean(curMeta && curMeta.photoTextureId);
+      entry = hasId ? WallTextureStore.getTexture(curMeta.photoTextureId) : null;
+      if (badgeEl) badgeEl.textContent = `Стена #${curIdx + 1}${curIdx === this.screenWallIndex ? ' (Экран)' : ''}`;
+      if (dimsEl) dimsEl.textContent = `Габариты стены: ${curLen.toFixed(2)} м × ${this.roomHeight.toFixed(2)} м`;
+    }
+
+    if (entry && entry.objectUrl) {
+      if (imgEl) {
+        imgEl.src = entry.objectUrl;
+        imgEl.hidden = false;
+      }
+      if (emptyEl) emptyEl.hidden = true;
+      if (editBtn) editBtn.disabled = false;
+      if (delBtn) delBtn.disabled = false;
+    } else {
+      if (imgEl) {
+        imgEl.removeAttribute('src');
+        imgEl.hidden = true;
+      }
+      if (emptyEl) {
+        emptyEl.hidden = false;
+        emptyEl.classList.toggle('is-missing', hasId);
+        emptyEl.textContent = hasId
+          ? 'Фото не загружено в текущую сессию — нажмите «Загрузить» с ПК или перетащите сюда'
+          : (isCeilingSel
+            ? 'Загрузите фото или план потолка с люстрами/светильниками (верх фото = стена экрана)'
+            : 'Фото не загружено — выберите файл с ПК или перетащите сюда');
+      }
+      if (editBtn) editBtn.disabled = true;
+      if (delBtn) delBtn.disabled = !hasId;
+    }
+  }
+
+  _deleteCeilingPhoto() {
+    if (this.ceilingPhotoTextureId) {
+      WallTextureStore.deleteTexture(this.ceilingPhotoTextureId);
+    }
+    this.ceilingPhotoTextureId = null;
+    this.ceilingPhotoMeta = null;
+    this._updateWallPhotoUI();
+    this.render();
+    this._showNotice('Фото потолка удалено');
+  }
+
+  _deleteWallPhoto(wallIdx) {
+    const wm = this.wallMeta[wallIdx];
+    if (!wm) return;
+    if (wm.photoTextureId) {
+      WallTextureStore.deleteTexture(wm.photoTextureId);
+    }
+    wm.photoTextureId = null;
+    wm.photoMeta = null;
+    this._updateWallPhotoUI();
+    this.render();
+    this._showNotice(`Фото стены #${wallIdx + 1} удалено`);
+  }
+
+  _reopenCurrentWallCropper() {
+    if (this.selectedPhotoTarget === 'ceiling') {
+      const entry = this.ceilingPhotoTextureId ? WallTextureStore.getTexture(this.ceilingPhotoTextureId) : null;
+      if (!entry || !entry.blob) {
+        this.el.querySelector('#fpWallPhotoInput')?.click();
+        return;
+      }
+      this.openWallPhotoCropper('ceiling', entry.blob);
+      return;
+    }
+    const wm = this.wallMeta[this.selectedWallIndex];
+    const entry = wm && wm.photoTextureId ? WallTextureStore.getTexture(wm.photoTextureId) : null;
+    if (!entry || !entry.blob) {
+      this.el.querySelector('#fpWallPhotoInput')?.click();
+      return;
+    }
+    this.openWallPhotoCropper(this.selectedWallIndex, entry.blob);
+  }
+
+  openWallPhotoCropper(target, fileOrBlob = null) {
+    const isCeiling = target === 'ceiling';
+    this._crop.targetType = isCeiling ? 'ceiling' : 'wall';
+    this._crop.wallIndex = isCeiling ? 0 : Math.max(0, Math.min(this.vertices.length - 1, Number(target) || 0));
+    this._crop.open = true;
+    this._crop.mode = 'quad';
+    this._crop.rotationDeg = 0;
+    this._crop.flipX = false;
+    this._crop.brightness = 1.0;
+    this._crop.quad = [
+      { x: 0.06, y: 0.06 },
+      { x: 0.94, y: 0.06 },
+      { x: 0.94, y: 0.94 },
+      { x: 0.06, y: 0.94 }
+    ];
+    this._crop.draggingCorner = -1;
+    this._crop.hoverCorner = -1;
+
+    const q = sel => this.cropEl.querySelector(sel);
+    if (isCeiling) {
+      const span = this._getCeilingSpanM();
+      q('#fpCropTitle').textContent = 'Обрезка фото потолка (люстры и светильники)';
+      q('#fpCropSubTitle').textContent = `Пропорции потолка: ${span.wM.toFixed(2)} × ${span.lM.toFixed(2)} м (верх фото = фронт/экран, аспект ${span.aspect.toFixed(2)}:1)`;
+      q('#fpCropAspectBadge').textContent = `${span.aspect.toFixed(2)} : 1`;
+      q('#fpCropApplyBtn').textContent = 'Применить текстуру к потолку';
+    } else {
+      const lenM = this._getWallLengthM(this._crop.wallIndex);
+      const aspect = lenM / Math.max(1.5, this.roomHeight);
+      q('#fpCropTitle').textContent = `Обрезка фото для Стены #${this._crop.wallIndex + 1}`;
+      q('#fpCropSubTitle').textContent = `Пропорции стены: ${lenM.toFixed(2)} × ${this.roomHeight.toFixed(2)} м (аспект ${aspect.toFixed(2)}:1)`;
+      q('#fpCropAspectBadge').textContent = `${aspect.toFixed(2)} : 1`;
+      q('#fpCropApplyBtn').textContent = 'Применить текстуру к стене';
+    }
+    q('#fpCropBrightRange').value = '100';
+    q('#fpCropBrightVal').textContent = '100%';
+    this._syncCropModeUI();
+
+    this.cropEl.classList.add('is-open');
+    this._attachCropListeners();
+    requestAnimationFrame(() => {
+      this._resizeCropCanvas();
+      if (fileOrBlob) {
+        this._loadImageIntoCropper(fileOrBlob);
+      } else {
+        this._renderCropCanvas();
+      }
+    });
+  }
+
+  closeWallPhotoCropper() {
+    this._crop.open = false;
+    this._crop.draggingCorner = -1;
+    clearTimeout(this._previewTimer);
+    if (this._cropAbortController) {
+      this._cropAbortController.abort();
+      this._cropAbortController = null;
+    }
+    if (this._crop.rawObjectUrl) {
+      try { URL.revokeObjectURL(this._crop.rawObjectUrl); } catch (_) {}
+      this._crop.rawObjectUrl = null;
+    }
+    this._crop.rawImg = null;
+    this._crop.srcCanvas = null;
+    if (this.cropEl) this.cropEl.classList.remove('is-open');
+  }
+
+  _attachCropListeners() {
+    if (this._cropAbortController) this._cropAbortController.abort();
+    const ac = new AbortController();
+    this._cropAbortController = ac;
+    const { signal } = ac;
+
+    window.addEventListener('pointermove', e => this._onCropPointerMove(e), { signal });
+    window.addEventListener('pointerup', () => this._onCropPointerUp(), { signal });
+    window.addEventListener('resize', () => {
+      if (this._crop.open) this._resizeCropCanvas();
+    }, { signal });
+    window.addEventListener('paste', e => {
+      if (!this._crop.open) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) this._loadImageIntoCropper(blob);
+          break;
+        }
+      }
+    }, { signal });
+    window.addEventListener('keydown', e => {
+      if (this._crop.open && e.key === 'Escape') {
+        e.stopPropagation();
+        this.closeWallPhotoCropper();
+      }
+    }, { signal, capture: true });
+  }
+
+  _syncCropModeUI() {
+    this.cropEl.querySelectorAll('[data-fp-crop-mode]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.fpCropMode === this._crop.mode);
+    });
+  }
+
+  _loadImageIntoCropper(fileOrBlob) {
+    if (!fileOrBlob) return;
+    if (this._crop.rawObjectUrl) {
+      try { URL.revokeObjectURL(this._crop.rawObjectUrl); } catch (_) {}
+    }
+    const objUrl = URL.createObjectURL(fileOrBlob);
+    this._crop.rawObjectUrl = objUrl;
+    const img = new Image();
+    img.onload = () => {
+      this._crop.rawImg = img;
+      this._crop.rotationDeg = 0;
+      this._crop.flipX = false;
+      this._crop.srcCanvas = buildTransformedSourceCanvas(img, 0, false, 1800);
+      this._crop.quad = [
+        { x: 0.05, y: 0.05 },
+        { x: 0.95, y: 0.05 },
+        { x: 0.95, y: 0.95 },
+        { x: 0.05, y: 0.95 }
+      ];
+      // Освобождаем временный ObjectURL исходника, изображение уже отрисовано в srcCanvas
+      if (this._crop.rawObjectUrl === objUrl) {
+        try { URL.revokeObjectURL(objUrl); } catch (_) {}
+        this._crop.rawObjectUrl = null;
+      }
+      this._renderCropCanvas();
+      this._scheduleCropPreview();
+    };
+    img.onerror = () => {
+      if (this._crop.rawObjectUrl === objUrl) {
+        try { URL.revokeObjectURL(objUrl); } catch (_) {}
+        this._crop.rawObjectUrl = null;
+      }
+      this._showNotice('Не удалось загрузить изображение стены', 'danger');
+    };
+    img.src = objUrl;
+  }
+
+  _resizeCropCanvas() {
+    const stage = this.cropEl.querySelector('#fpCropStage');
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.cropCanvas.width = Math.max(260, Math.round(rect.width * dpr));
+    this.cropCanvas.height = Math.max(220, Math.round(rect.height * dpr));
+    this.cropCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this._renderCropCanvas();
+  }
+
+  _renderCropCanvas() {
+    const ctx = this.cropCtx;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = this.cropCanvas.width / dpr;
+    const ch = this.cropCanvas.height / dpr;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+
+    ctx.clearRect(0, 0, cw, ch);
+    const src = this._crop.srcCanvas;
+    if (!src) {
+      ctx.font = '600 14px Manrope, sans-serif';
+      ctx.fillStyle = isLight ? '#475569' : '#94a3b8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Загрузите фото стены или перетащите сюда', cw * 0.5, ch * 0.5);
+      return;
+    }
+
+    const pad = 26;
+    const availW = Math.max(60, cw - pad * 2);
+    const availH = Math.max(60, ch - pad * 2);
+    const sc = Math.min(availW / src.width, availH / src.height);
+    const dw = src.width * sc;
+    const dh = src.height * sc;
+    const dx = (cw - dw) * 0.5;
+    const dy = (ch - dh) * 0.5;
+    this._crop.drawRect = { x: dx, y: dy, w: dw, h: dh };
+
+    ctx.save();
+    ctx.filter = `brightness(${this._crop.brightness.toFixed(2)})`;
+    ctx.drawImage(src, dx, dy, dw, dh);
+    ctx.restore();
+
+    const pts = this._crop.quad.map(p => ({ x: dx + p.x * dw, y: dy + p.y * dh }));
+
+    // Затемнение области вне выбранного четырёхугольника
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 8, 18, 0.58)';
+    ctx.beginPath();
+    ctx.rect(dx, dy, dw, dh);
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 3; i >= 0; i--) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    // Вспомогательная проективная сетка 3×3 внутри четырёхугольника
+    const H = computeHomographyMatrix(pts);
+    if (H) {
+      const evalH = (u, v) => {
+        const w = H[6] * u + H[7] * v + H[8];
+        return { x: (H[0] * u + H[1] * v + H[2]) / w, y: (H[3] * u + H[4] * v + H[5]) / w };
+      };
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 1;
+      [1 / 3, 2 / 3].forEach(t => {
+        const h0 = evalH(0, t), h1 = evalH(1, t);
+        ctx.beginPath(); ctx.moveTo(h0.x, h0.y); ctx.lineTo(h1.x, h1.y); ctx.stroke();
+        const v0 = evalH(t, 0), v1 = evalH(t, 1);
+        ctx.beginPath(); ctx.moveTo(v0.x, v0.y); ctx.lineTo(v1.x, v1.y); ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    // Контур 4-угольника
+    ctx.strokeStyle = isLight ? '#0284c7' : '#22d3ee';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Угловые маркеры TL, TR, BR, BL
+    const labels = ['TL', 'TR', 'BR', 'BL'];
+    pts.forEach((p, idx) => {
+      const isActive = idx === this._crop.draggingCorner || idx === this._crop.hoverCorner;
+      ctx.fillStyle = isActive ? '#f59e0b' : (isLight ? '#0284c7' : '#22d3ee');
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, isActive ? 9 : 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 10px Manrope, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(labels[idx], p.x, p.y - 16);
+    });
+  }
+
+  _onCropPointerDown(e) {
+    if (!this._crop.srcCanvas || e.button !== 0) return;
+    const rect = this.cropCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const dr = this._crop.drawRect;
+    let best = -1;
+    let bestD = 22;
+    this._crop.quad.forEach((p, idx) => {
+      const px = dr.x + p.x * dr.w;
+      const py = dr.y + p.y * dr.h;
+      const d = Math.hypot(px - sx, py - sy);
+      if (d < bestD) {
+        bestD = d;
+        best = idx;
+      }
+    });
+    if (best >= 0) {
+      this._crop.draggingCorner = best;
+      this._renderCropCanvas();
+    }
+  }
+
+  _onCropPointerMove(e) {
+    if (!this._crop.open || !this._crop.srcCanvas) return;
+    const rect = this.cropCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const dr = this._crop.drawRect;
+
+    if (this._crop.draggingCorner < 0) {
+      let hv = -1;
+      this._crop.quad.forEach((p, idx) => {
+        const px = dr.x + p.x * dr.w;
+        const py = dr.y + p.y * dr.h;
+        if (Math.hypot(px - sx, py - sy) < 20) hv = idx;
+      });
+      if (hv !== this._crop.hoverCorner) {
+        this._crop.hoverCorner = hv;
+        this.cropCanvas.style.cursor = hv >= 0 ? 'grab' : 'crosshair';
+        this._renderCropCanvas();
+      }
+      return;
+    }
+
+    const nx = Math.max(0, Math.min(1, (sx - dr.x) / Math.max(1, dr.w)));
+    const ny = Math.max(0, Math.min(1, (sy - dr.y) / Math.max(1, dr.h)));
+    const idx = this._crop.draggingCorner;
+    const q = this._crop.quad.map(p => ({ ...p }));
+
+    if (this._crop.mode === 'rect') {
+      const opp = (idx + 2) % 4;
+      const minGap = 0.04;
+      let cx = nx, cy = ny;
+      if (idx === 0 || idx === 3) cx = Math.min(cx, q[opp].x - minGap);
+      else cx = Math.max(cx, q[opp].x + minGap);
+      if (idx === 0 || idx === 1) cy = Math.min(cy, q[opp].y - minGap);
+      else cy = Math.max(cy, q[opp].y + minGap);
+
+      q[idx].x = cx; q[idx].y = cy;
+      if (idx === 0) { q[3].x = cx; q[1].y = cy; }
+      else if (idx === 1) { q[2].x = cx; q[0].y = cy; }
+      else if (idx === 2) { q[1].x = cx; q[3].y = cy; }
+      else { q[0].x = cx; q[2].y = cy; }
+      this._crop.quad = q;
+    } else {
+      q[idx] = { x: nx, y: ny };
+      if (isConvexQuad(q)) {
+        this._crop.quad = q;
+      }
+    }
+
+    this._renderCropCanvas();
+    this._scheduleCropPreview();
+  }
+
+  _onCropPointerUp() {
+    if (this._crop.draggingCorner >= 0) {
+      this._crop.draggingCorner = -1;
+      this._renderCropCanvas();
+      this._scheduleCropPreview(true);
+    }
+  }
+
+  _getActiveCropAspect() {
+    if (this._crop.targetType === 'ceiling') {
+      return this._getCeilingSpanM().aspect;
+    }
+    const lenM = this._getWallLengthM(this._crop.wallIndex);
+    return lenM / Math.max(1.5, this.roomHeight);
+  }
+
+  _scheduleCropPreview(immediate = false) {
+    clearTimeout(this._previewTimer);
+    if (!this._crop.srcCanvas) return;
+    const run = () => {
+      if (!this._crop.srcCanvas) return;
+      const aspect = this._getActiveCropAspect();
+      const prevCanvas = warpWallPhotoToCanvas(this._crop.srcCanvas, this._crop.quad, aspect, this._crop.brightness, 280);
+      const pCtx = this.cropPreviewCanvas.getContext('2d');
+      this.cropPreviewCanvas.width = prevCanvas.width;
+      this.cropPreviewCanvas.height = prevCanvas.height;
+      pCtx.clearRect(0, 0, prevCanvas.width, prevCanvas.height);
+      pCtx.drawImage(prevCanvas, 0, 0);
+
+      const safeAspect = Math.max(0.25, Math.min(6.0, aspect));
+      const outW = safeAspect >= 1 ? 1024 : Math.max(64, Math.round(1024 * safeAspect));
+      const outH = safeAspect >= 1 ? Math.max(64, Math.round(1024 / safeAspect)) : 1024;
+      const noteEl = this.cropEl.querySelector('#fpCropOutSizeNote');
+      if (noteEl) noteEl.textContent = `Итоговый размер: ${outW} × ${outH} px (WebP / JPEG)`;
+    };
+    if (immediate) run();
+    else this._previewTimer = setTimeout(run, 45);
+  }
+
+  async _applyWallPhotoCrop() {
+    if (!this._crop.srcCanvas) {
+      this.closeWallPhotoCropper();
+      return;
+    }
+    const isCeiling = this._crop.targetType === 'ceiling';
+    const wallIdx = this._crop.wallIndex;
+    const aspect = this._getActiveCropAspect();
+    const finalCanvas = warpWallPhotoToCanvas(this._crop.srcCanvas, this._crop.quad, aspect, this._crop.brightness, 1024);
+    const blob = await canvasToOptimizedBlob(finalCanvas);
+    if (!blob) {
+      this._showNotice('Не удалось сжать текстуру', 'danger');
+      return;
+    }
+
+    const meta = {
+      width: finalCanvas.width,
+      height: finalCanvas.height,
+      brightness: Number(this._crop.brightness.toFixed(2)),
+      rotationDeg: this._crop.rotationDeg,
+      flipX: this._crop.flipX,
+      aspect: Number(aspect.toFixed(3))
+    };
+
+    if (isCeiling) {
+      const texId = this.ceilingPhotoTextureId || `ctex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      WallTextureStore.saveTexture(texId, blob, meta);
+      this.ceilingPhotoTextureId = texId;
+      this.ceilingPhotoMeta = meta;
+      this.selectedPhotoTarget = 'ceiling';
+      this.closeWallPhotoCropper();
+      this._updateWallPhotoUI();
+      this.render();
+      this._showNotice(`Фото потолка (${Math.round(blob.size / 1024)} КБ) применено`);
+      return;
+    }
+
+    if (this.wallMeta.length !== this.vertices.length) {
+      this.wallMeta = this._normalizeWallMetaList(this.wallMeta, this.vertices.length);
+    }
+    const wm = this.wallMeta[wallIdx] || { materialId: null, photoTextureId: null, photoMeta: null };
+    const texId = wm.photoTextureId || `wtex_${Date.now()}_${wallIdx}_${Math.random().toString(36).slice(2, 6)}`;
+
+    WallTextureStore.saveTexture(texId, blob, meta);
+    wm.photoTextureId = texId;
+    wm.photoMeta = meta;
+    this.wallMeta[wallIdx] = wm;
+    this.selectedPhotoTarget = 'wall';
+
+    this.closeWallPhotoCropper();
+    this._updateWallPhotoUI();
+    this.render();
+    this._showNotice(`Фото-текстура для Стены #${wallIdx + 1} (${Math.round(blob.size / 1024)} КБ) применена`);
+  }
+
+  async _exportProjectJson() {
+    try {
+      const val = this._updateStats();
+      if (!val.valid) {
+        this._showNotice('Нельзя сохранить: контур помещения невалиден', 'danger');
+        return;
+      }
+      const wallTextures = {};
+      for (let i = 0; i < this.wallMeta.length; i++) {
+        const texId = this.wallMeta[i]?.photoTextureId;
+        if (!texId) continue;
+        const entry = WallTextureStore.getTexture(texId);
+        if (entry && entry.blob) {
+          const dataUrl = await WallTextureStore.blobToDataUrl(entry.blob);
+          wallTextures[texId] = { dataUrl, meta: entry.meta || {} };
+        }
+      }
+      if (this.ceilingPhotoTextureId) {
+        const cEntry = WallTextureStore.getTexture(this.ceilingPhotoTextureId);
+        if (cEntry && cEntry.blob) {
+          wallTextures[this.ceilingPhotoTextureId] = {
+            dataUrl: await WallTextureStore.blobToDataUrl(cEntry.blob),
+            meta: cEntry.meta || {}
+          };
+        }
+      }
+      const projectName = typeof window !== 'undefined' && typeof window.getAcousticProjectName === 'function'
+        ? window.getAcousticProjectName()
+        : `Проект ${this.vertices.length} стен`;
+      const bundle = {
+        format: 'ACOUSTIC_LAB_PROJECT_PHOTOS_V1',
+        projectName,
+        exportedAt: new Date().toISOString(),
+        floorplan: {
+          polygon: this.vertices.map(v => ({ x: v.x, z: v.z })),
+          screenWallIndex: this.screenWallIndex,
+          H: Number(this.roomHeight.toFixed(2)),
+          walls: this.wallMeta.map(m => ({ ...m })),
+          ceilingPhotoTextureId: this.ceilingPhotoTextureId || null,
+          ceilingPhotoMeta: this.ceilingPhotoMeta ? { ...this.ceilingPhotoMeta } : null,
+          ceilingPhotoSeeThrough: this.ceilingPhotoSeeThrough !== false
+        },
+        wallTextures
+      };
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (typeof window !== 'undefined' && typeof window.getAcousticProjectFilename === 'function')
+        ? window.getAcousticProjectFilename('json')
+        : `acoustic-room-photos-${this.vertices.length}walls.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this._showNotice(`Проект с фото сохранён в ${a.download}`);
+    } catch (err) {
+      console.error('Ошибка экспорта .json:', err);
+      this._showNotice('Не удалось сохранить проект (.json)', 'danger');
+    }
+  }
+
+  async _importProjectJsonFile(file) {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const textures = parsed.wallTextures && typeof parsed.wallTextures === 'object' ? parsed.wallTextures : {};
+      for (const [texId, texObj] of Object.entries(textures)) {
+        if (texObj && typeof texObj.dataUrl === 'string' && texObj.dataUrl.startsWith('data:image/')) {
+          const blob = await WallTextureStore.dataUrlToBlob(texObj.dataUrl);
+          WallTextureStore.saveTexture(texId, blob, texObj.meta || {});
+        }
+      }
+      const fp = parsed.floorplan || (parsed.atmosState ? parsed.atmosState : null);
+      if (!fp || !Array.isArray(fp.polygon) || fp.polygon.length < 3) {
+        throw new Error('В файле не найден контур помещения');
+      }
+      this._pushUndo();
+      this.vertices = fp.polygon.map(p => ({ x: Number(p.x), z: Number(p.z) }));
+      this.screenWallIndex = Math.max(0, Math.min(this.vertices.length - 1, fp.screenWallIndex || 0));
+      if (Number.isFinite(Number(fp.H))) {
+        this.roomHeight = Number(fp.H);
+        const hr = this.el.querySelector('#fpHeightRange');
+        if (hr) hr.value = String(this.roomHeight);
+        const hv = this.el.querySelector('#fpHeightVal');
+        if (hv) hv.textContent = `${this.roomHeight.toFixed(2)} м`;
+      }
+      this.wallMeta = this._normalizeWallMetaList(fp.walls, this.vertices.length);
+      this.ceilingPhotoTextureId = fp.ceilingPhotoTextureId ? String(fp.ceilingPhotoTextureId) : null;
+      this.ceilingPhotoMeta = fp.ceilingPhotoMeta && typeof fp.ceilingPhotoMeta === 'object' ? { ...fp.ceilingPhotoMeta } : null;
+      this.ceilingPhotoSeeThrough = fp.ceilingPhotoSeeThrough !== false;
+      this.selectedPhotoTarget = 'wall';
+      this.selectedWallIndex = 0;
+      this.selectedIndices.clear();
+      this.selectedVertex = -1;
+      this._updateStats();
+      this._updateScaleUI();
+      this._updateSelectionUI();
+      this._updateWallPhotoUI();
+      this.fitView();
+      this.render();
+      this._showNotice(`Загружен проект из ${file.name}`);
+    } catch (err) {
+      console.error('Ошибка импорта .json:', err);
+      this._showNotice('Не удалось загрузить файл проекта (.json)', 'danger');
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -2661,7 +4183,9 @@ export class FloorplanImporterModal {
         z: Number(((a.z + b.z) * 0.5).toFixed(3))
       };
       this.vertices.splice(midIdx + 1, 0, newPt);
+      this.wallMeta.splice(midIdx + 1, 0, { materialId: null, photoTextureId: null, photoMeta: null });
       if (this.screenWallIndex > midIdx) this.screenWallIndex++;
+      if (this.selectedWallIndex > midIdx) this.selectedWallIndex++;
       this.selectedIndices.clear();
       this.selectedIndices.add(midIdx + 1);
       this.selectedVertex = midIdx + 1;
@@ -2673,6 +4197,17 @@ export class FloorplanImporterModal {
       this._updateStats();
       this._updateScaleUI();
       this._updateSelectionUI();
+      this._updateWallPhotoUI();
+      this.render();
+      return;
+    }
+
+    // Клик по сегменту стены -> выбор стены для фото-текстуры
+    const edgeHit = this._hitTestEdge(sx, sy, 11);
+    if (edgeHit >= 0) {
+      this.selectedPhotoTarget = 'wall';
+      this.selectedWallIndex = edgeHit;
+      this._updateWallPhotoUI();
       this.render();
       return;
     }
@@ -2756,6 +4291,7 @@ export class FloorplanImporterModal {
 
       this._updateStats();
       this._updateScaleUI();
+      this._updateWallPhotoUI();
       this.render();
       return;
     }
@@ -2764,9 +4300,11 @@ export class FloorplanImporterModal {
     if (this.mode === 'edit') {
       const hv = this._hitTestVertex(sx, sy, 12);
       const he = hv >= 0 ? -1 : this._hitTestEdgeMidpoint(sx, sy, 13);
-      if (hv !== this.hoverVertex || he !== this.hoverEdge) {
+      const hw = (hv >= 0 || he >= 0) ? -1 : this._hitTestEdge(sx, sy, 11);
+      if (hv !== this.hoverVertex || he !== this.hoverEdge || hw !== this.hoverWallEdge) {
         this.hoverVertex = hv;
         this.hoverEdge = he;
+        this.hoverWallEdge = hw;
         this._syncCursor();
         this.render();
       }
@@ -2774,6 +4312,7 @@ export class FloorplanImporterModal {
       const he = this._hitTestEdge(sx, sy, 14);
       if (he !== this.hoverEdge) {
         this.hoverEdge = he;
+        this.hoverWallEdge = -1;
         this._syncCursor();
         this.render();
       }
@@ -2958,12 +4497,29 @@ export class FloorplanImporterModal {
         const sa = scrPts[i];
         const sb = scrPts[(i + 1) % n];
         const isScreen = i === this.screenWallIndex;
-        const isHoverWall = this.mode === 'screen' && i === this.hoverEdge;
+        const isSelectedWall = i === this.selectedWallIndex;
+        const isHoverWall = (this.mode === 'screen' && i === this.hoverEdge) || (this.mode === 'edit' && i === this.hoverWallEdge);
+        const wm = this.wallMeta[i];
+        const hasLoadedPhoto = Boolean(wm && wm.photoTextureId && WallTextureStore.getTexture(wm.photoTextureId));
 
-        ctx.strokeStyle = isScreen
-          ? (isLight ? '#059669' : '#10b981')
-          : (isHoverWall ? '#f59e0b' : (isLight ? '#0284c7' : '#22d3ee'));
-        ctx.lineWidth = isScreen ? 4 : 2.5;
+        if (isSelectedWall) {
+          ctx.save();
+          ctx.strokeStyle = isLight ? 'rgba(217, 119, 6, 0.34)' : 'rgba(245, 158, 11, 0.38)';
+          ctx.lineWidth = 9;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sa.sx, sa.sy);
+          ctx.lineTo(sb.sx, sb.sy);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.strokeStyle = isSelectedWall
+          ? '#f59e0b'
+          : (isScreen
+            ? (isLight ? '#059669' : '#10b981')
+            : (isHoverWall ? '#fbbf24' : (isLight ? '#0284c7' : '#22d3ee')));
+        ctx.lineWidth = (isScreen || isSelectedWall) ? 4 : 2.5;
         ctx.beginPath();
         ctx.moveTo(sa.sx, sa.sy);
         ctx.lineTo(sb.sx, sb.sy);
@@ -2973,7 +4529,8 @@ export class FloorplanImporterModal {
         const midX = (sa.sx + sb.sx) * 0.5;
         const midY = (sa.sy + sb.sy) * 0.5;
         const lenM = Math.hypot(b.x - a.x, b.z - a.z);
-        const label = this.unitMode === 'mm' ? `${Math.round(lenM * 1000)} мм` : `${lenM.toFixed(2)} м`;
+        const baseLenTxt = this.unitMode === 'mm' ? `${Math.round(lenM * 1000)} мм` : `${lenM.toFixed(2)} м`;
+        const label = `#${i + 1}: ${baseLenTxt}${hasLoadedPhoto ? ' 📷' : ''}`;
 
         if (isScreen) {
           const dx = b.x - a.x;
@@ -3116,19 +4673,29 @@ export class FloorplanImporterModal {
     }));
 
     let screenIdx = this.screenWallIndex;
+    let outMeta = this._normalizeWallMetaList(this.wallMeta, centered.length);
     if (signedAreaXZ(centered) < 0) {
       const n = centered.length;
       const reversed = [];
+      const reversedMeta = [];
       for (let i = n - 1; i >= 0; i--) reversed.push(centered[i]);
-      const newA = n - 1 - ((screenIdx + 1) % n);
+      for (let i = 0; i < n; i++) {
+        const oldIdx = n - 1 - ((i + 1) % n);
+        reversedMeta.push(outMeta[oldIdx] || { materialId: null, photoTextureId: null, photoMeta: null });
+      }
+      screenIdx = n - 1 - ((screenIdx + 1) % n);
       centered = reversed;
-      screenIdx = newA;
+      outMeta = reversedMeta;
     }
 
     const payload = {
       roomShapeMode: 'polygon',
       polygon: centered,
       screenWallIndex: screenIdx,
+      walls: outMeta,
+      ceilingPhotoTextureId: this.ceilingPhotoTextureId || null,
+      ceilingPhotoMeta: this.ceilingPhotoMeta ? { ...this.ceilingPhotoMeta } : null,
+      ceilingPhotoSeeThrough: this.ceilingPhotoSeeThrough !== false,
       H: Number(this.roomHeight.toFixed(2)),
       L: Number((maxX - minX).toFixed(2)),
       W: Number((maxZ - minZ).toFixed(2))
@@ -3154,7 +4721,8 @@ if (typeof window !== 'undefined') {
   window.RoomFloorplanImporter = {
     FloorplanImporterModal,
     openFloorplanImporter,
-    COMPLEX_ROOM_TEMPLATES
+    COMPLEX_ROOM_TEMPLATES,
+    WallTextureStore
   };
   window.dispatchEvent(new CustomEvent('room-floorplan-importer:ready'));
 }

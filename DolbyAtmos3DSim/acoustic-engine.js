@@ -161,7 +161,8 @@ function getPolygonBounds(poly) {
   return { minX, maxX, minZ, maxZ, L: Math.max(1, maxX - minX), W: Math.max(1, maxZ - minZ) };
 }
 
-function buildWallsFromPolygon(poly, prevWalls = [], defaultMaterial = 'drywall', screenWallIndex = 0) {
+function buildWallsFromPolygon(poly, prevWalls = [], defaultMaterial = 'drywall', screenWallIndex = 0, options = {}) {
+  const preserveMaterial = options.preserveMaterial !== false;
   const n = poly.length;
   const legacyNames = n === 4 ? ['front', 'right', 'rear', 'left'] : null;
   const walls = [];
@@ -175,7 +176,9 @@ function buildWallsFromPolygon(poly, prevWalls = [], defaultMaterial = 'drywall'
     // При ориентации polygonSignedAreaXZ >= 0 внутренняя нормаль всегда (dz/L, -dx/L)
     const normal = { x: dz / length, z: -dx / length };
     const prev = prevWalls && prevWalls[i];
-    const matId = (prev && WALL_MATERIALS[prev.materialId]) ? prev.materialId : defaultMaterial;
+    const matId = (preserveMaterial && prev && WALL_MATERIALS[prev.materialId]) ? prev.materialId : defaultMaterial;
+    const photoTextureId = (prev && prev.photoTextureId) ? String(prev.photoTextureId) : null;
+    const photoMeta = (prev && prev.photoMeta && typeof prev.photoMeta === 'object') ? { ...prev.photoMeta } : null;
     walls.push({
       id: `wall_${i}`,
       index: i,
@@ -188,6 +191,8 @@ function buildWallsFromPolygon(poly, prevWalls = [], defaultMaterial = 'drywall'
       tangent,
       normal,
       materialId: matId,
+      photoTextureId,
+      photoMeta,
       isScreenWall: i === screenWallIndex
     });
   }
@@ -346,7 +351,7 @@ function getActiveRoomGeometry(cfg) {
   const isPoly = cfg && cfg.roomShapeMode === 'polygon' && Array.isArray(cfg.polygon) && cfg.polygon.length >= 3;
   const poly = isPoly ? normalizePolygonOrientation(cfg.polygon) : rectToPolygon(cfg.L || 6.8, cfg.W || 4.8);
   const screenWallIndex = Math.max(0, Math.min(poly.length - 1, Number(cfg?.screenWallIndex) || 0));
-  const walls = buildWallsFromPolygon(poly, isPoly ? cfg?.walls : [], cfg?.wallBase || 'drywall', screenWallIndex);
+  const walls = buildWallsFromPolygon(poly, cfg?.walls || [], cfg?.wallBase || 'drywall', screenWallIndex);
   const bounds = getPolygonBounds(poly);
   const areaFloor = Math.abs(polygonSignedAreaXZ(poly));
   const perimeter = walls.reduce((s, w) => s + w.length, 0);
@@ -375,6 +380,13 @@ function migrateRoomState(raw) {
       ? (nLen - 1 - ((rawScrIdx + 1) % nLen))
       : rawScrIdx;
     next.screenWallIndex = Math.max(0, Math.min(nLen - 1, mappedScr));
+    if (wasNegArea && rawCount === nLen && Array.isArray(next.walls) && next.walls.length === nLen) {
+      const remappedWalls = [];
+      for (let i = 0; i < nLen; i++) {
+        remappedWalls.push(next.walls[nLen - 1 - ((i + 1) % nLen)]);
+      }
+      next.walls = remappedWalls;
+    }
   }
   next.walls = buildWallsFromPolygon(next.polygon, next.walls, next.wallBase || 'drywall', next.screenWallIndex);
 
@@ -392,6 +404,9 @@ function migrateRoomState(raw) {
       return { ...op, wallIndex: wIdx, offset };
     });
   }
+  next.ceilingPhotoTextureId = raw.ceilingPhotoTextureId ? String(raw.ceilingPhotoTextureId) : null;
+  next.ceilingPhotoMeta = (raw.ceilingPhotoMeta && typeof raw.ceilingPhotoMeta === 'object') ? { ...raw.ceilingPhotoMeta } : null;
+  next.ceilingPhotoSeeThrough = raw.ceilingPhotoSeeThrough !== false;
   return next;
 }
 
@@ -416,6 +431,9 @@ const state = {
   ...PRESETS.atmos714,
   polygon: rectToPolygon(PRESETS.atmos714.L, PRESETS.atmos714.W),
   walls: buildWallsFromPolygon(rectToPolygon(PRESETS.atmos714.L, PRESETS.atmos714.W), [], PRESETS.atmos714.wallBase, 0),
+  ceilingPhotoTextureId: null,
+  ceilingPhotoMeta: null,
+  ceilingPhotoSeeThrough: true,
   openings: JSON.parse(JSON.stringify(PRESETS.atmos714.openings)),
   activePreset: 'atmos714',
   compareRaw: false,
@@ -428,8 +446,11 @@ const state = {
   },
   panelPriority: 'walls',
   autoThickness: true,
+  panelColorDefaults: { wall: null, cloud: null, basstrap: null, diffuser: null },
   panelOverrides: {},
+  manualPanels: [],
   selectedPanelId: null,
+  selectedReflectionId: null,
   catalogSelections: {
     corner_trap: 'ct_vpr_superchunk_1200',
     wall_absorber: 'wa_acoustic_fabric_100',
@@ -443,7 +464,7 @@ const state = {
   interactionMode: 'orbit',
   atmosObjectActive: true,
   selectedNodeId: 'MLP',
-  layers: { rays: true, allRays: false, cones: true, modes: true, panels: true },
+  layers: { rays: true, allRays: false, cones: true, modes: true, panels: true, wallPhotos: true },
   mlp: { x: 0.85, y: 1.15, z: 0.0 },
   speakers: {},
   simResult: null,
@@ -555,7 +576,7 @@ function clampNodeToRoom(pt, role, L, W, H, poly = null) {
     z = Math.max(-W / 2 + m, Math.min(W / 2 - m, safeZ));
   }
   let y = safeY;
-  if (role === 'sub') y = -H / 2 + 0.28;
+  if (role === 'sub') y = Math.max(-H / 2 + 0.24, Math.min(H / 2 - 0.24, y));
   else y = Math.max(-H / 2 + 0.45, Math.min(H / 2 - 0.08, y));
   return { x, y, z };
 }
@@ -866,13 +887,15 @@ function findBestVisibleMlpInPolygon(cfg, geom) {
       const idealFront = Math.min(localDepth - 0.75, Math.max(1.6, localDepth * 0.62));
       const pastCornerPen = Math.max(0, dFront - (sectionDepth - 0.45)) * 28.0;
 
+      const outOfScrSpan = Math.max(0, Math.abs(uAlong) - scrWall.length * 0.42);
       const score =
         (visAll ? 300 : 0) +
         sideVis * 45 +
         (dWall >= 0.70 ? 60 : 0) -
         Math.abs(dFront - idealFront) * 14.0 -
         pastCornerPen -
-        Math.abs(uAlong) * 10.0 +
+        Math.abs(uAlong) * 24.0 -
+        outOfScrSpan * 180.0 +
         Math.min(symSpace, 2.2) * 8.0 +
         Math.min(rayBack, 2.0) * 5.0;
 
@@ -1169,12 +1192,13 @@ function finalizePanelModelsAndOverrides(panels, cfg) {
       recThick = needDeepWall ? 100 : 50;
 
       if (autoThick) {
+        const isDiyWall = Boolean(baseWall && (baseWall.id.includes('diy') || baseWall.brand?.includes('DIY')));
         if (needDeepWall) {
           autoModelId = (baseWall && baseWall.dimensionsMm.depth >= 95)
             ? baseWall.id
-            : (baseWall?.brand?.includes('DIY') ? 'wa_diy_rockwool_100' : 'wa_acoustic_fabric_100');
+            : (isDiyWall ? 'wa_diy_rockwool_100' : 'wa_acoustic_fabric_100');
         } else {
-          autoModelId = (baseWall && baseWall.dimensionsMm.depth <= 75)
+          autoModelId = (baseWall && (baseWall.dimensionsMm.depth <= 75 || isDiyWall))
             ? baseWall.id
             : 'wa_acoustic_fabric_50';
         }
@@ -1183,10 +1207,16 @@ function finalizePanelModelsAndOverrides(panels, cfg) {
       }
     }
 
+    if (p.isManual && p.forcedModelId) {
+      autoModelId = p.forcedModelId;
+      const fm = resolveModelById(autoModelId);
+      if (fm?.dimensionsMm?.depth) recThick = fm.dimensionsMm.depth;
+    }
+
     p.recommendedThicknessMm = recThick;
     p.autoModelId = autoModelId;
 
-    // 4. Применение ручного переопределения пользователя (panelOverrides)
+    // 4. Применение ручного переопределения пользователя (panelOverrides, цвет RAL, фото-принт)
     const ov = overrides[finalId];
     if (ov && ov.hidden) {
       p.hidden = true;
@@ -1195,23 +1225,44 @@ function finalizePanelModelsAndOverrides(panels, cfg) {
     const chosenId = (ov && ov.modelId) ? ov.modelId : autoModelId;
     const chosenModel = resolveModelById(chosenId) || resolveModelById(autoModelId);
     p.modelId = chosenModel ? chosenModel.id : chosenId;
-    p.isOverridden = Boolean(ov && ov.modelId && ov.modelId !== autoModelId);
+
+    const catColorKey = p.kind === 'cloud'
+      ? 'cloud'
+      : (p.kind === 'basstrap' ? 'basstrap' : (p.kind === 'diffuser' ? 'diffuser' : 'wall'));
+    const defCol = (cfg.panelColorDefaults || state?.panelColorDefaults || {})[catColorKey] || null;
+
+    p.customColorHex = (ov && ov.customColorHex) || p.customColorHex || (defCol && defCol.hex) || null;
+    p.customColorName = (ov && ov.customColorName) || p.customColorName || (defCol && defCol.name) || null;
+    p.edgeColorHex = (ov && ov.edgeColorHex) || p.edgeColorHex || (defCol && defCol.edgeHex) || null;
+    p.edgeColorName = (ov && ov.edgeColorName) || p.edgeColorName || (defCol && defCol.edgeName) || null;
+    p.printTextureId = (ov && ov.printTextureId) || p.printTextureId || null;
+    p.printMeta = (ov && ov.printMeta && typeof ov.printMeta === 'object') ? { ...ov.printMeta } : (p.printMeta || null);
+    p.isOverridden = Boolean(
+      p.isManual ||
+      (ov && ((ov.modelId && ov.modelId !== autoModelId) || ov.customColorHex || ov.edgeColorHex || ov.printTextureId))
+    );
 
     if (chosenModel) {
       p.modelName = chosenModel.name;
       p.thicknessMm = Number(ov?.customThicknessMm) || chosenModel.dimensionsMm?.depth || recThick;
+      p.airGapMm = Number(chosenModel.airGapMm) || 0;
       p.renderStyle = chosenModel.renderStyle || (p.kind === 'diffuser' ? 'qrd' : (p.kind === 'cloud' ? 'cloud' : (p.kind === 'basstrap' ? 'trap' : 'fabric')));
       p.qrdOrder = chosenModel.qrdOrder;
       p.alpha = catApi.alphaToArray(chosenModel.alpha);
 
-      // Поддержка кросс-замены на 3D-сцене (например, стеновая панель <-> диффузор)
-      if (ov && ov.modelId) {
-        if (chosenModel.category === 'diffuser' && p.kind !== 'diffuser') {
+      // Поддержка кросс-замены на 3D-сцене (например, стеновая панель <-> большой/малый диффузор)
+      if ((ov && ov.modelId) || p.isManual) {
+        const targetW = Math.max(0.24, (chosenModel.dimensionsMm?.width || 600) / 1000);
+        const targetH = Math.max(0.24, (chosenModel.dimensionsMm?.height || 600) / 1000);
+        if (chosenModel.category === 'diffuser') {
           p.kind = 'diffuser';
           p.matType = 'diffuser';
-          if (p.wall !== 'ceiling') {
-            p.w = Math.min(p.w, 0.60);
-            p.h = Math.min(p.h, 0.60);
+          if (p.wall === 'ceiling') {
+            p.w = targetW;
+            p.h = targetH;
+          } else if (p.zoneRole !== 'rear_qrd' || targetH <= 0.65) {
+            p.w = targetW;
+            p.h = Math.min(targetH, Math.max(0.4, H - 0.16));
           }
         } else if (chosenModel.category === 'wall_absorber' && p.kind === 'diffuser' && p.wall !== 'ceiling') {
           p.kind = 'wall';
@@ -1222,8 +1273,40 @@ function finalizePanelModelsAndOverrides(panels, cfg) {
       const fbProd = p.kind === 'cloud' ? ACOUSTIC_PRODUCTS.cloud : (p.kind === 'basstrap' ? ACOUSTIC_PRODUCTS.basstrap : (p.kind === 'diffuser' ? ACOUSTIC_PRODUCTS.diffuser : ACOUSTIC_PRODUCTS[wallType]));
       p.modelName = fbProd.name;
       p.thicknessMm = recThick;
+      p.airGapMm = 0;
       p.renderStyle = p.kind === 'diffuser' ? 'qrd' : (p.kind === 'cloud' ? 'cloud' : (p.kind === 'basstrap' ? 'trap' : 'fabric'));
       p.alpha = fbProd.alpha;
+    }
+  });
+
+  return panels;
+}
+
+function syncAutoPanelModelsAfterCollision(panels, cfg) {
+  const catApi = typeof window !== 'undefined' ? window.AcousticCatalog : null;
+  if (!catApi || typeof catApi.getModelById !== 'function') return panels;
+  const overrides = cfg.panelOverrides || state?.panelOverrides || {};
+
+  panels.forEach(p => {
+    if (p.hidden || p.isManual) return;
+    const ov = overrides[p.panelId];
+    if (ov && ov.modelId) return;
+
+    if (p.kind === 'cloud') {
+      const area = p.w * p.h;
+      const minSide = Math.min(p.w, p.h);
+      const maxSide = Math.max(p.w, p.h);
+      // Если авто-облако сжалось до компактного (~1200×600 / 600×1200) и не задано глубокое 100 мм — переключаем на штатную компактную модель из каталога
+      if (area <= 0.88 && minSide <= 0.72 && maxSide >= 0.88 && (p.thicknessMm || 60) <= 75) {
+        const compactModel = catApi.getModelById('cc_echoton_cloud_1200x600');
+        if (compactModel) {
+          p.modelId = compactModel.id;
+          p.modelName = compactModel.name;
+          p.thicknessMm = compactModel.dimensionsMm?.depth || 60;
+          p.alpha = catApi.alphaToArray(compactModel.alpha);
+          p.autoModelId = compactModel.id;
+        }
+      }
     }
   });
 
@@ -1235,6 +1318,429 @@ const WALL_TYPE_TO_MODEL_FALLBACK = {
   perforated: 'wa_mdf_perforated_45',
   pet: 'wa_pet_felt_24'
 };
+
+function resolveManualPanelPlacement(spec, cfg, geom = getActiveRoomGeometry(cfg), openings = normalizeOpenings(cfg), existingPanels = []) {
+  const catApi = typeof window !== 'undefined' ? window.AcousticCatalog : null;
+  const model = catApi?.getModelById?.(spec.modelId) || null;
+  const dims = model?.dimensionsMm || {};
+  const isDiffuser = model?.category === 'diffuser';
+  const surfaceType = spec.surfaceType === 'ceiling' ? 'ceiling' : 'wall';
+  const H = cfg.H || 3.1;
+  const prioMode = cfg.panelPriority || state.panelPriority || 'walls';
+  const sizePrefs = cfg.allowedPanelSizes || state.allowedPanelSizes || {};
+  const spkMap = cfg.speakers || state.speakers || {};
+  const spkEntries = Object.values(spkMap);
+  const heightSpks = spkEntries.filter(s => DOLBY_SPECS[s.id]?.role === 'height');
+  const baffleOff = cfg.baffleWall ? 0.17 : 0;
+
+  let w = Number(spec.w) || Math.max(0.25, (Number(dims.width) || 600) / 1000);
+  let h = Number(spec.h) || Math.max(0.25, (Number(dims.height) || (surfaceType === 'ceiling' || isDiffuser ? 600 : 1200)) / 1000);
+  let shifted = false;
+
+  if (surfaceType === 'ceiling') {
+    const rawX = Number.isFinite(Number(spec.x)) ? Number(spec.x) : (Array.isArray(spec.center) ? Number(spec.center[0]) : 0);
+    const rawZ = Number.isFinite(Number(spec.z)) ? Number(spec.z) : (Array.isArray(spec.center) ? Number(spec.center[2]) : 0);
+    const wallPad = prioMode === 'ceiling' ? 0.06 : 0.18;
+
+    const isCeilingBlocked = (cx, cz, cw, ch) => {
+      const hw = cw * 0.5, hh = ch * 0.5;
+      if (geom.isPoly) {
+        const pts = [
+          [cx - hw - wallPad, cz - hh - wallPad], [cx + hw + wallPad, cz - hh - wallPad],
+          [cx + hw + wallPad, cz + hh + wallPad], [cx - hw - wallPad, cz + hh + wallPad],
+          [cx, cz - hh - wallPad], [cx, cz + hh + wallPad],
+          [cx - hw - wallPad, cz], [cx + hw + wallPad, cz],
+          [cx, cz]
+        ];
+        for (let k = 0; k < pts.length; k++) {
+          if (!pointInPolygonXZ(pts[k][0], pts[k][1], geom.poly)) return true;
+        }
+      } else {
+        const minX = -cfg.L * 0.5 + baffleOff + hw + wallPad;
+        const maxX =  cfg.L * 0.5 - hw - wallPad;
+        const minZ = -cfg.W * 0.5 + hh + wallPad;
+        const maxZ =  cfg.W * 0.5 - hh - wallPad;
+        if (minX > maxX || minZ > maxZ || cx < minX || cx > maxX || cz < minZ || cz > maxZ) return true;
+      }
+
+      // Запретная зона потолочных АС Atmos (минимум 0.45 м)
+      for (let i = 0; i < heightSpks.length; i++) {
+        const hs = heightSpks[i];
+        const dx = Math.max(0, Math.abs(hs.x - cx) - hw);
+        const dz = Math.max(0, Math.abs(hs.z - cz) - hh);
+        if (Math.hypot(dx, dz) < 0.45) return true;
+      }
+
+      // Коллизии с НЧ-ловушками и уже стоящими панелями
+      for (let i = 0; i < existingPanels.length; i++) {
+        const p = existingPanels[i];
+        if (!p || p.panelId === spec.id) continue;
+        if (p.wall === 'ceiling') {
+          if (Math.abs(p.center[0] - cx) < (p.w + cw) * 0.5 + 0.018 && Math.abs(p.center[2] - cz) < (p.h + ch) * 0.5 + 0.018) {
+            return true;
+          }
+        } else if (p.kind === 'basstrap' && p.center[1] + p.h * 0.5 > H * 0.5 - 0.30) {
+          if (Math.hypot(p.center[0] - cx, p.center[2] - cz) < Math.hypot(hw, hh) + 0.38) return true;
+        }
+      }
+      return false;
+    };
+
+    const tiers = [[{ cw: w, ch: h }]];
+    if (!isDiffuser && w >= 0.9 && h >= 0.9 && sizePrefs.cloudCompact !== false) {
+      tiers.push([{ cw: 1.20, ch: 0.60 }, { cw: 0.60, ch: 1.20 }]);
+      tiers.push([{ cw: 0.60, ch: 0.60 }]);
+    }
+
+    let picked = null;
+    for (let t = 0; t < tiers.length && !picked; t++) {
+      let bestCovering = null;
+      let bestNearby = null;
+      tiers[t].forEach(({ cw, ch }) => {
+        const hw = cw * 0.5, hh = ch * 0.5;
+        const cands = [[rawX, rawZ]];
+        [0.16, 0.32, 0.48, 0.64, 0.80, 1.00, 1.25].forEach(d => {
+          cands.push(
+            [rawX, rawZ + d], [rawX, rawZ - d], [rawX + d, rawZ], [rawX - d, rawZ],
+            [rawX + d * 0.7, rawZ + d * 0.7], [rawX + d * 0.7, rawZ - d * 0.7],
+            [rawX - d * 0.7, rawZ + d * 0.7], [rawX - d * 0.7, rawZ - d * 0.7]
+          );
+        });
+        heightSpks.forEach(hs => {
+          const offX = hw + 0.46, offZ = hh + 0.46;
+          [hs.x - offX, hs.x + offX].forEach(nx => cands.push([nx, rawZ]));
+          [hs.z - offZ, hs.z + offZ].forEach(nz => cands.push([rawX, nz]));
+        });
+
+        cands.forEach(([nx, nz]) => {
+          if (isCeilingBlocked(nx, nz, cw, ch)) return;
+          const dShift = Math.hypot(nx - rawX, nz - rawZ);
+          const covers = Math.abs(nx - rawX) <= hw + 0.04 && Math.abs(nz - rawZ) <= hh + 0.04;
+          const item = { x: nx, z: nz, cw, ch, d: dShift };
+          if (covers) {
+            if (!bestCovering || dShift < bestCovering.d) bestCovering = item;
+          } else {
+            if (!bestNearby || dShift < bestNearby.d) bestNearby = item;
+          }
+        });
+      });
+      picked = bestCovering || bestNearby;
+    }
+
+    if (!picked) {
+      return {
+        blocked: true,
+        reason: 'Недостаточно места на потолке: мешают каналы Dolby Atmos или соседние облака'
+      };
+    }
+
+    if (picked.d > 0.02 || Math.abs(picked.cw - w) > 0.02 || Math.abs(picked.ch - h) > 0.02) {
+      shifted = true;
+    }
+    let modelIdOverride = null;
+    if (!isDiffuser && Math.abs(picked.cw * picked.ch - 0.72) < 0.06 && (model?.dimensionsMm?.depth || 60) <= 75) {
+      modelIdOverride = 'cc_echoton_cloud_1200x600';
+    }
+
+    return {
+      blocked: false,
+      surfaceType: 'ceiling',
+      wall: 'ceiling',
+      wallIndex: -1,
+      x: Number(picked.x.toFixed(4)),
+      z: Number(picked.z.toFixed(4)),
+      w: Number(picked.cw.toFixed(4)),
+      h: Number(picked.ch.toFixed(4)),
+      center: [Number(picked.x.toFixed(4)), Number((H * 0.5 - 0.18).toFixed(4)), Number(picked.z.toFixed(4))],
+      uVec: [1, 0, 0],
+      vVec: [0, 0, 1],
+      normal: [0, -1, 0],
+      kind: isDiffuser ? 'diffuser' : 'cloud',
+      matType: isDiffuser ? 'diffuser' : 'cloud',
+      modelIdOverride,
+      shifted
+    };
+  }
+
+  const walls = geom.walls;
+  let wIdx = Number.isInteger(spec.wallIndex) ? spec.wallIndex : -1;
+  if (wIdx < 0 || wIdx >= walls.length) {
+    wIdx = walls.findIndex(item => item.legacyWall === spec.wall || item.id === spec.wall);
+  }
+  if (wIdx < 0 || wIdx >= walls.length) wIdx = 0;
+  const wObj = walls[wIdx];
+
+  if (wObj.index === geom.screenWallIndex && cfg.baffleWall) {
+    return {
+      blocked: true,
+      reason: 'На фронтальной стене Baffle Wall акустические панели не устанавливаются'
+    };
+  }
+
+  if (wObj.length < w + 0.08) {
+    w = Math.max(0.24, Number((wObj.length - 0.08).toFixed(3)));
+    shifted = true;
+  }
+  if (H < h + 0.08) {
+    h = Math.max(0.24, Number((H - 0.08).toFixed(3)));
+    shifted = true;
+  }
+
+  let minU = -wObj.length * 0.5 + w * 0.5 + 0.03;
+  let maxU =  wObj.length * 0.5 - w * 0.5 - 0.03;
+  if (baffleOff > 0) {
+    const nW = walls.length;
+    if (wObj.index === (geom.screenWallIndex + 1) % nW) minU += baffleOff;
+    if (wObj.index === (geom.screenWallIndex - 1 + nW) % nW) maxU -= baffleOff;
+  }
+  const minV = -H * 0.5 + h * 0.5 + 0.03;
+  const maxV =  H * 0.5 - h * 0.5 - 0.03;
+  if (minU > maxU || minV > maxV) {
+    return { blocked: true, reason: 'Панель не помещается на выбранную стену' };
+  }
+
+  const rawU = Number.isFinite(Number(spec.u)) ? Number(spec.u) : 0;
+  const rawV = Number.isFinite(Number(spec.v)) ? Number(spec.v) : 0;
+  let u = Math.max(minU, Math.min(maxU, rawU));
+  let v = Math.max(minV, Math.min(maxV, rawV));
+  if (Math.hypot(u - rawU, v - rawV) > 0.02) shifted = true;
+
+  const { scrW, scrH, scrY, isTv } = getScreenDimensions(cfg);
+  const isTransparentScr = Boolean(cfg.atScreen && !isTv);
+  const mlpObj = cfg.mlp || state.mlp;
+  const scrWall = walls[geom.screenWallIndex] || walls[0];
+  const mlpAlong = (mlpObj.x - scrWall.mid.x) * scrWall.tangent.x + (mlpObj.z - scrWall.mid.z) * scrWall.tangent.z;
+  const maxScrOff = Math.max(0, scrWall.length * 0.5 - 0.25 - scrW * 0.5);
+  const scrU = Math.max(-maxScrOff, Math.min(maxScrOff, mlpAlong));
+
+  const hasObstacleAt = (candU, candV) => {
+    if (candU < minU - 1e-4 || candU > maxU + 1e-4 || candV < minV - 1e-4 || candV > maxV + 1e-4) return true;
+    if (wObj.index === geom.screenWallIndex && !isTransparentScr) {
+      if (Math.abs(candU - scrU) < (scrW + w) * 0.5 + 0.03 && Math.abs(candV - scrY) < (scrH + h) * 0.5 + 0.03) return true;
+    }
+    for (let i = 0; i < openings.length; i++) {
+      const op = openings[i];
+      if (op.wallIndex !== wObj.index && op.wall !== wObj.legacyWall) continue;
+      if (Math.abs(op.u - candU) < (op.width + w) * 0.5 + 0.04 && Math.abs(op.v - candV) < (op.height + h) * 0.5 + 0.04) {
+        return true;
+      }
+    }
+    // Запретная зона настенных/напольных АС и сабвуферов
+    const hw = w * 0.5, hh = h * 0.5;
+    for (let i = 0; i < spkEntries.length; i++) {
+      const s = spkEntries[i];
+      const spkSpec = DOLBY_SPECS[s.id];
+      if (!spkSpec || spkSpec.role === 'height') continue;
+      const dPerp = (s.x - wObj.p0.x) * wObj.normal.x + (s.z - wObj.p0.z) * wObj.normal.z;
+      if (dPerp < -0.05 || dPerp >= 0.35) continue;
+      const su = (s.x - wObj.mid.x) * wObj.tangent.x + (s.z - wObj.mid.z) * wObj.tangent.z;
+      const dx = Math.max(0, Math.abs(su - candU) - hw);
+      const dy = Math.max(0, Math.abs(s.y - candV) - hh);
+      const clearance = spkSpec.role === 'sub' ? 0.36 : 0.30;
+      if (Math.hypot(dx, dy) < clearance) return true;
+    }
+
+    // Коллизии с угловыми НЧ-ловушками и другими панелями на стене
+    const cx = wObj.mid.x + wObj.tangent.x * candU;
+    const cz = wObj.mid.z + wObj.tangent.z * candU;
+    const segA = { x: cx - wObj.tangent.x * hw, z: cz - wObj.tangent.z * hw };
+    const segB = { x: cx + wObj.tangent.x * hw, z: cz + wObj.tangent.z * hw };
+
+    for (let i = 0; i < existingPanels.length; i++) {
+      const p = existingPanels[i];
+      if (!p || p.panelId === spec.id) continue;
+      if (p.kind === 'basstrap') {
+        if (Math.abs(candV - p.center[1]) >= hh + p.h * 0.5 + 0.018) continue;
+        if (closestPointOnSegmentXZ(p.center[0], p.center[2], segA, segB).dist < 0.38) return true;
+      } else if (p.wallIndex === wObj.index || p.wall === wObj.legacyWall) {
+        const pu = (p.center[0] - wObj.mid.x) * wObj.tangent.x + (p.center[2] - wObj.mid.z) * wObj.tangent.z;
+        if (Math.abs(pu - candU) < (p.w + w) * 0.5 + 0.018 && Math.abs(p.center[1] - candV) < (p.h + h) * 0.5 + 0.018) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  if (hasObstacleAt(u, v)) {
+    let bestCover = null;
+    let bestAny = null;
+    for (let cu = minU; cu <= maxU + 1e-4; cu += 0.14) {
+      for (let dv = -1.2; dv <= 1.2; dv += 0.14) {
+        const cv = Math.max(minV, Math.min(maxV, v + dv));
+        if (hasObstacleAt(cu, cv)) continue;
+        const d = Math.hypot(cu - rawU, cv - rawV);
+        const covers = Math.abs(cu - rawU) <= w * 0.5 + 0.02 && Math.abs(cv - rawV) <= h * 0.5 + 0.02;
+        if (covers) {
+          if (!bestCover || d < bestCover.d) bestCover = { u: cu, v: cv, d };
+        } else {
+          if (!bestAny || d < bestAny.d) bestAny = { u: cu, v: cv, d };
+        }
+      }
+    }
+    const found = bestCover || bestAny;
+    if (!found) {
+      return {
+        blocked: true,
+        reason: 'На стене нет свободного места — мешают АС, проёмы или НЧ-ловушки'
+      };
+    }
+    u = found.u;
+    v = found.v;
+    shifted = true;
+  }
+
+  const wallKey = geom.isPoly ? `wall_${wObj.index}` : (wObj.legacyWall || `wall_${wObj.index}`);
+  const wallInset = 0.003;
+  return {
+    blocked: false,
+    surfaceType: 'wall',
+    wall: wallKey,
+    wallIndex: wObj.index,
+    u: Number(u.toFixed(4)),
+    v: Number(v.toFixed(4)),
+    w: Number(w.toFixed(4)),
+    h: Number(h.toFixed(4)),
+    center: [
+      Number((wObj.mid.x + wObj.tangent.x * u + wObj.normal.x * wallInset).toFixed(4)),
+      Number(v.toFixed(4)),
+      Number((wObj.mid.z + wObj.tangent.z * u + wObj.normal.z * wallInset).toFixed(4))
+    ],
+    uVec: [wObj.tangent.x, 0, wObj.tangent.z],
+    vVec: [0, 1, 0],
+    normal: [wObj.normal.x, 0, wObj.normal.z],
+    kind: isDiffuser ? 'diffuser' : 'wall',
+    matType: isDiffuser ? 'diffuser' : (model?.renderStyle === 'perforated' ? 'perforated' : (model?.id?.includes('pet') ? 'pet' : 'broadband')),
+    shifted
+  };
+}
+
+function computeReflectionBounceForId(reflectionId, cfg, geom) {
+  if (!reflectionId || typeof reflectionId !== 'string') return null;
+  const parts = reflectionId.split('::');
+  if (parts.length !== 2) return null;
+  const [channelId, wallKey] = parts;
+  const spk = (cfg.speakers || state.speakers || {})[channelId];
+  const mlp = cfg.mlp || state.mlp;
+  if (!spk || !mlp) return null;
+
+  const H = cfg.H || 3.1;
+  const src = [spk.x, spk.y, spk.z];
+  const dst = [mlp.x, mlp.y, mlp.z];
+  const { isPoly, poly, walls } = geom;
+
+  if (wallKey === 'ceiling') {
+    const bounce = computeImageBounce(src, dst, 1, H / 2);
+    if (!bounce) return null;
+    if (isPoly) {
+      if (!pointInPolygonXZ(bounce[0], bounce[2], poly)) return null;
+      if (isSegmentBlockedByWalls(src, bounce, walls) || isSegmentBlockedByWalls(bounce, dst, walls)) return null;
+    }
+    return {
+      surfaceType: 'ceiling',
+      wall: 'ceiling',
+      wallIndex: -1,
+      x: bounce[0],
+      z: bounce[2]
+    };
+  }
+
+  let wObj = null;
+  if (wallKey.startsWith('wall_')) {
+    const idx = parseInt(wallKey.slice(5), 10);
+    if (Number.isInteger(idx) && walls[idx]) wObj = walls[idx];
+  }
+  if (!wObj) {
+    const legacyIdxMap = { front: 0, right: 1, rear: 2, left: 3 };
+    wObj = walls.find(w => w.legacyWall === wallKey)
+      || (Number.isInteger(legacyIdxMap[wallKey]) ? walls[legacyIdxMap[wallKey]] : null);
+  }
+  if (!wObj) return null;
+
+  const dSrc = (src[0] - wObj.p0.x) * wObj.normal.x + (src[2] - wObj.p0.z) * wObj.normal.z;
+  const dDst = (dst[0] - wObj.p0.x) * wObj.normal.x + (dst[2] - wObj.p0.z) * wObj.normal.z;
+  if (dSrc <= 0 || dDst <= 0) return null;
+
+  const mirX = src[0] - 2 * dSrc * wObj.normal.x;
+  const mirZ = src[2] - 2 * dSrc * wObj.normal.z;
+  const den = (dst[0] - mirX) * wObj.normal.x + (dst[2] - mirZ) * wObj.normal.z;
+  if (Math.abs(den) < 1e-5) return null;
+
+  const t = ((wObj.p0.x - mirX) * wObj.normal.x + (wObj.p0.z - mirZ) * wObj.normal.z) / den;
+  if (t <= 0 || t >= 1) return null;
+
+  const bx = mirX + t * (dst[0] - mirX);
+  const by = src[1] + t * (dst[1] - src[1]);
+  const bz = mirZ + t * (dst[2] - mirZ);
+  if (by <= -H / 2 || by >= H / 2) return null;
+
+  const u = (bx - wObj.mid.x) * wObj.tangent.x + (bz - wObj.mid.z) * wObj.tangent.z;
+  if (Math.abs(u) > wObj.length * 0.5) return null;
+
+  if (isPoly) {
+    const bounce = [bx, by, bz];
+    if (isSegmentBlockedByWalls(src, bounce, walls, wObj.index) || isSegmentBlockedByWalls(bounce, dst, walls, wObj.index)) {
+      return null;
+    }
+  }
+
+  return {
+    surfaceType: 'wall',
+    wall: isPoly ? `wall_${wObj.index}` : (wObj.legacyWall || `wall_${wObj.index}`),
+    wallIndex: wObj.index,
+    u,
+    v: by
+  };
+}
+
+function buildManualPanelItems(cfg, geom, openings, basePanels = []) {
+  const list = Array.isArray(cfg.manualPanels) ? cfg.manualPanels : (Array.isArray(state.manualPanels) ? state.manualPanels : []);
+  if (!list.length) return [];
+  const accumulated = [...basePanels];
+  const out = [];
+  list.forEach((mp, idx) => {
+    let specForPlacement = mp;
+    if (mp.reflectionId) {
+      const liveAnchor = computeReflectionBounceForId(mp.reflectionId, cfg, geom);
+      if (!liveAnchor) return;
+      specForPlacement = { ...mp, ...liveAnchor };
+    }
+    const resolved = resolveManualPanelPlacement(specForPlacement, cfg, geom, openings, accumulated);
+    if (resolved.blocked) return;
+    const surfLabel = resolved.surfaceType === 'ceiling'
+      ? 'Потолок'
+      : `Стена #${resolved.wallIndex + 1}`;
+    const item = {
+      panelId: String(mp.id || `manual_${idx + 1}`),
+      isManual: true,
+      manualId: String(mp.id || `manual_${idx + 1}`),
+      reflectionId: mp.reflectionId || null,
+      forcedModelId: resolved.modelIdOverride || mp.modelId,
+      customColorHex: mp.customColorHex || null,
+      customColorName: mp.customColorName || null,
+      edgeColorHex: mp.edgeColorHex || null,
+      edgeColorName: mp.edgeColorName || null,
+      printTextureId: mp.printTextureId || null,
+      printMeta: mp.printMeta || null,
+      zoneRole: 'manual',
+      zoneLabel: `Ручная установка (${surfLabel}${mp.channelId ? ` • ${mp.channelId}` : ''})`,
+      isPrimaryRefl: true,
+      kind: resolved.kind,
+      matType: resolved.matType,
+      wall: resolved.wall,
+      wallIndex: resolved.wallIndex,
+      center: resolved.center,
+      uVec: resolved.uVec,
+      vVec: resolved.vVec,
+      normal: resolved.normal,
+      w: resolved.w,
+      h: resolved.h
+    };
+    accumulated.push(item);
+    out.push(item);
+  });
+  return out;
+}
 
 function buildPolygon3DPanelLayout(cfg) {
   const { H, wallType, wallPanels, lateDiffusers = 0, clouds, traps, diffusers } = cfg;
@@ -1360,6 +1866,8 @@ function buildPolygon3DPanelLayout(cfg) {
       });
     }
   }
+
+  buildManualPanelItems(cfg, geom, openings, panels).forEach(item => panels.push(item));
 
 const wallSpeakerConflict = (wObj, u, v, pw, ph) => {
     const hw = pw * 0.5, hh = ph * 0.5;
@@ -1633,9 +2141,9 @@ const wallSpeakerConflict = (wObj, u, v, pw, ph) => {
           wall: wKey,
           wallIndex: wObj.index,
           center: [
-            wObj.mid.x + wObj.tangent.x * best.u + wObj.normal.x * 0.02,
+            wObj.mid.x + wObj.tangent.x * best.u + wObj.normal.x * 0.003,
             best.v,
-            wObj.mid.z + wObj.tangent.z * best.u + wObj.normal.z * 0.02
+            wObj.mid.z + wObj.tangent.z * best.u + wObj.normal.z * 0.003
           ],
           uVec: [wObj.tangent.x, 0, wObj.tangent.z],
           vVec: [0, 1, 0],
@@ -2001,7 +2509,8 @@ const wallSpeakerConflict = (wObj, u, v, pw, ph) => {
     });
   }
 
-  return finalizePanelModelsAndOverrides(panels, cfg).filter(p => !p.hidden);
+  const finalized = finalizePanelModelsAndOverrides(panels, cfg).filter(p => !p.hidden);
+  return syncAutoPanelModelsAfterCollision(finalized, cfg);
 }
 
 function build3DPanelLayout(cfg) {
@@ -2084,6 +2593,8 @@ function build3DPanelLayout(cfg) {
     panels.push({ panelId: `trap_corner_${cIdx}_t${stack}`, zoneRole: 'trap', kind: 'basstrap', matType: 'basstrap', wall: 'corner', center: [corners[cIdx][0], py, corners[cIdx][1]], w: 0.44, h: trapH });
   }
 
+  buildManualPanelItems(cfg, getActiveRoomGeometry(cfg), openings, panels).forEach(item => panels.push(item));
+
   const hasTrapAt = (isFront, isLeft, yVal, halfH = 0.60) => {
     for (let i = 0; i < panels.length; i++) {
       const p = panels[i];
@@ -2104,7 +2615,7 @@ function build3DPanelLayout(cfg) {
   const scrZ = Math.max(-maxScrOff, Math.min(maxScrOff, desiredScrZ));
 
   const wallToUV = (wall, pt) => (wall === 'left' || wall === 'right') ? [pt[0], pt[1]] : [pt[2], pt[1]];
-  const uvToCenter = (wall, u, v, offset = 0.04) => {
+  const uvToCenter = (wall, u, v, offset = 0.003) => {
     if (wall === 'left')  return [u, v, -W / 2 + offset];
     if (wall === 'right') return [u, v,  W / 2 - offset];
     if (wall === 'front') return [-L / 2 + offset, v, u];
@@ -2295,8 +2806,11 @@ function build3DPanelLayout(cfg) {
         let rowAdded = 0;
         for (let c = 0; c < zSlots.length && rowAdded < rowCount && placedDiff < diffusers; c++) {
           const dz = zSlots[c];
-          if (!collidesWall('rear', dz, dy, 0.60, 0.60)) {
-            panels.push({ panelId: `rear_qrd_r${r}_c${c}`, zoneRole: 'rear_qrd', zoneLabel: 'Тыловой диффузор QRD', kind: 'diffuser', matType: 'diffuser', wall: 'rear', center: [L / 2 - 0.06, dy, dz], uVec: [0, 0, 1], vVec: [0, 1, 0], w: 0.60, h: 0.60 });
+          const farFromListeners = listenerPts.every(
+            lp => Math.hypot((L / 2 - 0.003) - lp[0], dy - lp[1], dz - lp[2]) >= 1.50
+          );
+          if (farFromListeners && !collidesWall('rear', dz, dy, 0.60, 0.60)) {
+            panels.push({ panelId: `rear_qrd_r${r}_c${c}`, zoneRole: 'rear_qrd', zoneLabel: 'Тыловой диффузор QRD', kind: 'diffuser', matType: 'diffuser', wall: 'rear', center: [L / 2 - 0.003, dy, dz], uVec: [0, 0, 1], vVec: [0, 1, 0], w: 0.60, h: 0.60 });
             placedDiff++;
             rowAdded++;
           }
@@ -2610,11 +3124,28 @@ function build3DPanelLayout(cfg) {
 
       // 2) Только оставшиеся сверх всех лучей панели раскладываем по симметричной сетке разрешённым форматом
       if ((wallPanels - placedWallSet.length) % 2 === 1) {
+        let placedOdd = false;
         for (let i = 0; i < singlePool.length && placedWallSet.length < wallPanels; i++) {
           if (!collidesWall(singlePool[i].wall, singlePool[i].u, singlePool[i].v, gridFmt.w, gridFmt.h)) {
             const sw = singlePool[i].wall;
             addWallPanel(sw, singlePool[i].u, singlePool[i].v, gridFmt.w, gridFmt.h, { panelId: `wall_${sw}_fill_s_${i}`, zoneRole: sw === 'front' ? 'sbir' : 'fill', isPrimaryRefl: false });
+            placedOdd = true;
             break;
+          }
+        }
+        if (!placedOdd) {
+          for (let i = 0; i < pairPool.length && placedWallSet.length < wallPanels; i++) {
+            const freeCells = pairPool[i].cells.filter(c => !collidesWall(c.wall, c.u, c.v, gridFmt.w, gridFmt.h));
+            if (freeCells.length > 0) {
+              const pickIdx = freeCells.length === 2 ? pickBalancedSideIndex(
+                uvToCenter(freeCells[0].wall, freeCells[0].u, freeCells[0].v),
+                uvToCenter(freeCells[1].wall, freeCells[1].u, freeCells[1].v),
+                panels
+              ) : 0;
+              const c = freeCells[pickIdx];
+              addWallPanel(c.wall, c.u, c.v, gridFmt.w, gridFmt.h, { panelId: `wall_${c.wall}_fill_odd_${i}`, zoneRole: c.wall === 'front' ? 'sbir' : 'fill', isPrimaryRefl: false });
+              break;
+            }
           }
         }
       }
@@ -2906,8 +3437,8 @@ function build3DPanelLayout(cfg) {
   }
 
   finalizePanelModelsAndOverrides(panels, cfg);
-  const resolved = resolvePanelCollisions(panels, cfg, prioMode);
-  return resolved.filter(p => !p.hidden);
+  const resolved = resolvePanelCollisions(panels, cfg, prioMode).filter(p => !p.hidden);
+  return syncAutoPanelModelsAfterCollision(resolved, cfg);
 }
 
 function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
@@ -2931,6 +3462,10 @@ function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
 
   const getPanelPrio = p => {
     const isCloud = p.kind === 'cloud' || p.wall === 'ceiling';
+    if (p.isManual) {
+      if (prioMode === 'ceiling') return isCloud ? 360 : 340;
+      return isCloud ? 340 : 360;
+    }
     if (prioMode === 'ceiling') {
       if (isCloud) return 300;
       if (p.kind === 'diffuser') return 200;
@@ -3046,11 +3581,13 @@ function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
       : (p.kind === 'diffuser'
         ? 0.125
         : (isCloud ? 0.06 : (p.matType === 'broadband' ? 0.095 : (p.matType === 'perforated' ? 0.045 : 0.024))));
+    const airGap = !isCloud ? Math.max(0, (p.airGapMm || 0) / 1000) : 0;
 
     return {
       raw: p,
       idx,
       isTrap: false,
+      isManual: Boolean(p.isManual),
       isCloud,
       wall,
       prio: getPanelPrio(p),
@@ -3058,6 +3595,7 @@ function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
       w: p.w,
       h: p.h,
       depth,
+      airGap,
       pos,
       halfX: 0, halfY: 0, halfZ: 0,
       minX: 0, maxX: 0, minY: 0, maxY: 0, minZ: 0, maxZ: 0
@@ -3077,23 +3615,24 @@ function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
     it.halfX = 0.5 * (Math.abs(it.u.x) * it.w + Math.abs(it.v.x) * it.h);
     it.halfY = 0.5 * (Math.abs(it.u.y) * it.w + Math.abs(it.v.y) * it.h);
     it.halfZ = 0.5 * (Math.abs(it.u.z) * it.w + Math.abs(it.v.z) * it.h);
+    const effDepth = it.depth + (it.airGap || 0);
 
     if (it.wall === 'left') {
-      it.minX = it.pos.x; it.maxX = it.pos.x + it.depth;
+      it.minX = it.pos.x; it.maxX = it.pos.x + effDepth;
       it.minY = it.pos.y - it.halfY; it.maxY = it.pos.y + it.halfY;
       it.minZ = it.pos.z - it.halfZ; it.maxZ = it.pos.z + it.halfZ;
     } else if (it.wall === 'right') {
-      it.minX = it.pos.x - it.depth; it.maxX = it.pos.x;
+      it.minX = it.pos.x - effDepth; it.maxX = it.pos.x;
       it.minY = it.pos.y - it.halfY; it.maxY = it.pos.y + it.halfY;
       it.minZ = it.pos.z - it.halfZ; it.maxZ = it.pos.z + it.halfZ;
     } else if (it.wall === 'front') {
       it.minX = it.pos.x - it.halfX; it.maxX = it.pos.x + it.halfX;
       it.minY = it.pos.y - it.halfY; it.maxY = it.pos.y + it.halfY;
-      it.minZ = it.pos.z; it.maxZ = it.pos.z + it.depth;
+      it.minZ = it.pos.z; it.maxZ = it.pos.z + effDepth;
     } else if (it.wall === 'rear') {
       it.minX = it.pos.x - it.halfX; it.maxX = it.pos.x + it.halfX;
       it.minY = it.pos.y - it.halfY; it.maxY = it.pos.y + it.halfY;
-      it.minZ = it.pos.z - it.depth; it.maxZ = it.pos.z;
+      it.minZ = it.pos.z - effDepth; it.maxZ = it.pos.z;
     } else {
       it.minX = it.pos.x - it.halfX; it.maxX = it.pos.x + it.halfX;
       it.minY = it.pos.y - it.depth; it.maxY = it.pos.y + 0.004;
@@ -3160,16 +3699,27 @@ function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
     clampItem(it);
   };
 
-  const tryMoveOrTrim = (it, axis, delta, allowTrim) => {
+  const getOverlap = (a, b) => {
+    const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX) + GAP;
+    const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY) + GAP;
+    const oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ) + GAP;
+    if (ox > 0.002 && oy > 0.002 && oz > 0.002) return { ox, oy, oz };
+    return null;
+  };
+
+  const tryMoveOrTrim = (it, axis, delta, allowTrim, blockers = null) => {
     const prevPos = { ...it.pos };
     const prevW = it.w;
     const prevH = it.h;
     it.pos[axis] += delta;
     clampItem(it);
-    if (!violatesForbiddenZone(it)) {
+    const hitsBlocker = blockers
+      ? blockers.some(blk => blk !== it && !blk.isTrap && getOverlap(blk, it))
+      : false;
+    if (!violatesForbiddenZone(it) && !hitsBlocker) {
       return Math.abs(it.pos[axis] - prevPos[axis]);
     }
-    // Если сдвиг загнал панель на окно/дверь/экран/АС — откатываем и при необходимости подрезаем на месте
+    // Если сдвиг загнал панель на окно/дверь/экран/АС/другую панель — откатываем и подрезаем на месте
     it.pos = prevPos;
     it.w = prevW;
     it.h = prevH;
@@ -3178,14 +3728,6 @@ function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
       trimEdge(it, axis, Math.abs(delta), -Math.sign(delta) || 1);
     }
     return 0;
-  };
-
-  const getOverlap = (a, b) => {
-    const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX) + GAP;
-    const oy = Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY) + GAP;
-    const oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ) + GAP;
-    if (ox > 0.002 && oy > 0.002 && oz > 0.002) return { ox, oy, oz };
-    return null;
   };
 
   items.sort((a, b) => (b.prio - a.prio) || (a.idx - b.idx));
@@ -3309,14 +3851,15 @@ function resolvePanelCollisions(rawPanels, cfg, prioMode = 'walls') {
           continue;
         }
 
+        const earlier = items.slice(0, j);
         if (b.wall === 'left' || b.wall === 'right') {
           const awayZ = a.wall === 'front' ? 1 : -1;
-          const moved = tryMoveOrTrim(b, 'z', awayZ * ov.oz, false);
+          const moved = tryMoveOrTrim(b, 'z', awayZ * ov.oz, false, earlier);
           const rem = ov.oz - moved;
           if (allowTrim && rem > 0.003) trimEdge(b, 'z', rem, -awayZ);
         } else {
           const awayX = a.wall === 'left' ? 1 : -1;
-          const moved = tryMoveOrTrim(b, 'x', awayX * ov.ox, false);
+          const moved = tryMoveOrTrim(b, 'x', awayX * ov.ox, false, earlier);
           const rem = ov.ox - moved;
           if (allowTrim && rem > 0.003) trimEdge(b, 'x', rem, -awayX);
         }
@@ -3581,15 +4124,21 @@ function ensureFdtdWorker() {
         return Math.hypot(re, im);
       };
 
-      // DFT в целевых модальных полосах + добавка вертикальных мод по высоте H
+      // DFT в целевых модальных полосах + добавка вертикальных мод по высоте H с учётом высоты Y сабвуферов и MLP
       const treated = [];
       const raw = [];
       const fVert = c / (2 * H);
+      const mlpY = Number.isFinite(mlp?.y) ? mlp.y : (-H * 0.5 + 1.12);
+      const mlpVert = Math.abs(Math.cos((Math.PI * (mlpY + H * 0.5)) / H));
+      const subVertSum = subs.length
+        ? subs.reduce((acc, s) => acc + Math.cos((Math.PI * ((Number.isFinite(s?.y) ? s.y : (-H * 0.5 + 0.28)) + H * 0.5)) / H), 0) / subs.length
+        : 1.0;
+      const vertCoupling = Math.max(0.08, mlpVert * Math.abs(subVertSum));
       for (let b = 0; b < modalBins.length; b++) {
         const fc = modalBins[b];
         const omega = 2 * Math.PI * fc * dt;
         const vertBoost = Math.exp(-(((fVert / fc) - 1) ** 2) / 0.03) * 4.5;
-        const valT = Math.min(25, Math.max(1.8, 2.4 + dftMag(irTreated, omega) * 14.5 + vertBoost * (1 - trapDamping * 0.7)));
+        const valT = Math.min(25, Math.max(1.8, 2.4 + dftMag(irTreated, omega) * 14.5 + vertBoost * vertCoupling * (1 - trapDamping * 0.7)));
         const valR = Math.min(26, Math.max(2.6, 2.6 + dftMag(irRaw, omega) * 14.5 + vertBoost));
         treated.push(Number(valT.toFixed(1)));
         raw.push(Number(valR.toFixed(1)));
@@ -3672,16 +4221,16 @@ function runAcousticSimulation(cfg) {
   const placedCeilDiffArea = placedCeilDiffs.reduce((s, p) => s + Math.max(diffProd.area, p.w * p.h), 0);
 
   const effTrapUnits = placedTraps.reduce((s, p) => s + (p.h < 0.9 ? 0.62 : 1.0), 0);
-  const reqWallPanelArea = wallPanels > 0 ? placedWallArea : 0;
+  const reqWallPanelArea = placedWallArea;
   const reqWallDiffuserArea = placedWallDiffArea;
-  const reqTrapArea = traps > 0 ? placedTrapArea : 0;
+  const reqTrapArea = placedTrapArea;
   const wallScale = (reqWallPanelArea + reqWallDiffuserArea + reqTrapArea) > maxWallArea
     ? maxWallArea / (reqWallPanelArea + reqWallDiffuserArea + reqTrapArea) : 1;
 
   const effWallPanelArea = reqWallPanelArea * wallScale;
   const effWallDiffuserArea = reqWallDiffuserArea * wallScale;
   const effTrapArea = reqTrapArea * wallScale;
-  const effCloudArea = Math.min(maxCeilArea, clouds > 0 ? placedCloudArea : 0);
+  const effCloudArea = Math.min(maxCeilArea, placedCloudArea);
   const cloudScale = placedCloudArea > 0 ? effCloudArea / placedCloudArea : 1;
   const effCeilDiffuserArea = Math.min(Math.max(0, maxCeilArea - effCloudArea), placedCeilDiffArea);
   const ceilDiffScale = placedCeilDiffArea > 0 ? effCeilDiffuserArea / placedCeilDiffArea : 1;
@@ -3716,16 +4265,10 @@ function runAcousticSimulation(cfg) {
     const alphaRaw = Math.max(0.015, Math.min(0.95, A_raw / S_total));
     rt60Raw.push(Number(((0.161 * V) / (-S_total * Math.log(1 - alphaRaw) + 4 * AIR_M[b] * V)).toFixed(3)));
 
-    const sumWallPanelsAbs = wallPanels > 0
-      ? placedWalls.reduce((s, p) => s + (p.w * p.h) * (p.alpha?.[b] ?? wallProd.alpha[b]), 0) * wallScale
-      : 0;
+    const sumWallPanelsAbs = placedWalls.reduce((s, p) => s + (p.w * p.h) * (p.alpha?.[b] ?? wallProd.alpha[b]), 0) * wallScale;
     const sumWallDiffAbs = placedWallDiffs.reduce((s, p) => s + Math.max(diffProd.area, p.w * p.h) * (p.alpha?.[b] ?? diffProd.alpha[b]), 0) * wallScale;
-    const sumTrapAbs = traps > 0
-      ? placedTraps.reduce((s, p) => s + (trapProd.area * (p.h / 1.20)) * (p.alpha?.[b] ?? trapProd.alpha[b]), 0) * wallScale
-      : 0;
-    const sumCloudAbs = clouds > 0
-      ? placedClouds.reduce((s, p) => s + (p.w * p.h) * (p.alpha?.[b] ?? cloudProd.alpha[b]), 0) * cloudScale
-      : 0;
+    const sumTrapAbs = placedTraps.reduce((s, p) => s + (trapProd.area * (p.h / 1.20)) * (p.alpha?.[b] ?? trapProd.alpha[b]), 0) * wallScale;
+    const sumCloudAbs = placedClouds.reduce((s, p) => s + (p.w * p.h) * (p.alpha?.[b] ?? cloudProd.alpha[b]), 0) * cloudScale;
     const sumCeilDiffAbs = placedCeilDiffs.reduce((s, p) => s + Math.max(diffProd.area, p.w * p.h) * (p.alpha?.[b] ?? diffProd.alpha[b]), 0) * ceilDiffScale;
 
     const uncovWalls = Math.max(0, S_wallsNet - effWallPanelArea - effWallDiffuserArea - effTrapArea * 0.55);
@@ -3847,10 +4390,10 @@ function runAcousticSimulation(cfg) {
   // Запуск 2D-FDTD Web Worker для полигональной комнаты (ДО расчёта bassUniformity)
   let modalMethodLabel = 'Аналитика (параллелепипед)';
   if (isPoly) {
-    const subsForWorker = subs.map(s => ({ x: s.x, z: s.z }));
+    const subsForWorker = subs.map(s => ({ x: s.x, y: Number(s.y.toFixed(2)), z: s.z }));
     const fdtdKey = JSON.stringify({
       poly, H,
-      mlp: { x: Number(mlp.x.toFixed(2)), z: Number(mlp.z.toFixed(2)) },
+      mlp: { x: Number(mlp.x.toFixed(2)), y: Number(mlp.y.toFixed(2)), z: Number(mlp.z.toFixed(2)) },
       subs: subsForWorker,
       td: Number(trapDamping.toFixed(2))
     });
@@ -3867,7 +4410,7 @@ function runAcousticSimulation(cfg) {
           key: fdtdKey,
           poly,
           bounds: geom.bounds,
-          mlp: { x: mlp.x, z: mlp.z },
+          mlp: { x: mlp.x, y: mlp.y, z: mlp.z },
           subs: subsForWorker,
           H,
           modalBins,
@@ -4004,9 +4547,19 @@ function runAcousticSimulation(cfg) {
         }
       }
 
+      const wRef = wallIndex >= 0 ? walls[wallIndex] : null;
+      const surfaceType = wallKey === 'ceiling' ? 'ceiling' : (wallKey === 'floor' ? 'floor' : 'wall');
+      const wallLocalU = wRef ? ((bounce[0] - wRef.mid.x) * wRef.tangent.x + (bounce[2] - wRef.mid.z) * wRef.tangent.z) : 0;
+      const wallLocalY = bounce[1];
+      const surfaceNormal = wRef
+        ? [wRef.normal.x, 0, wRef.normal.z]
+        : (surfaceType === 'ceiling' ? [0, -1, 0] : [0, 1, 0]);
+
       const rayObj = {
-        channelId: spk.id, role, isPrimary, src, dst, bounce,
-        wall: wallKey, wallIndex, label, delayMs, rawDb, trtDb,
+        reflectionId: `${spk.id}::${wallKey}`,
+        channelId: spk.id, role, isPrimary, src, dst, bounce, pathLen,
+        wall: wallKey, wallIndex, label, surfaceType, wallLocalU, wallLocalY, normal: surfaceNormal,
+        delayMs, rawDb, trtDb,
         hitPanel, hitOpening, isNearWall: isNearWallRay,
         status: finalStatus, colorPalette: RAY_STATUS_COLORS[finalStatus]
       };

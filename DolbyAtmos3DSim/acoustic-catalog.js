@@ -196,6 +196,7 @@ const AcousticCatalog = (() => {
       brand: 'Acoustic Group / Echoton Pro (РФ)',
       description: 'Широкополосная каркасная панель: базальтовая плита 50 кг/м³ толщиной 100 мм в акустической ткани Cara/рогожка.',
       dimensionsMm: { width: 600, height: 1200, depth: 100 },
+      airGapMm: 50,
       weightKg: 8.4,
       mount: 'Z-планка + отступ 50 мм',
       unit: 'шт',
@@ -579,6 +580,46 @@ const AcousticCatalog = (() => {
       isCustom: false
     },
     {
+      id: 'df_qrd7_large_1200',
+      category: 'diffuser',
+      name: 'Большой диффузор Шрёдера QRD-7 (1200×600×150)',
+      brand: 'WoodAcoustic / Echoton Pro (РФ)',
+      description: 'Полноразмерный высокий 1D-диффузор Шрёдера на 7 ячеек без средней перемычки (рабочая полоса 550–3500 Гц).',
+      dimensionsMm: { width: 600, height: 1200, depth: 150 },
+      weightKg: 13.5,
+      mount: 'Усиленная силовая рейка (тыл / стены)',
+      unit: 'шт',
+      packQty: 1,
+      priceRub: 14500,
+      isReferencePrice: true,
+      alpha: { 63: 0.09, 125: 0.14, 250: 0.18, 500: 0.22, 1000: 0.20, 2000: 0.16, 4000: 0.14, 8000: 0.12 },
+      renderStyle: 'qrd',
+      qrdOrder: 7,
+      shopUrl: '',
+      searchQuery: 'большой диффузор Шрёдера QRD-7 1200х600 купить РФ',
+      isCustom: false
+    },
+    {
+      id: 'df_qrd13_large_1200',
+      category: 'diffuser',
+      name: 'Большой диффузор Шрёдера QRD-13 (1200×600×160)',
+      brand: 'WoodAcoustic / Pro (РФ)',
+      description: 'Полноразмерный 13-ячеечный 1D-диффузор Шрёдера повышенной глубины (рабочая полоса от 420 Гц).',
+      dimensionsMm: { width: 600, height: 1200, depth: 160 },
+      weightKg: 16.8,
+      mount: 'Усиленная силовая рейка',
+      unit: 'шт',
+      packQty: 1,
+      priceRub: 18900,
+      isReferencePrice: true,
+      alpha: { 63: 0.11, 125: 0.16, 250: 0.21, 500: 0.23, 1000: 0.20, 2000: 0.17, 4000: 0.14, 8000: 0.12 },
+      renderStyle: 'qrd',
+      qrdOrder: 13,
+      shopUrl: '',
+      searchQuery: 'большой диффузор Шрёдера QRD 13 1200х600 купить РФ',
+      isCustom: false
+    },
+    {
       id: 'df_diy_qrd7',
       category: 'diffuser',
       name: 'DIY Диффузор QRD-7 (фанера 12 мм + рейка) 600×600×125',
@@ -874,6 +915,7 @@ const AcousticCatalog = (() => {
         height: Math.max(100, Math.min(5000, Math.round(Number(dims.height) || 1200))),
         depth: Math.max(5, Math.min(1000, Math.round(Number(dims.depth) || 50)))
       },
+      airGapMm: Math.max(0, Math.min(300, Math.round(Number(raw.airGapMm ?? fallback.airGapMm ?? 0)))),
       weightKg: Math.max(0.1, Math.min(200, Number(raw.weightKg ?? fallback.weightKg ?? 5.0))),
       mount: String(raw.mount || fallback.mount || 'Стандартный крепёж').trim().slice(0, 70),
       unit,
@@ -1081,7 +1123,8 @@ const AcousticCatalog = (() => {
       cloud: 'Потолок над MLP/LCR',
       trap: 'Углы зала (LFE)',
       rear_qrd: 'Тыльная стена (QRD)',
-      late_diff: 'Поздние отражения'
+      late_diff: 'Поздние отражения',
+      manual: 'Точечно по лучам (ручн.)'
     };
 
     panels3D.forEach(p => {
@@ -1166,14 +1209,15 @@ const AcousticCatalog = (() => {
           dimsTxt = `${m.dimensionsMm.height} × ${m.dimensionsMm.width} × ${g.depthMm} мм`;
         }
       } else if (g.kind === 'cloud') {
+        const avgArea = g.area / Math.max(1, g.qty);
         if (g.variant === 'compact') {
-          displayName = `${m.name} (компактное)`;
+          if (mArea > 1.0) displayName = `${m.name} (компактное)`;
           dimsTxt = `1200 × 600 × ${g.depthMm} мм`;
-          areaRatio = Math.max(0.45, Math.min(1.2, (g.area / g.qty) / mArea));
+          areaRatio = Math.max(0.45, Math.min(1.2, avgArea / mArea));
         } else if (g.variant === 'mini') {
-          displayName = `${m.name} (мини)`;
+          if (mArea > 0.5) displayName = `${m.name} (мини)`;
           dimsTxt = `600 × 600 × ${g.depthMm} мм`;
-          areaRatio = Math.max(0.35, Math.min(1.0, (g.area / g.qty) / mArea));
+          areaRatio = Math.max(0.35, Math.min(1.0, avgArea / mArea));
         }
       } else if (g.kind === 'basstrap' && g.variant === 'mini') {
         displayName = `${m.name} (половинка)`;

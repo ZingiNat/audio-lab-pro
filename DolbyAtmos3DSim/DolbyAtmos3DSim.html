@@ -45,6 +45,7 @@
     }
   </script>
 
+  <script defer src="ral-colors.js"></script>
   <script defer src="acoustic-catalog.js"></script>
   <script defer src="acoustic-engine.js"></script>
   <script type="module" src="room-floorplan-importer.js"></script>
@@ -220,6 +221,7 @@
                 <button type="button" class="hud-btn is-active" data-layer="cones">Конусы Dolby</button>
                 <button type="button" class="hud-btn is-active" data-layer="modes">Карта мод НЧ</button>
                 <button type="button" class="hud-btn is-active" data-layer="panels">Панели 3D</button>
+                <button type="button" class="hud-btn is-active" id="wallPhotosLayerBtn" data-layer="wallPhotos" aria-pressed="true" title="Показать или скрыть загруженные фото-текстуры стен и потолка в 3D" hidden>Фото 3D</button>
               </div>
               <div class="hud-selected-pill tabular-nums" id="hudSelectedPill">
                 <span class="eyebrow-dot"></span>
@@ -227,7 +229,7 @@
               </div>
             </div>
 
-            <!-- 3D Acoustic Panel / Diffuser / Trap Inspector -->
+            <!-- 3D Acoustic Panel / Diffuser / Trap / Reflection Point Inspector -->
             <div class="panel-3d-inspector" id="panel3DInspector" role="region" aria-label="Инспектор выбранного акустического объекта" hidden>
               <div class="p3d-head">
                 <div>
@@ -245,11 +247,14 @@
               <div>
                 <span class="badge-pill badge-pill--ok tabular-nums" id="p3dRecoBadge">Рекомендуется 50 мм</span>
               </div>
-              <div class="opening-field" style="margin: 0;">
-                <label for="p3dModelSelect">Заменить модель из каталога РФ</label>
+              <div id="p3dReflHint" style="display: none; font-size: 0.74rem; color: var(--text-muted); line-height: 1.35;"></div>
+              <div class="opening-field" id="p3dModelField" style="margin: 0;">
+                <label for="p3dModelSelect" id="p3dModelSelectLabel">Заменить модель из каталога РФ</label>
                 <select id="p3dModelSelect" class="styled-select opening-select"></select>
               </div>
               <div class="p3d-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="p3dInstallReflBtn" hidden>Установить панель в точку</button>
+                <button type="button" class="btn btn-primary btn-sm" id="p3dEditPanelBtn" hidden>Настроить панель</button>
                 <button type="button" class="btn btn-primary btn-sm" id="p3dApplyZoneBtn">Ко всем в зоне</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="p3dResetBtn" title="Сбросить к авто-подбору">Авто</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="p3dHideBtn" style="color: var(--accent-danger);" title="Скрыть панель с 3D-сцены и сметы">Убрать</button>
@@ -695,6 +700,8 @@
 
             <div class="deck-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
               <button type="button" class="btn btn-ghost btn-sm" id="addCustomDiyModelBtn">+ Своя / DIY модель</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="resetCatalogDefaultsBtn" title="Вернуть заводские модели панелей, облаков, ловушек и диффузоров">Сброс каталога</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="factoryResetProjectBtn" style="color: var(--accent-danger);" title="Очистить сохранённый проект в localStorage и сбросить всё к заводскому эталону 7.1.4">Заводской сброс</button>
               <a href="#specification" class="btn btn-ghost btn-sm" style="text-align: center;">К полной смете ↓</a>
             </div>
           </div>
