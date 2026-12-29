@@ -473,7 +473,7 @@ input[type="number"],
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .field--span2 {
@@ -493,9 +493,15 @@ input[type="number"],
 }
 
 .field label {
+  align-self: flex-start;
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
+  cursor: default;
+}
+
+.field:has(> select) > label {
+  pointer-events: none;
 }
 
 .field input[type="text"],
@@ -503,7 +509,7 @@ input[type="number"],
 .field select,
 .field textarea {
   width: 100%;
-  min-height: 38px;
+  min-height: 40px;
   padding: 7px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
@@ -697,7 +703,7 @@ input[type="number"],
 
 .output-sticky {
   position: sticky;
-  top: 108px;
+  top: 132px;
   display: flex;
   flex-direction: column;
   gap: 16px;

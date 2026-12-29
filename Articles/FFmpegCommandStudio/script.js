@@ -1916,10 +1916,17 @@
     'Stereo Mix (Realtek High Definition Audio)'
   ];
 
+  function cleanBrowserDeviceLabel(label) {
+    return String(label || '')
+      .replace(/^(По умолчанию|Связь|Default|Communications)\s*-\s*/i, '')
+      .replace(/\s*\([0-9a-fA-F]{4}:[0-9a-fA-F]{4}\)\s*$/g, '')
+      .trim();
+  }
+
   function loadAudioDevices() {
     try {
       const raw = localStorage.getItem(DEVICES_STORAGE_KEY);
-      const list = raw ? JSON.parse(raw) : [];
+      const list = raw ? JSON.parse(raw).map(cleanBrowserDeviceLabel).filter(Boolean) : [];
       const merged = Array.from(new Set([...DEFAULT_DEVICES, ...list]));
       return merged;
     } catch (e) {
@@ -2031,7 +2038,12 @@
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach((t) => t.stop());
       const devs = await navigator.mediaDevices.enumerateDevices();
-      const audioInputs = devs.filter((d) => d.kind === 'audioinput' && d.label).map((d) => d.label);
+      const audioInputs = Array.from(new Set(
+        devs
+          .filter((d) => d.kind === 'audioinput' && d.label)
+          .map((d) => cleanBrowserDeviceLabel(d.label))
+          .filter(Boolean)
+      ));
       if (!audioInputs.length) {
         els.dshowImportBox.classList.remove('is-hidden');
         showToast('Список пуст — вставьте вывод ffmpeg -list_devices');
