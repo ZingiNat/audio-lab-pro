@@ -1393,7 +1393,7 @@ function createWallTextureStore() {
   };
 
   return {
-    saveTexture(id, blob, meta = {}) {
+    saveTexture(id, blob, meta = {}, extra = {}) {
       if (!id || !blob) return null;
       const prev = entries.get(id);
       if (prev && prev.objectUrl) {
@@ -1411,8 +1411,11 @@ function createWallTextureStore() {
         rev
       };
       entries.set(next.id, next);
-      notify('save', next.id);
+      if (!extra?.silent) notify('save', next.id);
       return next;
+    },
+    notifyBatch() {
+      notify('batch', null);
     },
     getTexture(id) {
       if (!id) return null;
@@ -1460,6 +1463,15 @@ function createWallTextureStore() {
       });
     },
     async dataUrlToBlob(dataUrl) {
+      if (typeof dataUrl === 'string' && dataUrl.startsWith('data:') && dataUrl.includes(';base64,')) {
+        const commaIdx = dataUrl.indexOf(',');
+        const header = dataUrl.slice(5, commaIdx);
+        const mime = header.split(';')[0] || 'image/webp';
+        const bin = atob(dataUrl.slice(commaIdx + 1));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
+      }
       const res = await fetch(dataUrl);
       return await res.blob();
     }
@@ -1471,6 +1483,208 @@ export const WallTextureStore = (typeof window !== 'undefined' && window.WallTex
   : (() => {
       const store = createWallTextureStore();
       if (typeof window !== 'undefined') window.WallTextureStore = store;
+      return store;
+    })();
+
+/* --------------------------------------------------------------------------
+   Самодостаточный кэш сжатых текстур стен, потолка и принтов в IndexedDB
+   (без привязок к исходным файлам на ПК и FileSystemFileHandle)
+   -------------------------------------------------------------------------- */
+function createWallPhotoDiskStore() {
+  const DB_NAME = 'acoustic_lab_wall_photos_v1';
+  const DB_VERSION = 2;
+  const TEX_STORE = 'textures';
+  const LEGACY_STORE = 'surface_photos';
+  let dbPromise = null;
+
+  const openDb = () => {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(resolve => {
+      try {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(TEX_STORE)) {
+            db.createObjectStore(TEX_STORE, { keyPath: 'texId' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  };
+
+  const withStore = async (storeName, mode, fn) => {
+    const db = await openDb();
+    if (!db || !db.objectStoreNames.contains(storeName)) return null;
+    return await new Promise(resolve => {
+      try {
+        const tx = db.transaction(storeName, mode);
+        const store = tx.objectStore(storeName);
+        const req = fn(store);
+        let resultVal = null;
+        if (req && typeof req === 'object' && 'onsuccess' in req) {
+          req.onsuccess = () => { resultVal = req.result; };
+          req.onerror = () => resolve(null);
+        }
+        tx.oncomplete = () => resolve(resultVal);
+        tx.onerror = () => resolve(null);
+        tx.onabort = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  };
+
+  const saveTextureRecord = async (texId, blobOrDataUrl, meta = {}) => {
+    if (!texId || !blobOrDataUrl) return false;
+    let dataUrl = '';
+    if (typeof blobOrDataUrl === 'string' && blobOrDataUrl.startsWith('data:image/')) {
+      dataUrl = blobOrDataUrl;
+    } else if (blobOrDataUrl instanceof Blob) {
+      dataUrl = await WallTextureStore.blobToDataUrl(blobOrDataUrl);
+    } else {
+      return false;
+    }
+    const clean = {
+      texId: String(texId),
+      dataUrl,
+      meta: { ...(meta && typeof meta === 'object' ? meta : {}) },
+      updatedAt: Date.now()
+    };
+    await withStore(TEX_STORE, 'readwrite', s => s.put(clean));
+    return true;
+  };
+
+  const getTextureRecord = async texId => {
+    if (!texId) return null;
+    return await withStore(TEX_STORE, 'readonly', s => s.get(String(texId)));
+  };
+
+  const getAllTextureRecords = async () => {
+    const res = await withStore(TEX_STORE, 'readonly', s => s.getAll());
+    return Array.isArray(res) ? res : [];
+  };
+
+  const deleteTextureRecord = async texId => {
+    if (!texId) return false;
+    await withStore(TEX_STORE, 'readwrite', s => s.delete(String(texId)));
+    return true;
+  };
+
+  const clearAll = async () => {
+    await withStore(TEX_STORE, 'readwrite', s => s.clear());
+    await withStore(LEGACY_STORE, 'readwrite', s => s.clear());
+    return true;
+  };
+
+  const collectReferencedTexIds = appState => {
+    const ids = new Set();
+    if (!appState) return ids;
+    if (appState.ceilingPhotoTextureId) ids.add(String(appState.ceilingPhotoTextureId));
+    (appState.walls || []).forEach(w => {
+      if (w && w.photoTextureId) ids.add(String(w.photoTextureId));
+    });
+    Object.values(appState.panelOverrides || {}).forEach(ov => {
+      if (ov && ov.printTextureId) ids.add(String(ov.printTextureId));
+    });
+    (appState.manualPanels || []).forEach(mp => {
+      if (mp && mp.printTextureId) ids.add(String(mp.printTextureId));
+    });
+    return ids;
+  };
+
+  const restoreAllOnStartup = async appState => {
+    let restoredCount = 0;
+    const neededIds = collectReferencedTexIds(appState);
+    if (neededIds.size === 0) {
+      return { restoredCount: 0, pendingPromptRecords: [], missingFiles: [] };
+    }
+
+    const records = await getAllTextureRecords();
+    for (let i = 0; i < records.length; i++) {
+      const rec = records[i];
+      if (!rec || !rec.texId || !neededIds.has(rec.texId)) continue;
+      if (WallTextureStore.getTexture(rec.texId)) continue;
+      try {
+        let blob = null;
+        if (typeof rec.dataUrl === 'string' && rec.dataUrl.startsWith('data:image/')) {
+          blob = await WallTextureStore.dataUrlToBlob(rec.dataUrl);
+        } else if (rec.blob instanceof Blob) {
+          blob = rec.blob;
+        }
+        if (blob) {
+          WallTextureStore.saveTexture(rec.texId, blob, rec.meta || {}, { silent: true });
+          restoredCount++;
+        }
+      } catch (_) {}
+    }
+
+    // Однократная миграция сохранённых fallbackBlob из v1 без чтения fileHandle
+    const legacy = await withStore(LEGACY_STORE, 'readonly', s => s.getAll());
+    if (Array.isArray(legacy) && legacy.length > 0) {
+      for (let i = 0; i < legacy.length; i++) {
+        const rec = legacy[i];
+        if (!rec || !rec.fallbackBlob) continue;
+        let texId = rec.texId;
+        if (!texId && rec.surfaceKey === 'ceiling') texId = appState.ceilingPhotoTextureId;
+        if (!texId && rec.wallIndex >= 0) texId = appState.walls?.[rec.wallIndex]?.photoTextureId;
+        if (!texId || !neededIds.has(texId) || WallTextureStore.getTexture(texId)) continue;
+        const meta = {
+          brightness: rec.brightness,
+          rotationDeg: rec.rotationDeg,
+          flipX: rec.flipX,
+          aspect: rec.aspect,
+          fileName: rec.fileName || ''
+        };
+        WallTextureStore.saveTexture(texId, rec.fallbackBlob, meta, { silent: true });
+        await saveTextureRecord(texId, rec.fallbackBlob, meta);
+        restoredCount++;
+      }
+      await withStore(LEGACY_STORE, 'readwrite', s => s.clear());
+    }
+
+    if (restoredCount > 0) {
+      WallTextureStore.notifyBatch();
+    }
+
+    return {
+      restoredCount,
+      pendingPromptRecords: [],
+      missingFiles: []
+    };
+  };
+
+  return {
+    saveTextureRecord,
+    getTextureRecord,
+    getAllTextureRecords,
+    deleteTextureRecord,
+    clearAll,
+    restoreAllOnStartup,
+    saveRecord: async rec => saveTextureRecord(rec?.texId, rec?.dataUrl || rec?.fallbackBlob, rec?.meta || rec),
+    getRecord: async key => getTextureRecord(key),
+    getAllRecords: getAllTextureRecords,
+    deleteRecord: deleteTextureRecord,
+    restorePendingWithPermission: async () => ({ restoredCount: 0, pendingCount: 0, missingFiles: [] }),
+    remapWallKeys: async () => {},
+    getPendingCount: () => 0,
+    getMissingInfo: () => null,
+    getAllMissing: () => []
+  };
+}
+
+export const WallPhotoDiskStore = (typeof window !== 'undefined' && window.WallPhotoDiskStore)
+  ? window.WallPhotoDiskStore
+  : (() => {
+      const store = createWallPhotoDiskStore();
+      if (typeof window !== 'undefined') window.WallPhotoDiskStore = store;
+      if (typeof window !== 'undefined') window.WallPhotoCache = store;
       return store;
     })();
 
@@ -1714,6 +1928,9 @@ export class FloorplanImporterModal {
       rawImg: null,
       rawObjectUrl: null,
       srcCanvas: null,
+      fileHandle: null,
+      fileName: '',
+      initialParams: null,
       rotationDeg: 0,
       flipX: false,
       brightness: 1.0,
@@ -1972,10 +2189,8 @@ export class FloorplanImporterModal {
                   <img id="fpWallPhotoPreviewImg" alt="Превью текстуры поверхности" hidden>
                 </div>
                 <div class="fp-photo-actions">
-                  <label class="fp-btn fp-btn--accent" for="fpWallPhotoInput" style="cursor:pointer;">
-                    <input type="file" id="fpWallPhotoInput" accept="image/*" hidden>
-                    📷 Загрузить
-                  </label>
+                  <input type="file" id="fpWallPhotoInput" accept="image/*" hidden>
+                  <button type="button" class="fp-btn fp-btn--accent" id="fpWallPhotoPickBtn">📷 Загрузить</button>
                   <button type="button" class="fp-btn" id="fpEditWallPhotoBtn" disabled>✂ Обрезать</button>
                   <button type="button" class="fp-btn fp-tool-btn--danger" id="fpDeleteWallPhotoBtn" disabled>✕ Удалить</button>
                 </div>
@@ -1983,7 +2198,7 @@ export class FloorplanImporterModal {
                   <span>Просвечивать потолок сверху (ориентир по люстрам)</span>
                   <input type="checkbox" id="fpCeilingSeeThroughCheck" checked>
                 </label>
-                <div class="fp-meta-note">Текстуры хранятся только в памяти сессии (RAM). Для переноса используйте «Проект (.json)».</div>
+                <div class="fp-meta-note">Вырезанные текстуры автоматически сохраняются в кэше браузера (IndexedDB) и вшиваются при экспорте в .json.</div>
               </div>
             </div>
           </aside>
@@ -2022,10 +2237,8 @@ export class FloorplanImporterModal {
             <p id="fpCropSubTitle">Подтяните 4 угла к границам стены — перспектива выпрямится под точные пропорции в 3D</p>
           </div>
           <div class="fp-header-tools">
-            <label class="fp-btn fp-btn--accent" for="fpCropFileInput">
-              <input type="file" id="fpCropFileInput" accept="image/*" hidden>
-              Заменить фото
-            </label>
+            <input type="file" id="fpCropFileInput" accept="image/*" hidden>
+            <button type="button" class="fp-btn fp-btn--accent" id="fpCropReplaceBtn">Заменить фото</button>
             <button type="button" class="fp-btn" id="fpCropCloseBtn" aria-label="Закрыть редактор фото">✕ Закрыть</button>
           </div>
         </header>
@@ -2373,10 +2586,13 @@ export class FloorplanImporterModal {
     q('#fpCeilingSeeThroughCheck').addEventListener('change', e => {
       this.ceilingPhotoSeeThrough = e.target.checked;
     });
+    q('#fpWallPhotoPickBtn').addEventListener('click', () => {
+      q('#fpWallPhotoInput').click();
+    });
     q('#fpWallPhotoInput').addEventListener('change', e => {
       const f = e.target.files && e.target.files[0];
       const target = this.selectedPhotoTarget === 'ceiling' ? 'ceiling' : this.selectedWallIndex;
-      if (f) this.openWallPhotoCropper(target, f);
+      if (f) this.openWallPhotoCropper(target, f, { fileName: f.name || '' });
       e.target.value = '';
     });
     q('#fpEditWallPhotoBtn').addEventListener('click', () => {
@@ -2399,7 +2615,7 @@ export class FloorplanImporterModal {
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (f && f.type.startsWith('image/')) {
         const target = this.selectedPhotoTarget === 'ceiling' ? 'ceiling' : this.selectedWallIndex;
-        this.openWallPhotoCropper(target, f);
+        this.openWallPhotoCropper(target, f, { fileHandle: null, fileName: f.name || '' });
       }
     });
 
@@ -2421,9 +2637,12 @@ export class FloorplanImporterModal {
     q('#fpCropCancelBtn').addEventListener('click', () => this.closeWallPhotoCropper());
     q('#fpCropApplyBtn').addEventListener('click', () => this._applyWallPhotoCrop());
 
+    q('#fpCropReplaceBtn').addEventListener('click', () => {
+      q('#fpCropFileInput').click();
+    });
     q('#fpCropFileInput').addEventListener('change', e => {
       const f = e.target.files && e.target.files[0];
-      if (f) this._loadImageIntoCropper(f);
+      if (f) this._loadImageIntoCropper(f, { fileName: f.name || '' });
       e.target.value = '';
     });
 
@@ -2431,7 +2650,9 @@ export class FloorplanImporterModal {
     stage.addEventListener('drop', e => {
       e.preventDefault();
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f && f.type.startsWith('image/')) this._loadImageIntoCropper(f);
+      if (f && f.type.startsWith('image/')) {
+        this._loadImageIntoCropper(f, { fileHandle: null, fileName: f.name || '' });
+      }
     });
 
     this.cropEl.querySelectorAll('[data-fp-crop-mode]').forEach(btn => {
@@ -3354,7 +3575,7 @@ export class FloorplanImporterModal {
       ceilBtn.classList.toggle('is-selected', isCeilingSel);
       ceilBtn.setAttribute('aria-pressed', String(isCeilingSel));
       ceilBadge.className = `fp-wall-pill-badge ${ceilEntry ? 'has-photo' : (hasCeilId ? 'is-missing' : '')}`;
-      ceilBadge.textContent = ceilEntry ? '📷 Фото' : (hasCeilId ? 'С ПК' : '—');
+      ceilBadge.textContent = ceilEntry ? '📷 Фото' : (hasCeilId ? 'Нет в файле' : '—');
     }
     if (ceilSeeRow) ceilSeeRow.style.display = (isCeilingSel || Boolean(ceilEntry)) ? 'flex' : 'none';
     if (ceilSeeChk) ceilSeeChk.checked = this.ceilingPhotoSeeThrough !== false;
@@ -3366,7 +3587,7 @@ export class FloorplanImporterModal {
         const hasId = Boolean(wm && wm.photoTextureId);
         const loaded = hasId ? WallTextureStore.getTexture(wm.photoTextureId) : null;
         const badgeCls = loaded ? 'has-photo' : (hasId ? 'is-missing' : '');
-        const badgeTxt = loaded ? '📷 Фото' : (hasId ? 'С ПК' : '—');
+        const badgeTxt = loaded ? '📷 Фото' : (hasId ? 'Нет в файле' : '—');
         const selCls = !isCeilingSel && wi === this.selectedWallIndex ? 'is-selected' : '';
         return `
           <button type="button" class="fp-wall-pill ${selCls}" data-fp-select-wall="${wi}" role="option" aria-selected="${!isCeilingSel && wi === this.selectedWallIndex}">
@@ -3404,6 +3625,10 @@ export class FloorplanImporterModal {
       if (dimsEl) dimsEl.textContent = `Габариты стены: ${curLen.toFixed(2)} м × ${this.roomHeight.toFixed(2)} м`;
     }
 
+    const hintFileName = entry?.meta?.fileName
+      || (isCeilingSel ? this.ceilingPhotoMeta?.fileName : this.wallMeta[this.selectedWallIndex]?.photoMeta?.fileName)
+      || '';
+
     if (entry && entry.objectUrl) {
       if (imgEl) {
         imgEl.src = entry.objectUrl;
@@ -3412,6 +3637,9 @@ export class FloorplanImporterModal {
       if (emptyEl) emptyEl.hidden = true;
       if (editBtn) editBtn.disabled = false;
       if (delBtn) delBtn.disabled = false;
+      if (dimsEl && hintFileName) {
+        dimsEl.textContent += ` • ${hintFileName}`;
+      }
     } else {
       if (imgEl) {
         imgEl.removeAttribute('src');
@@ -3420,11 +3648,13 @@ export class FloorplanImporterModal {
       if (emptyEl) {
         emptyEl.hidden = false;
         emptyEl.classList.toggle('is-missing', hasId);
-        emptyEl.textContent = hasId
-          ? 'Фото не загружено в текущую сессию — нажмите «Загрузить» с ПК или перетащите сюда'
-          : (isCeilingSel
+        if (hasId) {
+          emptyEl.textContent = 'Фото не вшито в сохранённый файл — загрузите изображение или перетащите сюда';
+        } else {
+          emptyEl.textContent = isCeilingSel
             ? 'Загрузите фото или план потолка с люстрами/светильниками (верх фото = стена экрана)'
-            : 'Фото не загружено — выберите файл с ПК или перетащите сюда');
+            : 'Фото не загружено — выберите файл или перетащите сюда';
+        }
       }
       if (editBtn) editBtn.disabled = true;
       if (delBtn) delBtn.disabled = !hasId;
@@ -3434,6 +3664,7 @@ export class FloorplanImporterModal {
   _deleteCeilingPhoto() {
     if (this.ceilingPhotoTextureId) {
       WallTextureStore.deleteTexture(this.ceilingPhotoTextureId);
+      WallPhotoDiskStore.deleteTextureRecord(this.ceilingPhotoTextureId);
     }
     this.ceilingPhotoTextureId = null;
     this.ceilingPhotoMeta = null;
@@ -3447,6 +3678,7 @@ export class FloorplanImporterModal {
     if (!wm) return;
     if (wm.photoTextureId) {
       WallTextureStore.deleteTexture(wm.photoTextureId);
+      WallPhotoDiskStore.deleteTextureRecord(wm.photoTextureId);
     }
     wm.photoTextureId = null;
     wm.photoMeta = null;
@@ -3455,40 +3687,50 @@ export class FloorplanImporterModal {
     this._showNotice(`Фото стены #${wallIdx + 1} удалено`);
   }
 
-  _reopenCurrentWallCropper() {
-    if (this.selectedPhotoTarget === 'ceiling') {
-      const entry = this.ceilingPhotoTextureId ? WallTextureStore.getTexture(this.ceilingPhotoTextureId) : null;
-      if (!entry || !entry.blob) {
-        this.el.querySelector('#fpWallPhotoInput')?.click();
-        return;
+  async _reopenCurrentWallCropper() {
+    const isCeiling = this.selectedPhotoTarget === 'ceiling';
+    const target = isCeiling ? 'ceiling' : this.selectedWallIndex;
+    const texId = isCeiling ? this.ceilingPhotoTextureId : this.wallMeta[this.selectedWallIndex]?.photoTextureId;
+    let entry = texId ? WallTextureStore.getTexture(texId) : null;
+
+    if ((!entry || !entry.blob) && texId) {
+      const rec = await WallPhotoDiskStore.getTextureRecord(texId);
+      if (rec && rec.dataUrl) {
+        const blob = await WallTextureStore.dataUrlToBlob(rec.dataUrl);
+        entry = WallTextureStore.saveTexture(texId, blob, rec.meta || {});
       }
-      this.openWallPhotoCropper('ceiling', entry.blob);
-      return;
     }
-    const wm = this.wallMeta[this.selectedWallIndex];
-    const entry = wm && wm.photoTextureId ? WallTextureStore.getTexture(wm.photoTextureId) : null;
+
     if (!entry || !entry.blob) {
-      this.el.querySelector('#fpWallPhotoInput')?.click();
+      this.el.querySelector('#fpWallPhotoPickBtn')?.click();
       return;
     }
-    this.openWallPhotoCropper(this.selectedWallIndex, entry.blob);
+    this.openWallPhotoCropper(target, entry.blob, {
+      fileName: entry.meta?.fileName || ''
+    });
   }
 
-  openWallPhotoCropper(target, fileOrBlob = null) {
+  openWallPhotoCropper(target, fileOrBlob = null, opts = {}) {
     const isCeiling = target === 'ceiling';
+    const init = opts?.initialParams || null;
     this._crop.targetType = isCeiling ? 'ceiling' : 'wall';
     this._crop.wallIndex = isCeiling ? 0 : Math.max(0, Math.min(this.vertices.length - 1, Number(target) || 0));
     this._crop.open = true;
-    this._crop.mode = 'quad';
-    this._crop.rotationDeg = 0;
-    this._crop.flipX = false;
-    this._crop.brightness = 1.0;
-    this._crop.quad = [
-      { x: 0.06, y: 0.06 },
-      { x: 0.94, y: 0.06 },
-      { x: 0.94, y: 0.94 },
-      { x: 0.06, y: 0.94 }
-    ];
+    this._crop.mode = init?.mode === 'rect' ? 'rect' : 'quad';
+    this._crop.fileHandle = opts?.fileHandle || null;
+    this._crop.fileName = opts?.fileName || (fileOrBlob && fileOrBlob.name) || '';
+    this._crop.initialParams = init;
+    this._crop.rotationDeg = Number(init?.rotationDeg) || 0;
+    this._crop.flipX = Boolean(init?.flipX);
+    this._crop.brightness = Number.isFinite(Number(init?.brightness)) ? Number(init.brightness) : 1.0;
+    this._crop.quad = (Array.isArray(init?.quad) && init.quad.length === 4)
+      ? init.quad.map(p => ({ x: Number(p.x), y: Number(p.y) }))
+      : [
+          { x: 0.06, y: 0.06 },
+          { x: 0.94, y: 0.06 },
+          { x: 0.94, y: 0.94 },
+          { x: 0.06, y: 0.94 }
+        ];
     this._crop.draggingCorner = -1;
     this._crop.hoverCorner = -1;
 
@@ -3513,10 +3755,17 @@ export class FloorplanImporterModal {
 
     this.cropEl.classList.add('is-open');
     this._attachCropListeners();
+    const brightPct = Math.round(this._crop.brightness * 100);
+    q('#fpCropBrightRange').value = String(brightPct);
+    q('#fpCropBrightVal').textContent = `${brightPct}%`;
+    this._syncCropModeUI();
+
+    this.cropEl.classList.add('is-open');
+    this._attachCropListeners();
     requestAnimationFrame(() => {
       this._resizeCropCanvas();
       if (fileOrBlob) {
-        this._loadImageIntoCropper(fileOrBlob);
+        this._loadImageIntoCropper(fileOrBlob, opts);
       } else {
         this._renderCropCanvas();
       }
@@ -3558,7 +3807,7 @@ export class FloorplanImporterModal {
       for (let i = 0; i < items.length; i++) {
         if (items[i].type.startsWith('image/')) {
           const blob = items[i].getAsFile();
-          if (blob) this._loadImageIntoCropper(blob);
+          if (blob) this._loadImageIntoCropper(blob, { fileHandle: null, fileName: blob.name || 'clipboard-image.png' });
           break;
         }
       }
@@ -3577,8 +3826,18 @@ export class FloorplanImporterModal {
     });
   }
 
-  _loadImageIntoCropper(fileOrBlob) {
+  _loadImageIntoCropper(fileOrBlob, opts = {}) {
     if (!fileOrBlob) return;
+    if (Object.prototype.hasOwnProperty.call(opts, 'fileHandle')) {
+      this._crop.fileHandle = opts.fileHandle || null;
+    }
+    if (opts.fileName !== undefined) {
+      this._crop.fileName = String(opts.fileName || '');
+    } else if (fileOrBlob.name) {
+      this._crop.fileName = fileOrBlob.name;
+    }
+    const init = opts.initialParams || null;
+
     if (this._crop.rawObjectUrl) {
       try { URL.revokeObjectURL(this._crop.rawObjectUrl); } catch (_) {}
     }
@@ -3587,15 +3846,18 @@ export class FloorplanImporterModal {
     const img = new Image();
     img.onload = () => {
       this._crop.rawImg = img;
-      this._crop.rotationDeg = 0;
-      this._crop.flipX = false;
-      this._crop.srcCanvas = buildTransformedSourceCanvas(img, 0, false, 1800);
-      this._crop.quad = [
-        { x: 0.05, y: 0.05 },
-        { x: 0.95, y: 0.05 },
-        { x: 0.95, y: 0.95 },
-        { x: 0.05, y: 0.95 }
-      ];
+      this._crop.rotationDeg = Number(init?.rotationDeg) || 0;
+      this._crop.flipX = Boolean(init?.flipX);
+      this._crop.srcCanvas = buildTransformedSourceCanvas(img, this._crop.rotationDeg, this._crop.flipX, 1800);
+      this._crop.quad = (Array.isArray(init?.quad) && init.quad.length === 4)
+        ? init.quad.map(p => ({ x: Number(p.x), y: Number(p.y) }))
+        : [
+            { x: 0.05, y: 0.05 },
+            { x: 0.95, y: 0.05 },
+            { x: 0.95, y: 0.95 },
+            { x: 0.05, y: 0.95 }
+          ];
+      this._crop.initialParams = null;
       // Освобождаем временный ObjectURL исходника, изображение уже отрисовано в srcCanvas
       if (this._crop.rawObjectUrl === objUrl) {
         try { URL.revokeObjectURL(objUrl); } catch (_) {}
@@ -3849,18 +4111,24 @@ export class FloorplanImporterModal {
       return;
     }
 
+    const fileName = this._crop.fileName || '';
+    const perspectiveMode = this._crop.mode === 'rect' ? 'rect' : 'quad';
+
     const meta = {
       width: finalCanvas.width,
       height: finalCanvas.height,
       brightness: Number(this._crop.brightness.toFixed(2)),
       rotationDeg: this._crop.rotationDeg,
       flipX: this._crop.flipX,
-      aspect: Number(aspect.toFixed(3))
+      aspect: Number(aspect.toFixed(3)),
+      fileName,
+      perspectiveMode
     };
 
     if (isCeiling) {
       const texId = this.ceilingPhotoTextureId || `ctex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       WallTextureStore.saveTexture(texId, blob, meta);
+      await WallPhotoDiskStore.saveTextureRecord(texId, blob, meta);
       this.ceilingPhotoTextureId = texId;
       this.ceilingPhotoMeta = meta;
       this.selectedPhotoTarget = 'ceiling';
@@ -3878,6 +4146,7 @@ export class FloorplanImporterModal {
     const texId = wm.photoTextureId || `wtex_${Date.now()}_${wallIdx}_${Math.random().toString(36).slice(2, 6)}`;
 
     WallTextureStore.saveTexture(texId, blob, meta);
+    await WallPhotoDiskStore.saveTextureRecord(texId, blob, meta);
     wm.photoTextureId = texId;
     wm.photoMeta = meta;
     this.wallMeta[wallIdx] = wm;
@@ -3897,24 +4166,27 @@ export class FloorplanImporterModal {
         return;
       }
       const wallTextures = {};
-      for (let i = 0; i < this.wallMeta.length; i++) {
-        const texId = this.wallMeta[i]?.photoTextureId;
-        if (!texId) continue;
+      const packTex = async texId => {
+        if (!texId || wallTextures[texId]) return;
         const entry = WallTextureStore.getTexture(texId);
         if (entry && entry.blob) {
-          const dataUrl = await WallTextureStore.blobToDataUrl(entry.blob);
-          wallTextures[texId] = { dataUrl, meta: entry.meta || {} };
-        }
-      }
-      if (this.ceilingPhotoTextureId) {
-        const cEntry = WallTextureStore.getTexture(this.ceilingPhotoTextureId);
-        if (cEntry && cEntry.blob) {
-          wallTextures[this.ceilingPhotoTextureId] = {
-            dataUrl: await WallTextureStore.blobToDataUrl(cEntry.blob),
-            meta: cEntry.meta || {}
+          wallTextures[texId] = {
+            dataUrl: await WallTextureStore.blobToDataUrl(entry.blob),
+            meta: entry.meta || {}
           };
+          return;
         }
+        const rec = await WallPhotoDiskStore.getTextureRecord(texId);
+        if (rec && typeof rec.dataUrl === 'string' && rec.dataUrl.startsWith('data:image/')) {
+          wallTextures[texId] = { dataUrl: rec.dataUrl, meta: rec.meta || {} };
+        }
+      };
+
+      for (let i = 0; i < this.wallMeta.length; i++) {
+        await packTex(this.wallMeta[i]?.photoTextureId);
       }
+      await packTex(this.ceilingPhotoTextureId);
+
       const projectName = typeof window !== 'undefined' && typeof window.getAcousticProjectName === 'function'
         ? window.getAcousticProjectName()
         : `Проект ${this.vertices.length} стен`;
@@ -3953,18 +4225,66 @@ export class FloorplanImporterModal {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      const textures = parsed.wallTextures && typeof parsed.wallTextures === 'object' ? parsed.wallTextures : {};
-      for (const [texId, texObj] of Object.entries(textures)) {
-        if (texObj && typeof texObj.dataUrl === 'string' && texObj.dataUrl.startsWith('data:image/')) {
-          const blob = await WallTextureStore.dataUrlToBlob(texObj.dataUrl);
-          WallTextureStore.saveTexture(texId, blob, texObj.meta || {});
-        }
-      }
       const fp = parsed.floorplan || (parsed.atmosState ? parsed.atmosState : null);
       if (!fp || !Array.isArray(fp.polygon) || fp.polygon.length < 3) {
         throw new Error('В файле не найден контур помещения');
       }
+
       this._pushUndo();
+      WallTextureStore.clearAll();
+      await WallPhotoDiskStore.clearAll();
+
+      const nextWalls = this._normalizeWallMetaList(fp.walls, fp.polygon.length);
+      let nextCeilId = fp.ceilingPhotoTextureId ? String(fp.ceilingPhotoTextureId) : null;
+
+      const saveTexBoth = async (texId, dataUrl, meta = {}) => {
+        if (!texId || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return;
+        const blob = await WallTextureStore.dataUrlToBlob(dataUrl);
+        WallTextureStore.saveTexture(texId, blob, meta, { silent: true });
+        await WallPhotoDiskStore.saveTextureRecord(texId, dataUrl, meta);
+      };
+
+      const texMap = {
+        ...(parsed.textures && typeof parsed.textures === 'object' ? parsed.textures : {}),
+        ...(parsed.wallTextures && typeof parsed.wallTextures === 'object' ? parsed.wallTextures : {})
+      };
+      for (const [rawKey, rawVal] of Object.entries(texMap)) {
+        const dataUrl = typeof rawVal === 'string' ? rawVal : (rawVal?.dataUrl || rawVal?.dataURL || rawVal?.url);
+        if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) continue;
+        const meta = (rawVal && typeof rawVal === 'object' && rawVal.meta) ? rawVal.meta : {};
+        let targetId = rawKey;
+        if (rawKey === 'ceiling') {
+          if (!nextCeilId) nextCeilId = `ctex_${Date.now()}`;
+          targetId = nextCeilId;
+        } else {
+          const m = /^wall_(\d+)$|^(\d+)$/.exec(rawKey);
+          if (m) {
+            const wi = Number(m[1] ?? m[2]);
+            if (nextWalls[wi]) {
+              if (!nextWalls[wi].photoTextureId) nextWalls[wi].photoTextureId = `wtex_${Date.now()}_${wi}`;
+              targetId = nextWalls[wi].photoTextureId;
+            }
+          }
+        }
+        await saveTexBoth(targetId, dataUrl, meta);
+      }
+
+      if (Array.isArray(fp.walls)) {
+        for (let i = 0; i < nextWalls.length; i++) {
+          const sw = fp.walls[i];
+          const inlineUrl = sw?.photoTextureDataUrl || sw?.textureDataUrl || sw?.photoDataUrl || sw?.dataUrl;
+          if (typeof inlineUrl === 'string' && inlineUrl.startsWith('data:image/')) {
+            if (!nextWalls[i].photoTextureId) nextWalls[i].photoTextureId = `wtex_${Date.now()}_${i}`;
+            await saveTexBoth(nextWalls[i].photoTextureId, inlineUrl, sw.photoMeta || {});
+          }
+        }
+      }
+      const inlineCeil = fp.ceilingPhotoDataUrl || parsed.ceilingPhotoDataUrl;
+      if (typeof inlineCeil === 'string' && inlineCeil.startsWith('data:image/')) {
+        if (!nextCeilId) nextCeilId = `ctex_${Date.now()}`;
+        await saveTexBoth(nextCeilId, inlineCeil, fp.ceilingPhotoMeta || {});
+      }
+
       this.vertices = fp.polygon.map(p => ({ x: Number(p.x), z: Number(p.z) }));
       this.screenWallIndex = Math.max(0, Math.min(this.vertices.length - 1, fp.screenWallIndex || 0));
       if (Number.isFinite(Number(fp.H))) {
@@ -3974,14 +4294,15 @@ export class FloorplanImporterModal {
         const hv = this.el.querySelector('#fpHeightVal');
         if (hv) hv.textContent = `${this.roomHeight.toFixed(2)} м`;
       }
-      this.wallMeta = this._normalizeWallMetaList(fp.walls, this.vertices.length);
-      this.ceilingPhotoTextureId = fp.ceilingPhotoTextureId ? String(fp.ceilingPhotoTextureId) : null;
+      this.wallMeta = nextWalls;
+      this.ceilingPhotoTextureId = nextCeilId;
       this.ceilingPhotoMeta = fp.ceilingPhotoMeta && typeof fp.ceilingPhotoMeta === 'object' ? { ...fp.ceilingPhotoMeta } : null;
       this.ceilingPhotoSeeThrough = fp.ceilingPhotoSeeThrough !== false;
       this.selectedPhotoTarget = 'wall';
       this.selectedWallIndex = 0;
       this.selectedIndices.clear();
       this.selectedVertex = -1;
+      WallTextureStore.notifyBatch();
       this._updateStats();
       this._updateScaleUI();
       this._updateSelectionUI();
@@ -4678,11 +4999,14 @@ export class FloorplanImporterModal {
       const n = centered.length;
       const reversed = [];
       const reversedMeta = [];
+      const oldToNew = new Map();
       for (let i = n - 1; i >= 0; i--) reversed.push(centered[i]);
       for (let i = 0; i < n; i++) {
         const oldIdx = n - 1 - ((i + 1) % n);
+        oldToNew.set(oldIdx, i);
         reversedMeta.push(outMeta[oldIdx] || { materialId: null, photoTextureId: null, photoMeta: null });
       }
+      WallPhotoDiskStore.remapWallKeys(oldToNew);
       screenIdx = n - 1 - ((screenIdx + 1) % n);
       centered = reversed;
       outMeta = reversedMeta;
@@ -4722,7 +5046,8 @@ if (typeof window !== 'undefined') {
     FloorplanImporterModal,
     openFloorplanImporter,
     COMPLEX_ROOM_TEMPLATES,
-    WallTextureStore
+    WallTextureStore,
+    WallPhotoDiskStore
   };
   window.dispatchEvent(new CustomEvent('room-floorplan-importer:ready'));
 }

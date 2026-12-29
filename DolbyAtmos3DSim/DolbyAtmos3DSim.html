@@ -81,6 +81,21 @@
       </nav>
 
       <div class="header-actions">
+        <div class="header-history-bar" role="group" aria-label="История изменений">
+          <button type="button" class="btn btn-ghost btn-sm header-icon-btn header-history-btn" id="btnUndo" title="Отменить (Ctrl+Z)" aria-label="Шаг назад (Ctrl+Z)" disabled aria-disabled="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7v6h6"/>
+              <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm header-icon-btn header-history-btn" id="btnRedo" title="Повторить (Ctrl+Shift+Z)" aria-label="Шаг вперёд (Ctrl+Shift+Z)" disabled aria-disabled="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 7v6h-6"/>
+              <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/>
+            </svg>
+          </button>
+        </div>
+
         <div class="user-presets-bar" role="group" aria-label="Пользовательские пресеты зала">
           <select id="userPresetSelect" class="styled-select header-slot-select" aria-label="Сохранённые пресеты">
             <option value="">Пресеты (0/7)</option>
@@ -221,6 +236,7 @@
                 <button type="button" class="hud-btn is-active" data-layer="cones">Конусы Dolby</button>
                 <button type="button" class="hud-btn is-active" data-layer="modes">Карта мод НЧ</button>
                 <button type="button" class="hud-btn is-active" data-layer="panels">Панели 3D</button>
+                <button type="button" class="hud-btn is-active" id="wallTexturesLayerBtn" data-layer="wallTextures" aria-pressed="true" title="Показать или скрыть финишную отделку и текстуры стен в 3D (режим cutaway)">Текстуры стен</button>
                 <button type="button" class="hud-btn is-active" id="wallPhotosLayerBtn" data-layer="wallPhotos" aria-pressed="true" title="Показать или скрыть загруженные фото-текстуры стен и потолка в 3D" hidden>Фото 3D</button>
               </div>
               <div class="hud-selected-pill tabular-nums" id="hudSelectedPill">
@@ -322,57 +338,68 @@
 
           <!-- TAB 1: ROOM & ATMOS ARCHITECTURE -->
           <div class="deck-panel" id="tabRoom">
-            <div class="deck-group">
-              <div class="deck-heading"><span>Архитектура Dolby Atmos и Экран</span></div>
-              <div class="deck-row-2">
-                <div>
-                  <label class="field-label" for="ctrlAtmosLayout">Формат Atmos</label>
-                  <select id="ctrlAtmosLayout" class="styled-select">
-                    <option value="5.1.2">5.1.2 (7 каналов + LFE)</option>
-                    <option value="5.1.4">5.1.4 (9 каналов + LFE)</option>
-                    <option value="7.1.4" selected>7.1.4 (11 каналов + Dual Sub)</option>
-                    <option value="9.1.6">9.1.6 (15 каналов + Dual Sub)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="field-label" for="ctrlSubCount">Сабвуферы (LFE)</label>
-                  <select id="ctrlSubCount" class="styled-select">
-                    <option value="1">1 сабвуфер (фронт)</option>
-                    <option value="2" selected>2 сабвуфера (противофаз. моды)</option>
-                  </select>
-                </div>
+            <div class="deck-group deck-group--collapsible" id="atmosArchGroup">
+              <div class="deck-heading">
+                <button type="button" class="deck-collapse-toggle" id="toggleAtmosArchGroupBtn" aria-expanded="true" aria-controls="atmosArchGroupBody">
+                  <svg class="deck-collapse-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                  <span>Архитектура Dolby Atmos и Экран</span>
+                </button>
               </div>
+              <div class="deck-collapsible-body" id="atmosArchGroupBody">
+                <div class="deck-collapsible-inner">
+                  <div class="deck-row-2">
+                    <div>
+                      <label class="field-label" for="ctrlAtmosLayout">Формат Atmos</label>
+                      <select id="ctrlAtmosLayout" class="styled-select">
+                        <option value="5.1.2">5.1.2 (7 каналов + LFE)</option>
+                        <option value="5.1.4">5.1.4 (9 каналов + LFE)</option>
+                        <option value="7.1.4" selected>7.1.4 (11 каналов + Dual Sub)</option>
+                        <option value="9.1.6">9.1.6 (15 каналов + Dual Sub)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="ctrlSubCount">Сабвуферы (LFE)</label>
+                      <select id="ctrlSubCount" class="styled-select">
+                        <option value="1">1 сабвуфер (фронт)</option>
+                        <option value="2" selected>2 сабвуфера (противофаз. моды)</option>
+                      </select>
+                    </div>
+                  </div>
 
-              <div class="deck-row-2">
-                <div>
-                  <label class="field-label" for="ctrlSeatingRows">Посадочные места</label>
-                  <select id="ctrlSeatingRows" class="styled-select">
-                    <option value="solo">1 кресло (Solo / Sweet Spot)</option>
-                    <option value="1">1 ряд (3 кресла)</option>
-                    <option value="2" selected>2 ряда (6 кресел + подиум)</option>
-                  </select>
+                  <div class="deck-row-2">
+                    <div>
+                      <label class="field-label" for="ctrlSeatingRows">Посадочные места</label>
+                      <select id="ctrlSeatingRows" class="styled-select">
+                        <option value="solo">1 кресло (Solo / Sweet Spot)</option>
+                        <option value="1">1 ряд (3 кресла)</option>
+                        <option value="2" selected>2 ряда (6 кресел + подиум)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="field-label" for="ctrlScreenDiag">ТВ / Диагональ экрана</label>
+                      <select id="ctrlScreenDiag" class="styled-select">
+                        <option value="65">65" ТВ (ширина 1.44 м)</option>
+                        <option value="85">85" ТВ (ширина 1.88 м)</option>
+                        <option value="100">100" ТВ / Экран (ширина 2.21 м)</option>
+                        <option value="110">110" Экран (ширина 2.42 м)</option>
+                        <option value="135" selected>135" Экран (ширина 2.98 м)</option>
+                        <option value="160">160" CinemaScope (3.55 м)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="toggle-row">
+                    <span>Акустически прозрачный экран (LCR за полотном)</span>
+                    <button type="button" class="switch-btn" id="ctrlATScreen" role="switch" aria-checked="true"></button>
+                  </div>
+
+                  <div class="toggle-row">
+                    <span>Фронтальная стена Baffle Wall (АС встроены заподлицо)</span>
+                    <button type="button" class="switch-btn" id="ctrlBaffleWall" role="switch" aria-checked="false"></button>
+                  </div>
                 </div>
-                <div>
-                  <label class="field-label" for="ctrlScreenDiag">ТВ / Диагональ экрана</label>
-                  <select id="ctrlScreenDiag" class="styled-select">
-                    <option value="65">65" ТВ (ширина 1.44 м)</option>
-                    <option value="85">85" ТВ (ширина 1.88 м)</option>
-                    <option value="100">100" ТВ / Экран (ширина 2.21 м)</option>
-                    <option value="110">110" Экран (ширина 2.42 м)</option>
-                    <option value="135" selected>135" Экран (ширина 2.98 м)</option>
-                    <option value="160">160" CinemaScope (3.55 м)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="toggle-row">
-                <span>Акустически прозрачный экран (LCR за полотном)</span>
-                <button type="button" class="switch-btn" id="ctrlATScreen" role="switch" aria-checked="true"></button>
-              </div>
-
-              <div class="toggle-row">
-                <span>Фронтальная стена Baffle Wall (АС встроены заподлицо)</span>
-                <button type="button" class="switch-btn" id="ctrlBaffleWall" role="switch" aria-checked="false"></button>
               </div>
             </div>
 
@@ -446,12 +473,13 @@
 
                   <div class="deck-row-2">
                     <div>
-                      <label class="field-label" for="ctrlWallBase">Стены</label>
-                      <select id="ctrlWallBase" class="styled-select">
-                        <option value="concrete">Бетон / Штукатурка</option>
-                        <option value="brick">Кирпич / Газоблок</option>
-                        <option value="drywall" selected>ГКЛ на каркасе</option>
-                        <option value="glass">Остекление</option>
+                      <label class="field-label" for="ctrlWallStructure">Капитальная стена (звукоизоляция Rw)</label>
+                      <select id="ctrlWallStructure" class="styled-select">
+                        <option value="concrete">Бетон (монолит) • Rw 55 дБ</option>
+                        <option value="brick">Кирпич (кладка) • Rw 52 дБ</option>
+                        <option value="gasblock">Пеноблок / Газоблок • Rw 46 дБ</option>
+                        <option value="frame" selected>Каркас (ГКЛ + минвата) • Rw 46 дБ</option>
+                        <option value="wood">Дерево / Брус • Rw 42 дБ</option>
                       </select>
                     </div>
                     <div>
@@ -461,6 +489,35 @@
                         <option value="carpet" selected>Ковролин кинотеатра</option>
                       </select>
                     </div>
+                  </div>
+
+                  <div style="margin-top: 0.42rem;">
+                    <label class="field-label" for="ctrlWallFinish">Финишная отделка (вид в 3D и ВЧ α)</label>
+                    <select id="ctrlWallFinish" class="styled-select">
+                      <option value="paint" selected>Матовая краска (по шпаклёвке / ГКЛ)</option>
+                      <option value="plaster">Декоративная штукатурка (микроцемент)</option>
+                      <option value="fabric">Акустическая ткань / Текстильные обои</option>
+                      <option value="wallpaper">Обои под покраску / Флизелин</option>
+                      <option value="brick_decor">Декоративный кирпич (лофт 250×65 мм)</option>
+                      <option value="arch_concrete">Архитектурный бетон (лофт)</option>
+                      <option value="wood_veneer">Деревянные панели / Шпон</option>
+                    </select>
+                  </div>
+
+                  <div class="wall-ral-card" id="wallRalPickerBox">
+                    <div class="wall-ral-head">
+                      <span class="field-label" style="margin: 0;">Цвет отделки (RAL Classic)</span>
+                      <span class="badge-pill badge-pill--ok tabular-nums" id="wallLrvBadge">LRV 6% • ДК норма</span>
+                    </div>
+                    <div class="wall-ral-scope-row">
+                      <select id="ctrlWallColorScope" class="styled-select opening-select" aria-label="Применить цвет RAL к стенам">
+                        <option value="all" selected>Ко всем стенам зала</option>
+                      </select>
+                      <button type="button" class="preset-btn" id="wallScreenBlackBtn" style="padding: 0.24rem 0.52rem; font-size: 0.69rem;" title="Окрасить экранную стену в глубокий чёрный RAL 9005">Экран → 9005</button>
+                    </div>
+                    <div class="wall-ral-swatches" id="wallRalSwatches" role="group" aria-label="Быстрый выбор оттенков RAL для кинозала"></div>
+                    <div id="wallRalDropdownSlot"></div>
+                    <div class="wall-lrv-hint tabular-nums" id="wallLrvHint">LRV 6% — тёмная матовая поверхность, минимальная паразитная засветка экрана.</div>
                   </div>
                 </div>
               </div>

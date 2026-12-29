@@ -329,9 +329,71 @@
    ========================================================================== */
 const StateStorage = (() => {
   const STORAGE_KEY = 'acoustic_atmos_project_state_v1';
+  const VIEW_OPTIONS_KEY = 'acoustic_atmos_view_options_v1';
   const BOOKMARK_KEY = 'acoustic_atmos_user_saved_v1';
   const USER_PRESETS_KEY = 'acoustic_atmos_user_presets_v1';
   const MAX_USER_PRESETS = 7;
+
+  function readStoredViewOptions() {
+    try {
+      const raw = localStorage.getItem(VIEW_OPTIONS_KEY);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            showAtmosObject: (parsed.showAtmosObject !== undefined && parsed.showAtmosObject !== null)
+              ? Boolean(parsed.showAtmosObject)
+              : true,
+            showWallTextures: (parsed.showWallTextures !== undefined && parsed.showWallTextures !== null)
+              ? Boolean(parsed.showWallTextures)
+              : false
+          };
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function loadViewOptions() {
+    const direct = readStoredViewOptions();
+    if (direct) return direct;
+    try {
+      const rawProj = localStorage.getItem(STORAGE_KEY);
+      if (rawProj !== null) {
+        const parsedProj = JSON.parse(rawProj);
+        const vo = parsedProj?.viewOptions;
+        const legacyWallTex = parsedProj?.layers?.wallTextures;
+        const hasAtmos = vo && vo.showAtmosObject !== undefined && vo.showAtmosObject !== null;
+        const hasWallTex = (vo && vo.showWallTextures !== undefined && vo.showWallTextures !== null) ||
+          (legacyWallTex !== undefined && legacyWallTex !== null);
+        if (hasAtmos || hasWallTex) {
+          return {
+            showAtmosObject: hasAtmos ? Boolean(vo.showAtmosObject) : true,
+            showWallTextures: (vo && vo.showWallTextures !== undefined && vo.showWallTextures !== null)
+              ? Boolean(vo.showWallTextures)
+              : Boolean(legacyWallTex)
+          };
+        }
+      }
+    } catch (e) {}
+    return { showAtmosObject: true, showWallTextures: false };
+  }
+
+  function saveViewOptions(partial = {}) {
+    const current = loadViewOptions();
+    const next = {
+      showAtmosObject: (partial.showAtmosObject !== undefined && partial.showAtmosObject !== null)
+        ? Boolean(partial.showAtmosObject)
+        : current.showAtmosObject,
+      showWallTextures: (partial.showWallTextures !== undefined && partial.showWallTextures !== null)
+        ? Boolean(partial.showWallTextures)
+        : current.showWallTextures
+    };
+    try {
+      localStorage.setItem(VIEW_OPTIONS_KEY, JSON.stringify(next));
+    } catch (e) {}
+    return next;
+  }
 
   function buildDefaultPresetName(src = state) {
     const layout = src.atmosLayout || 'Atmos';
@@ -343,12 +405,15 @@ const StateStorage = (() => {
   function serializeState() {
     const geom = getActiveRoomGeometry(state);
     return {
-      version: 2,
+      version: 3,
       activePreset: state.activePreset,
       roomShapeMode: state.roomShapeMode || 'rectangular',
       polygon: geom.poly,
       screenWallIndex: geom.screenWallIndex,
       walls: geom.walls.map(w => ({
+        structureId: w.structureId || state.structureMaterial || 'frame',
+        finishId: w.finishId || state.finishMaterial || 'paint',
+        finishColorRal: w.finishColorRal !== undefined ? w.finishColorRal : undefined,
         materialId: w.materialId,
         photoTextureId: w.photoTextureId || null,
         photoMeta: w.photoMeta || null
@@ -365,6 +430,9 @@ const StateStorage = (() => {
       L: state.L,
       W: state.W,
       H: state.H,
+      structureMaterial: state.structureMaterial || 'frame',
+      finishMaterial: state.finishMaterial || 'paint',
+      finishColorRal: state.finishColorRal !== undefined ? state.finishColorRal : null,
       wallBase: state.wallBase,
       floorBase: state.floorBase,
       wallType: state.wallType,
@@ -383,14 +451,24 @@ const StateStorage = (() => {
       diffusers: state.diffusers,
       openings: JSON.parse(JSON.stringify(state.openings || [])),
       selectedNodeId: state.selectedNodeId,
-      layers: { ...state.layers },
+      layers: {
+        ...state.layers,
+        wallTextures: Boolean(state.layers?.wallTextures)
+      },
+      viewOptions: {
+        showAtmosObject: state.atmosObjectActive !== false,
+        showWallTextures: Boolean(state.layers?.wallTextures)
+      },
       mlp: { ...state.mlp },
       speakers: JSON.parse(JSON.stringify(state.speakers))
     };
   }
 
-  function applySavedObject(rawSaved) {
+  function applySavedObject(rawSaved, options = {}) {
     if (!rawSaved || typeof rawSaved !== 'object') return false;
+    const preserveViewOptions = options.preserveViewOptions !== false;
+    const prevAtmosActive = state.atmosObjectActive !== false;
+    const prevWallTextures = Boolean(state.layers?.wallTextures);
     const saved = migrateRoomState(rawSaved);
     state.roomShapeMode = saved.roomShapeMode === 'polygon' ? 'polygon' : 'rectangular';
     state.polygon = saved.polygon;
@@ -419,6 +497,9 @@ const StateStorage = (() => {
     }
     if (typeof saved.H === 'number') state.H = Math.max(2.5, Math.min(5, saved.H));
 
+    if (WALL_STRUCTURES[saved.structureMaterial]) state.structureMaterial = saved.structureMaterial;
+    if (WALL_FINISHES[saved.finishMaterial]) state.finishMaterial = saved.finishMaterial;
+    state.finishColorRal = saved.finishColorRal !== undefined ? saved.finishColorRal : null;
     if (WALL_MATERIALS[saved.wallBase]) state.wallBase = saved.wallBase;
     if (FLOOR_MATERIALS[saved.floorBase]) state.floorBase = saved.floorBase;
     if (ACOUSTIC_PRODUCTS[saved.wallType]) state.wallType = saved.wallType;
@@ -522,6 +603,12 @@ const StateStorage = (() => {
     if (typeof saved.activePreset === 'string') state.activePreset = saved.activePreset;
     else state.activePreset = '';
 
+    let savedWallTex = true;
+    try {
+      const wt = localStorage.getItem('acoustic_atmos_wall_textures_v1');
+      if (wt === '0') savedWallTex = false;
+    } catch (_) {}
+
     if (saved.layers && typeof saved.layers === 'object') {
       state.layers = {
         rays: Boolean(saved.layers.rays),
@@ -529,10 +616,32 @@ const StateStorage = (() => {
         cones: Boolean(saved.layers.cones),
         modes: Boolean(saved.layers.modes),
         panels: Boolean(saved.layers.panels),
-        wallPhotos: saved.layers.wallPhotos !== false
+        wallPhotos: saved.layers.wallPhotos !== false,
+        wallTextures: preserveViewOptions
+          ? prevWallTextures
+          : ((saved.layers.wallTextures !== undefined && saved.layers.wallTextures !== null)
+              ? Boolean(saved.layers.wallTextures)
+              : false)
       };
     }
 
+    if (!preserveViewOptions && saved.viewOptions && typeof saved.viewOptions === 'object') {
+      if (saved.viewOptions.showAtmosObject !== undefined && saved.viewOptions.showAtmosObject !== null) {
+        state.atmosObjectActive = Boolean(saved.viewOptions.showAtmosObject);
+      }
+      if (saved.viewOptions.showWallTextures !== undefined && saved.viewOptions.showWallTextures !== null) {
+        state.layers = {
+          ...(state.layers || {}),
+          wallTextures: Boolean(saved.viewOptions.showWallTextures)
+        };
+      }
+    } else if (preserveViewOptions) {
+      state.atmosObjectActive = prevAtmosActive;
+      state.layers = {
+        ...(state.layers || {}),
+        wallTextures: prevWallTextures
+      };
+    }
     const toFinite = (val, fallback) => (Number.isFinite(Number(val)) ? Number(val) : fallback);
 
     if (saved.mlp && typeof saved.mlp === 'object') {
@@ -720,7 +829,7 @@ const StateStorage = (() => {
     const presets = getUserPresets();
     const target = presets.find(p => p.id === id);
     if (!target || !target.data) return null;
-    const applied = applySavedObject(target.data);
+    const applied = applySavedObject(target.data, { preserveViewOptions: true });
     return applied ? target : null;
   }
 
@@ -745,13 +854,15 @@ const StateStorage = (() => {
     } catch (e) {}
   }
 
-  return {
+  const api = {
     MAX_USER_PRESETS,
     buildDefaultPresetName,
     serializeState,
     applySavedObject,
     save,
     load,
+    loadViewOptions,
+    saveViewOptions,
     getUserPresets,
     getActiveUserPresetMeta,
     setActiveUserPresetMeta,
@@ -760,7 +871,205 @@ const StateStorage = (() => {
     deleteUserPreset,
     clear
   };
+  if (typeof window !== 'undefined') window.StateStorage = api;
+  return api;
 })();
+
+
+/* ==========================================================================
+   6C. GLOBAL HISTORY MANAGER (UNDO / REDO, DEBOUNCE & 3D/RANGE BATCHING)
+   ========================================================================== */
+const HistoryManager = (() => {
+  const MAX_STEPS = 40;
+  const undoStack = [];
+  const redoStack = [];
+  let currentSnapshotStr = '';
+  let isApplyingHistory = false;
+  let debounceTimer = null;
+  let batchDepth = 0;
+
+  const captureSnapshotObj = () => {
+    const base = StateStorage.serializeState();
+    delete base.viewOptions;
+    if (base.layers) {
+      delete base.layers.wallTextures;
+    }
+    return {
+      ...base,
+      compareRaw: Boolean(state.compareRaw)
+    };
+  };
+
+  const syncButtonsUI = () => {
+    const btnUndo = document.getElementById('btnUndo');
+    const btnRedo = document.getElementById('btnRedo');
+    if (btnUndo) {
+      const dis = undoStack.length === 0;
+      btnUndo.disabled = dis;
+      btnUndo.setAttribute('aria-disabled', String(dis));
+    }
+    if (btnRedo) {
+      const dis = redoStack.length === 0;
+      btnRedo.disabled = dis;
+      btnRedo.setAttribute('aria-disabled', String(dis));
+    }
+  };
+
+  const commitNow = () => {
+    if (isApplyingHistory || batchDepth > 0) return;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    const nextStr = JSON.stringify(captureSnapshotObj());
+    if (!currentSnapshotStr) {
+      currentSnapshotStr = nextStr;
+      syncButtonsUI();
+      return;
+    }
+    if (nextStr === currentSnapshotStr) return;
+    undoStack.push(currentSnapshotStr);
+    if (undoStack.length > MAX_STEPS) undoStack.shift();
+    redoStack.length = 0;
+    currentSnapshotStr = nextStr;
+    syncButtonsUI();
+  };
+
+  const scheduleCommit = (delayMs = 350) => {
+    if (isApplyingHistory || batchDepth > 0) return;
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      commitNow();
+    }, delayMs);
+  };
+
+  const beginBatch = () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (batchDepth === 0 && !currentSnapshotStr) {
+      currentSnapshotStr = JSON.stringify(captureSnapshotObj());
+    }
+    batchDepth++;
+  };
+
+  const endBatch = () => {
+    if (batchDepth > 0) batchDepth--;
+    if (batchDepth === 0) commitNow();
+  };
+
+  const applySnapshot = snapStr => {
+    if (!snapStr) return;
+    const parsed = JSON.parse(snapStr);
+    isApplyingHistory = true;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    try {
+      UIController.closePanel3DInspector?.();
+      StateStorage.applySavedObject(parsed, { preserveViewOptions: true });
+      state.compareRaw = Boolean(parsed.compareRaw);
+
+      const compareBtn = document.getElementById('compareRawBtn');
+      const compareLbl = document.getElementById('compareRawLabel');
+      if (compareBtn) {
+        compareBtn.classList.toggle('is-raw', state.compareRaw);
+        compareBtn.setAttribute('aria-pressed', String(state.compareRaw));
+      }
+      if (compareLbl) {
+        compareLbl.textContent = state.compareRaw ? 'Голые стены' : 'С отделкой';
+      }
+
+      StateStorage.save();
+      UIController.syncControlsFromState?.();
+      UIController.recalculate();
+      currentSnapshotStr = JSON.stringify(captureSnapshotObj());
+    } finally {
+      isApplyingHistory = false;
+      syncButtonsUI();
+    }
+  };
+
+  const undo = () => {
+    // Если есть отложенный шаг (debounce ещё не истёк), фиксируем его до отката
+    if (debounceTimer) commitNow();
+    if (undoStack.length === 0) return false;
+    redoStack.push(currentSnapshotStr);
+    if (redoStack.length > MAX_STEPS) redoStack.shift();
+    const prevStr = undoStack.pop();
+    applySnapshot(prevStr);
+    return true;
+  };
+
+  const redo = () => {
+    if (redoStack.length === 0) return false;
+    undoStack.push(currentSnapshotStr);
+    if (undoStack.length > MAX_STEPS) undoStack.shift();
+    const nextStr = redoStack.pop();
+    applySnapshot(nextStr);
+    return true;
+  };
+
+  const isHotkeyBlocked = () => {
+    const ae = document.activeElement;
+    if (ae) {
+      const tag = ae.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ae.isContentEditable) {
+        return true;
+      }
+    }
+    return Boolean(document.querySelector(
+      '.fp-modal-backdrop.is-open, .fp-crop-backdrop.is-open, #techCatalogModal.is-open'
+    ));
+  };
+
+  const init = () => {
+    currentSnapshotStr = JSON.stringify(captureSnapshotObj());
+    syncButtonsUI();
+
+    document.getElementById('btnUndo')?.addEventListener('click', () => undo());
+    document.getElementById('btnRedo')?.addEventListener('click', () => redo());
+
+    // Группировка плавного движения range-слайдеров в один шаг истории
+    document.addEventListener('pointerdown', e => {
+      if (e.target && e.target.matches('input[type="range"]')) beginBatch();
+    }, true);
+    window.addEventListener('pointerup', () => {
+      if (batchDepth > 0) endBatch();
+    }, true);
+    window.addEventListener('pointercancel', () => {
+      if (batchDepth > 0) endBatch();
+    }, true);
+
+    window.addEventListener('keydown', e => {
+      if (isHotkeyBlocked()) return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.code === 'KeyZ' && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if ((e.code === 'KeyZ' && e.shiftKey) || (e.code === 'KeyY' && !e.shiftKey)) {
+        e.preventDefault();
+        redo();
+      }
+    });
+  };
+
+  return {
+    init,
+    commitNow,
+    scheduleCommit,
+    beginBatch,
+    endBatch,
+    undo,
+    redo,
+    isApplying: () => isApplyingHistory
+  };
+})();
+
+if (typeof window !== 'undefined') window.HistoryManager = HistoryManager;
 
 
 /* ==========================================================================
@@ -1200,7 +1509,8 @@ const UIController = (() => {
     el('ctrlATScreen').style.opacity = isTv ? '0.45' : '1';
     if (el('ctrlBaffleWall')) el('ctrlBaffleWall').setAttribute('aria-checked', String(Boolean(state.baffleWall)));
 
-    el('ctrlWallBase').value = state.wallBase;
+    if (el('ctrlWallStructure')) el('ctrlWallStructure').value = normalizeWallStructureId(state.structureMaterial || state.wallBase, 'frame');
+    if (el('ctrlWallFinish')) el('ctrlWallFinish').value = normalizeWallFinishId(state.finishMaterial, 'paint');
     el('ctrlFloorBase').value = state.floorBase;
     el('ctrlLength').value = state.L;
     el('ctrlWidth').value = state.W;
@@ -1248,9 +1558,16 @@ const UIController = (() => {
       syncSliderFill(el(id));
     });
 
+    const atmosBtn = el('atmosObjectBtn');
+    if (atmosBtn) {
+      const atmosOn = state.atmosObjectActive !== false;
+      atmosBtn.classList.toggle('is-active', atmosOn);
+      atmosBtn.setAttribute('aria-pressed', String(atmosOn));
+    }
+
     document.querySelectorAll('[data-layer]').forEach(btn => {
       const k = btn.dataset.layer;
-      if (k in state.layers) {
+      if (k in state.layers || k === 'wallTextures') {
         const on = k === 'wallPhotos' ? state.layers.wallPhotos !== false : Boolean(state.layers[k]);
         btn.classList.toggle('is-active', on);
         if (btn.hasAttribute('aria-pressed')) btn.setAttribute('aria-pressed', String(on));
@@ -1290,6 +1607,7 @@ const UIController = (() => {
     if (isPoly || hasWallPhotos) {
       renderPolyWallsList(geom, isPoly);
     }
+    syncWallRalUI(geom);
     updateRoomShapeBadge(geom);
 
     const surfFilterContainer = document.querySelector('[data-surf-filter]')?.parentElement;
@@ -1414,20 +1732,125 @@ const UIController = (() => {
       : `Применён полигон (${state.walls.length} стен, H = ${state.H.toFixed(2)} м${photoSuffix})`);
   }
 
+  const CINEMA_RAL_PRESETS = ['9005', '7021', '7016', '7024', '7035', '8019', '5004', '9010'];
+  let wallRalDropdown = null;
+
+  function applyWallRalSelection(ralCodeOrNull) {
+    const scope = el('ctrlWallColorScope')?.value || 'all';
+    const nextCode = (ralCodeOrNull && ralCodeOrNull !== 'natural') ? String(ralCodeOrNull) : null;
+    const geom = getActiveRoomGeometry(state);
+
+    if (scope === 'all') {
+      state.finishColorRal = nextCode;
+      state.walls = geom.walls.map(w => {
+        const copy = { ...w };
+        delete copy.finishColorRal;
+        return copy;
+      });
+    } else {
+      const idx = Math.max(0, Math.min(geom.walls.length - 1, parseInt(scope, 10) || 0));
+      state.walls = geom.walls.map((w, wi) => (wi === idx ? { ...w, finishColorRal: nextCode } : { ...w }));
+    }
+
+    syncControlsFromState();
+    recalculate();
+  }
+
+  function syncWallRalUI(geom = getActiveRoomGeometry(state)) {
+    const scopeSel = el('ctrlWallColorScope');
+    const swatchesEl = el('wallRalSwatches');
+    const slotEl = el('wallRalDropdownSlot');
+    const lrvBadge = el('wallLrvBadge');
+    const lrvHint = el('wallLrvHint');
+    if (!scopeSel || !swatchesEl) return;
+
+    const prevScope = scopeSel.value || 'all';
+    const rectNames = ['Фронт / Экран', 'Правая', 'Тыл', 'Левая'];
+    const isPoly = state.roomShapeMode === 'polygon';
+    const scopeOpts = [
+      `<option value="all">Ко всем стенам зала</option>`,
+      ...geom.walls.map((wObj, wi) => {
+        const labelBase = isPoly
+          ? `Стена #${wi + 1}${wObj.isScreenWall ? ' ★ Экран' : ''} (${wObj.length.toFixed(1)} м)`
+          : `Стена #${wi + 1} (${rectNames[wi] || ''})`;
+        const customMark = wObj.finishColorRal !== undefined ? ' • свой RAL' : '';
+        return `<option value="${wi}">${labelBase}${customMark}</option>`;
+      })
+    ];
+    scopeSel.innerHTML = scopeOpts.join('');
+    if (prevScope === 'all' || (Number.isInteger(Number(prevScope)) && Number(prevScope) >= 0 && Number(prevScope) < geom.walls.length)) {
+      scopeSel.value = prevScope;
+    } else {
+      scopeSel.value = 'all';
+    }
+
+    const activeWall = scopeSel.value === 'all'
+      ? null
+      : geom.walls[parseInt(scopeSel.value, 10) || 0];
+    const app = resolveWallAppearance(activeWall, state);
+    const activeRal = app.ralCode || '';
+
+    const swatchesHtml = [
+      `<button type="button" class="wall-ral-swatch wall-ral-swatch--natural${!app.isTinted ? ' is-active' : ''}" data-wall-ral="natural" title="Натуральный оттенок материала (без покраски RAL)">Натурал.</button>`,
+      ...CINEMA_RAL_PRESETS.map(code => {
+        const info = getRalInfoByCode(code);
+        if (!info) return '';
+        const isAct = activeRal === info.code;
+        return `<button type="button" class="wall-ral-swatch${isAct ? ' is-active' : ''}" data-wall-ral="${info.code}" title="${info.name} — ${info.desc}" style="background:${info.hex};" aria-label="${info.name} ${info.desc}"></button>`;
+      })
+    ];
+    swatchesEl.innerHTML = swatchesHtml.join('');
+
+    if (slotEl && !wallRalDropdown) {
+      wallRalDropdown = createRalDropdown({
+        id: 'wallFinishRalDropdown',
+        placeholder: 'Поиск RAL Classic (код или название)...',
+        dropUp: false,
+        onSelect: hex => {
+          const info = getRalInfoByCode(hex);
+          applyWallRalSelection(info ? info.code : hex);
+        }
+      });
+      slotEl.appendChild(wallRalDropdown);
+    }
+    if (wallRalDropdown) {
+      wallRalDropdown.setValue?.(app.isTinted ? app.effectiveHex : '', app.ralInfo ? `${app.ralInfo.name} - ${app.ralInfo.desc}` : 'Натуральная фактура');
+    }
+
+    if (lrvBadge && lrvHint) {
+      const lrv = app.lrv;
+      const colorName = app.ralInfo ? `${app.ralInfo.name} (${app.ralInfo.desc})` : `Натуральный (${app.finish.name})`;
+      if (lrv <= 15) {
+        lrvBadge.className = 'badge-pill badge-pill--ok tabular-nums';
+        lrvBadge.textContent = `LRV ${lrv}% • Идеал ДК`;
+        lrvHint.textContent = `${colorName}: LRV ${lrv}% — минимальная засветка экрана и высокий контраст изображения.`;
+      } else if (lrv <= 40) {
+        lrvBadge.className = 'badge-pill badge-pill--warn tabular-nums';
+        lrvBadge.textContent = `LRV ${lrv}% • Умеренно`;
+        lrvHint.textContent = `${colorName}: LRV ${lrv}% — допустимо для гостиной с ДК; экранную стену лучше сделать темнее (RAL 9005 / 7021).`;
+      } else {
+        lrvBadge.className = 'badge-pill badge-pill--danger tabular-nums';
+        lrvBadge.textContent = `LRV ${lrv}% • Засветка!`;
+        lrvHint.textContent = `${colorName}: LRV ${lrv}% (> 40%) — высокий коэффициент отражения света снизит контраст проектора и ТВ в темноте.`;
+      }
+    }
+  }
+
   function renderPolyWallsList(geom, isPoly = state.roomShapeMode === 'polygon') {
     const list = el('polyWallsList');
     if (!list) return;
     const texStore = window.WallTextureStore || null;
+    const diskStore = window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore || null;
     const hasCeilId = Boolean(state.ceilingPhotoTextureId);
     const isCeilLoaded = Boolean(hasCeilId && texStore?.getTexture?.(state.ceilingPhotoTextureId));
-    const ceilBtnLbl = isCeilLoaded ? '📷 Фото ✓' : (hasCeilId ? '📷 С ПК' : '+ Фото');
+    const ceilBtnLbl = isCeilLoaded ? '📷 Фото ✓' : (hasCeilId ? 'Нет в файле' : '+ Фото');
     const ceilBtnTitle = isCeilLoaded
       ? 'Редактировать/заменить фото потолка'
-      : (hasCeilId ? 'Фото потолка не загружено в текущую сессию — загрузить с ПК' : 'Загрузить фото потолка (люстры/светильники)');
+      : (hasCeilId ? 'Фото не вшито в файл — загрузите заново' : 'Загрузить фото потолка (люстры/светильники)');
     const ceilRowHtml = `
       <div class="poly-wall-row" style="flex-wrap:wrap;gap:0.28rem;">
         <span class="poly-wall-tag">💡 Потолок</span>
-        <span style="font-size:0.72rem;color:var(--text-muted);flex:1;">Люстры / светильники</span>
+        <span style="font-size:0.72rem;color:${(hasCeilId && !isCeilLoaded) ? 'var(--accent-warning)' : 'var(--text-muted)'};flex:1;">${(hasCeilId && !isCeilLoaded) ? 'Фото не вшито в файл' : 'Люстры / светильники'}</span>
         <button type="button" class="preset-btn ${isCeilLoaded ? 'is-active' : ''}" id="polyCeilingPhotoBtn" title="${ceilBtnTitle}" style="padding:0.24rem 0.5rem; font-size:0.7rem;">${ceilBtnLbl}</button>
         ${hasCeilId ? `<button type="button" class="preset-btn" id="polyCeilingDelPhotoBtn" title="Удалить фото потолка" style="padding:0.24rem 0.42rem; font-size:0.7rem;">×</button>` : ''}
       </div>`;
@@ -1435,15 +1858,20 @@ const UIController = (() => {
     list.innerHTML = ceilRowHtml + geom.walls.map(wObj => {
       const hasId = Boolean(wObj.photoTextureId);
       const isLoaded = Boolean(hasId && texStore?.getTexture?.(wObj.photoTextureId));
-      const photoBtnLabel = isLoaded ? '📷 Фото ✓' : (hasId ? '📷 С ПК' : '+ Фото');
+      const photoBtnLabel = isLoaded ? '📷 Фото ✓' : (hasId ? 'Нет в файле' : '+ Фото');
       const photoBtnTitle = isLoaded
         ? 'Редактировать/заменить фото стены'
-        : (hasId ? 'Фото не загружено в текущую сессию — загрузить с ПК' : 'Загрузить фото стены с ПК');
+        : (hasId ? 'Фото не вшито в файл — загрузите заново' : 'Загрузить фото стены');
+      const curStruct = normalizeWallStructureId(wObj.structureId || state.structureMaterial, 'frame');
+      const curFinish = normalizeWallFinishId(wObj.finishId || state.finishMaterial, 'paint');
       return `
         <div class="poly-wall-row" style="flex-wrap:wrap;gap:0.28rem;">
           <span class="poly-wall-tag tabular-nums">#${wObj.index + 1} (${wObj.length.toFixed(2)}м)</span>
-          <select class="styled-select opening-select" data-poly-wall-mat="${wObj.index}">
-            ${Object.entries(WALL_MATERIALS).map(([k, v]) => `<option value="${k}" ${wObj.materialId === k ? 'selected' : ''}>${v.name}</option>`).join('')}
+          <select class="styled-select opening-select" data-poly-wall-struct="${wObj.index}" title="Капитальная конструкция стены">
+            ${Object.entries(WALL_STRUCTURES).map(([k, v]) => `<option value="${k}" ${curStruct === k ? 'selected' : ''}>${v.name}</option>`).join('')}
+          </select>
+          <select class="styled-select opening-select" data-poly-wall-finish="${wObj.index}" title="Финишная отделка стены">
+            ${Object.entries(WALL_FINISHES).map(([k, v]) => `<option value="${k}" ${curFinish === k ? 'selected' : ''}>${v.name}</option>`).join('')}
           </select>
           ${isPoly ? `<button type="button" class="preset-btn ${wObj.isScreenWall ? 'is-active' : ''}" data-poly-wall-scr="${wObj.index}" style="padding:0.24rem 0.5rem; font-size:0.7rem;">Экран</button>` : ''}
           <button type="button" class="preset-btn ${isLoaded ? 'is-active' : ''}" data-poly-wall-photo="${wObj.index}" title="${photoBtnTitle}" style="padding:0.24rem 0.5rem; font-size:0.7rem;">${photoBtnLabel}</button>
@@ -1474,6 +1902,7 @@ const UIController = (() => {
     list.querySelector('#polyCeilingDelPhotoBtn')?.addEventListener('click', () => {
       if (state.ceilingPhotoTextureId) {
         window.WallTextureStore?.deleteTexture?.(state.ceilingPhotoTextureId);
+        diskStore?.deleteTextureRecord?.(state.ceilingPhotoTextureId);
       }
       state.ceilingPhotoTextureId = null;
       state.ceilingPhotoMeta = null;
@@ -1482,10 +1911,20 @@ const UIController = (() => {
       showToast('Фото потолка удалено');
     });
 
-    list.querySelectorAll('[data-poly-wall-mat]').forEach(sel => {
+    list.querySelectorAll('[data-poly-wall-struct]').forEach(sel => {
       sel.addEventListener('change', () => {
-        const idx = parseInt(sel.dataset.polyWallMat, 10);
-        if (state.walls[idx]) state.walls[idx].materialId = sel.value;
+        const idx = parseInt(sel.dataset.polyWallStruct, 10);
+        if (state.walls[idx]) {
+          state.walls[idx].structureId = sel.value;
+          state.walls[idx].materialId = WALL_STRUCTURES[sel.value]?.catalogKey || 'drywall';
+        }
+        recalculate();
+      });
+    });
+    list.querySelectorAll('[data-poly-wall-finish]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const idx = parseInt(sel.dataset.polyWallFinish, 10);
+        if (state.walls[idx]) state.walls[idx].finishId = sel.value;
         recalculate();
       });
     });
@@ -1527,6 +1966,7 @@ const UIController = (() => {
         if (state.walls[idx]) {
           if (state.walls[idx].photoTextureId) {
             window.WallTextureStore?.deleteTexture?.(state.walls[idx].photoTextureId);
+            diskStore?.deleteTextureRecord?.(state.walls[idx].photoTextureId);
           }
           state.walls[idx].photoTextureId = null;
           state.walls[idx].photoMeta = null;
@@ -1670,7 +2110,10 @@ const UIController = (() => {
       : `Кинотеатр Dolby Atmos ${state.atmosLayout} (${state.L.toFixed(1)} × ${state.W.toFixed(1)} × ${state.H.toFixed(1)} м)`;
     const scrFullLbl = state.screenDiag < 100 ? `ТВ ${state.screenDiag}"` : `${state.atScreen ? 'AT-экран' : 'Экран'} ${state.screenDiag}"`;
     const seatsLbl = state.seatingRows === 'solo' ? '1 кресло (Solo)' : `${state.seatingRows} ряд(а) кресел`;
-    el('bomSubtitle').textContent = `${scrFullLbl}${state.baffleWall ? ' • Baffle Wall' : ''} • ${seatsLbl} • Стены: ${WALL_MATERIALS[state.wallBase].name} • Пол: ${FLOOR_MATERIALS[state.floorBase].name}`;
+    const wallStructName = WALL_STRUCTURES[normalizeWallStructureId(state.structureMaterial || state.wallBase)]?.name || 'Каркас';
+    const wallApp = resolveWallAppearance(null, state);
+    const wallRalTxt = wallApp.ralInfo ? ` (${wallApp.ralInfo.name}, LRV ${wallApp.lrv}%)` : ' (натур.)';
+    el('bomSubtitle').textContent = `${scrFullLbl}${state.baffleWall ? ' • Baffle Wall' : ''} • ${seatsLbl} • Несущие: ${wallStructName} • Отделка: ${wallApp.finish.name}${wallRalTxt} • Пол: ${FLOOR_MATERIALS[state.floorBase].name}`;
     el('bomAtmosSummary').textContent = `${state.atmosLayout} (${chTotal} каналов)`;
 
     const catApi = window.AcousticCatalog;
@@ -3193,9 +3636,12 @@ const UIController = (() => {
 
       const wallCards = geom.walls.map((wObj, wi) => {
         const spanMm = Math.round(wObj.length * 1000);
+        const wPhys = getWallPhysicsForWall(wObj, cfg);
+        const wApp = resolveWallAppearance(wObj, cfg);
+        const ralLbl = wApp.ralInfo ? ` (${wApp.ralInfo.name})` : '';
         return buildWallElevationSvg({
           sheetTitle: `Лист ${wi + 3}. Стена #${wi + 1}${wObj.isScreenWall ? ' (Экранная)' : ''} — вид из зала`,
-          sheetSub: `Длина ${spanMm} мм • Материал: ${(WALL_MATERIALS[wObj.materialId] || WALL_MATERIALS.drywall).name}`,
+          sheetSub: `Длина ${spanMm} мм • ${wPhys.structureName} / ${wApp.finish.name}${ralLbl}`,
           surfaceKey: `wall_${wi}`,
           spanMm,
           flipX: false,
@@ -3270,6 +3716,8 @@ const UIController = (() => {
   function getComparablePresetSnapshot() {
     const snap = StateStorage.serializeState();
     delete snap.selectedNodeId;
+    delete snap.viewOptions;
+    if (snap.layers) delete snap.layers.wallTextures;
     return JSON.stringify(snap);
   }
 
@@ -3475,8 +3923,11 @@ const UIController = (() => {
         const srcBlob = extra?.srcBlob || prev?.srcBlob || null;
         const entry = { id, blob, srcBlob, objectUrl, meta: { ...meta }, rev: rev++ };
         map.set(id, entry);
-        notify({ type: 'save', id });
+        if (!extra?.silent) notify({ type: 'save', id });
         return entry;
+      },
+      notifyBatch() {
+        notify({ action: 'batch', type: 'batch', id: null });
       },
       getTexture: id => map.get(id) || null,
       getObjectUrl: id => map.get(id)?.objectUrl || null,
@@ -3498,7 +3949,17 @@ const UIController = (() => {
         r.onerror = rej;
         r.readAsDataURL(blob);
       }),
-      dataUrlToBlob: async url => (await fetch(url)).blob(),
+      dataUrlToBlob: async url => {
+        if (typeof url === 'string' && url.startsWith('data:') && url.includes(';base64,')) {
+          const commaIdx = url.indexOf(',');
+          const mime = url.slice(5, commaIdx).split(';')[0] || 'image/webp';
+          const bin = atob(url.slice(commaIdx + 1));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          return new Blob([bytes], { type: mime });
+        }
+        return (await fetch(url)).blob();
+      },
       onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); }
     };
     return window.WallTextureStore;
@@ -3652,6 +4113,8 @@ const UIController = (() => {
 
       const meta = { width: res.width, height: res.height, rotationDeg: res.rotationDeg, fit: res.fit };
       store.saveTexture(texId, res.blob, meta);
+      const idbStore = window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore;
+      await idbStore?.saveTextureRecord?.(texId, res.blob, meta);
 
       const manualTarget = (state.manualPanels || []).find(mp => mp.id === activePanelMeta.panelId);
       if (manualTarget) {
@@ -3704,6 +4167,8 @@ const UIController = (() => {
       if (!stillUsed) {
         panelPrintSources.delete(oldTexId);
         getSessionTexStore().deleteTexture(oldTexId);
+        const idbStore = window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore;
+        idbStore?.deleteTextureRecord?.(oldTexId);
       }
     }
     syncControlsFromState();
@@ -4067,10 +4532,12 @@ const UIController = (() => {
     const geom = getActiveRoomGeometry(state);
     const V = (geom.isPoly ? geom.areaFloor : (state.L * state.W)) * state.H;
     const { L, W, H, wallBase } = state;
+    const structId = normalizeWallStructureId(state.structureMaterial || wallBase, 'frame');
+    const isRigidStruct = Boolean(WALL_STRUCTURES[structId]?.isRigid);
     const hasDimMatch =
       Math.abs(L - W) < 0.22 || Math.abs(W - H) < 0.22 || Math.abs(L - H) < 0.22 ||
       Math.abs(L / H - 2.0) < 0.08 || Math.abs(W / H - 2.0) < 0.08 || Math.abs(L / W - 2.0) < 0.08;
-    const deepRoomMode = hasDimMatch || V < 75 || wallBase === 'concrete' || wallBase === 'brick';
+    const deepRoomMode = hasDimMatch || V < 75 || isRigidStruct;
     const autoThick = state.autoThickness !== false;
 
     const pt = Array.isArray(meta.pointEngine) ? meta.pointEngine : [0, 0, 0];
@@ -4117,7 +4584,7 @@ const UIController = (() => {
       const isDiy = Boolean(baseWallModel?.brand?.includes('DIY'));
 
       if (isScreenWall || nearFrontSpk) {
-        if (deepRoomMode || wallBase === 'concrete') {
+        if (deepRoomMode || structId === 'concrete') {
           rankedIds = ['wa_acoustic_fabric_150', 'wa_acoustic_fabric_100', 'wa_diy_rockwool_100'];
           reason = 'Усиленная 150 мм — подавление SBIR-провала у фронтальной АС';
         } else {
@@ -4194,11 +4661,8 @@ const UIController = (() => {
       baseAlpha = cMat?.alpha?.[4] ?? 0.05;
     } else {
       const wObj = Number.isInteger(meta.wallIndex) ? state.simResult?.geom?.walls?.[meta.wallIndex] : null;
-      const wFallback = WALL_MATERIALS[wObj?.materialId] || WALL_MATERIALS[state.wallBase] || WALL_MATERIALS.drywall;
-      const wMat = (wObj && wObj.materialId !== state.wallBase)
-        ? wFallback
-        : resolveCatalogBaseMaterial(state, 'wall', wFallback);
-      baseAlpha = wMat?.alpha?.[4] ?? 0.05;
+      const wPhys = getWallPhysicsForWall(wObj, state);
+      baseAlpha = wPhys?.alpha?.[4] ?? 0.05;
     }
     const alphaArr = catApi.alphaToArray(model.alpha);
     const effAlpha = model.category === 'diffuser' ? Math.max(0.85, alphaArr[4] ?? 0.88) : (alphaArr[4] ?? 0.85);
@@ -4342,6 +4806,9 @@ const UIController = (() => {
       }
       StateStorage.save();
       syncActiveUserPresetDirtyState();
+      if (typeof HistoryManager !== 'undefined' && !HistoryManager.isApplying()) {
+        HistoryManager.scheduleCommit(350);
+      }
     } catch (err) {
       console.error('Ошибка пересчёта акустической сцены:', err);
     }
@@ -4357,7 +4824,7 @@ const UIController = (() => {
     const catApi = window.AcousticCatalog;
     if (catApi) {
       const defs = catApi.DEFAULT_SELECTED_MODELS;
-      const optTrapModel = (baseSim.hasDimMatch && state.wallBase === 'concrete')
+      const optTrapModel = (baseSim.hasDimMatch && normalizeWallStructureId(state.structureMaterial || state.wallBase) === 'concrete')
         ? 'ct_vpr_membrane_pro'
         : defs.corner_trap;
       state.catalogSelections = {
@@ -4554,8 +5021,13 @@ const UIController = (() => {
       else state.wallType = 'broadband';
     } else if (slotKey === 'base_wall' && model.engineKey && WALL_MATERIALS[model.engineKey]) {
       state.wallBase = model.engineKey;
+      state.structureMaterial = WALL_LEGACY_MIGRATION[model.engineKey]?.structureMaterial || 'frame';
       const geom = getActiveRoomGeometry(state);
-      state.walls = buildWallsFromPolygon(geom.poly, state.walls, state.wallBase, state.screenWallIndex || 0, { preserveMaterial: false });
+      state.walls = buildWallsFromPolygon(geom.poly, state.walls, state.wallBase, state.screenWallIndex || 0, {
+        preserveStructure: false,
+        preserveFinish: true,
+        defaultStructure: state.structureMaterial
+      });
     } else if (slotKey === 'base_floor' && model.engineKey && FLOOR_MATERIALS[model.engineKey]) {
       state.floorBase = model.engineKey;
     }
@@ -4778,12 +5250,22 @@ const UIController = (() => {
     const roomDesc = isPolySpec
       ? `Полигон ${sim.geom.walls.length} стен (${sim.geom.areaFloor.toFixed(1)} м² × ${state.H.toFixed(1)} м, V = ${sim.V.toFixed(1)} м³)`
       : `${state.L.toFixed(1)} × ${state.W.toFixed(1)} × ${state.H.toFixed(1)} м (V = ${sim.V.toFixed(1)} м³)`;
+    const specStruct = WALL_STRUCTURES[normalizeWallStructureId(state.structureMaterial || state.wallBase)];
+    const specApp = resolveWallAppearance(null, state);
+    const perWallCustom = (sim.geom?.walls || [])
+      .filter(w => w.finishColorRal !== undefined)
+      .map(w => {
+        const wa = resolveWallAppearance(w, state);
+        return `Стена #${w.index + 1}: ${wa.ralInfo ? wa.ralInfo.name : 'Натур.'} (LRV ${wa.lrv}%)`;
+      });
     const lines = [
       `ТЕХНИЧЕСКОЕ ЗАДАНИЕ — DOLBY ATMOS 3D ПРОЕКТ (ACOUSTIC.LAB)`,
       `Формат: ${state.atmosLayout} (${state.subCount} LFE) | Зал: ${roomDesc}`,
+      `Капитальная стена: ${specStruct?.name || 'Каркас'} (Rw ${specStruct?.rw || 46} дБ) | Отделка: ${specApp.finish.name} (${specApp.ralInfo ? `${specApp.ralInfo.name} — ${specApp.ralInfo.desc}, LRV ${specApp.lrv}%` : 'Натуральный оттенок'})`,
+      perWallCustom.length > 0 ? `Индивидуальная окраска стен: ${perWallCustom.join('; ')}` : null,
       `Позиция слушателя MLP: X = ${state.mlp.x.toFixed(2)} м, Z = ${state.mlp.z.toFixed(2)} м, Высота ушей = ${(state.mlp.y + state.H / 2).toFixed(2)} м`,
       `RT60 (500–2k Гц): ${sim.rtMidRaw.toFixed(2)} с -> ${sim.rtMidTreated.toFixed(2)} с (Допуск: ${sim.targetMidMin.toFixed(2)}–${sim.targetMidMax.toFixed(2)} с)`,
-      sim.openings && sim.openings.length > 0 ? `Звукоизоляция стен (с учётом проёмов): ~${sim.rwEff.toFixed(1)} дБ (−${sim.rwDrop.toFixed(1)} дБ)` : null,
+      `Звукоизоляция стен (с учётом проёмов): ~${sim.rwEff.toFixed(1)} дБ${sim.rwDrop > 0 ? ` (−${sim.rwDrop.toFixed(1)} дБ)` : ''}`,
       ...(sim.openings && sim.openings.length > 0 ? [
         `--------------------------------------------------`,
         `ОКНА И ДВЕРИ ЗАЛА:`,
@@ -4916,18 +5398,64 @@ const UIController = (() => {
       });
     }
 
-    el('ctrlWallBase').addEventListener('change', e => {
-      state.wallBase = e.target.value;
+    el('ctrlWallStructure')?.addEventListener('change', e => {
+      const nextStruct = normalizeWallStructureId(e.target.value, 'frame');
+      state.structureMaterial = nextStruct;
+      state.wallBase = WALL_STRUCTURES[nextStruct]?.catalogKey || 'drywall';
       if (window.AcousticCatalog?.WALL_BASE_TO_MODEL[state.wallBase]) {
         state.catalogSelections.base_wall = window.AcousticCatalog.WALL_BASE_TO_MODEL[state.wallBase];
       }
       const geom = getActiveRoomGeometry(state);
-      state.walls = buildWallsFromPolygon(geom.poly, state.walls, state.wallBase, state.screenWallIndex || 0, { preserveMaterial: false });
-      if (state.roomShapeMode === 'polygon' || state.walls.some(w => w.photoTextureId)) {
-        renderPolyWallsList(getActiveRoomGeometry(state));
-      }
+      state.walls = buildWallsFromPolygon(geom.poly, state.walls, state.wallBase, state.screenWallIndex || 0, {
+        preserveStructure: false,
+        preserveFinish: true,
+        defaultStructure: nextStruct
+      });
+      syncControlsFromState();
       renderCatalogQuickList();
       recalculate();
+      showToast(`Капитальная стена: ${WALL_STRUCTURES[nextStruct].name} (Rw ${WALL_STRUCTURES[nextStruct].rw} дБ)`);
+    });
+
+    el('ctrlWallFinish')?.addEventListener('change', e => {
+      const nextFinish = normalizeWallFinishId(e.target.value, 'paint');
+      state.finishMaterial = nextFinish;
+      // При выборе фактурной лофт/деревянной отделки сбрасываем принудительный цвет к натуральному
+      if (['brick_decor', 'arch_concrete', 'wood_veneer'].includes(nextFinish)) {
+        state.finishColorRal = null;
+      } else if (!state.finishColorRal) {
+        state.finishColorRal = WALL_FINISHES[nextFinish]?.defaultRal || '7016';
+      }
+      const geom = getActiveRoomGeometry(state);
+      state.walls = buildWallsFromPolygon(geom.poly, state.walls, state.wallBase, state.screenWallIndex || 0, {
+        preserveStructure: true,
+        preserveFinish: false,
+        preserveColor: false,
+        defaultFinish: nextFinish
+      });
+      syncControlsFromState();
+      recalculate();
+      showToast(`Финишная отделка: ${WALL_FINISHES[nextFinish].name}`);
+    });
+
+    el('ctrlWallColorScope')?.addEventListener('change', () => {
+      syncWallRalUI(getActiveRoomGeometry(state));
+    });
+
+    el('wallRalSwatches')?.addEventListener('click', e => {
+      const btn = e.target.closest('[data-wall-ral]');
+      if (!btn) return;
+      applyWallRalSelection(btn.dataset.wallRal);
+    });
+
+    el('wallScreenBlackBtn')?.addEventListener('click', () => {
+      const geom = getActiveRoomGeometry(state);
+      const scrIdx = geom.screenWallIndex || 0;
+      state.walls = geom.walls.map((w, wi) => (wi === scrIdx ? { ...w, finishColorRal: '9005' } : { ...w }));
+      if (el('ctrlWallColorScope')) el('ctrlWallColorScope').value = String(scrIdx);
+      syncControlsFromState();
+      recalculate();
+      showToast(`Экранная стена #${scrIdx + 1} окрашена в RAL 9005 (Глубокий чёрный, LRV 0%)`);
     });
     el('ctrlFloorBase').addEventListener('change', e => {
       state.floorBase = e.target.value;
@@ -4945,12 +5473,19 @@ const UIController = (() => {
             state.polygon = rectToPolygon(state.L, state.W);
           }
           state.roomShapeMode = 'polygon';
-          state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, state.screenWallIndex || 0);
+          state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, state.screenWallIndex || 0, {
+            defaultStructure: state.structureMaterial,
+            defaultFinish: state.finishMaterial
+          });
         } else {
           state.roomShapeMode = 'rectangular';
           state.polygon = rectToPolygon(state.L, state.W);
           state.screenWallIndex = 0;
-          state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, 0, { preserveMaterial: false });
+          state.walls = buildWallsFromPolygon(state.polygon, state.walls, state.wallBase, 0, {
+            preserveMaterial: false,
+            defaultStructure: state.structureMaterial,
+            defaultFinish: state.finishMaterial
+          });
         }
         syncControlsFromState();
         recalculate();
@@ -4987,10 +5522,14 @@ const UIController = (() => {
       syncControlsFromState();
     });
 
+    const ATMOS_ARCH_COLLAPSED_KEY = 'acoustic_atmos_arch_collapsed_v1';
     const OPENINGS_COLLAPSED_KEY = 'acoustic_atmos_openings_collapsed_v1';
     const ROOM_SHAPE_COLLAPSED_KEY = 'acoustic_atmos_room_shape_collapsed_v1';
 
     try {
+      const aaSaved = localStorage.getItem(ATMOS_ARCH_COLLAPSED_KEY);
+      setDeckGroupCollapsed('atmosArchGroup', 'toggleAtmosArchGroupBtn', aaSaved === '1', null);
+
       const opSaved = localStorage.getItem(OPENINGS_COLLAPSED_KEY);
       if (opSaved === '1') {
         setDeckGroupCollapsed('openingsGroup', 'toggleOpeningsGroupBtn', true, null);
@@ -5001,6 +5540,14 @@ const UIController = (() => {
         updateRoomShapeBadge();
       }
     } catch (_) {}
+
+    if (el('toggleAtmosArchGroupBtn')) {
+      el('toggleAtmosArchGroupBtn').addEventListener('click', () => {
+        const groupEl = el('atmosArchGroup');
+        const nextCollapsed = !groupEl?.classList.contains('is-collapsed');
+        setDeckGroupCollapsed('atmosArchGroup', 'toggleAtmosArchGroupBtn', nextCollapsed, ATMOS_ARCH_COLLAPSED_KEY);
+      });
+    }
 
     if (el('toggleOpeningsGroupBtn')) {
       el('toggleOpeningsGroupBtn').addEventListener('click', () => {
@@ -5445,6 +5992,7 @@ const UIController = (() => {
     el('factoryResetProjectBtn')?.addEventListener('click', () => {
       StateStorage.clear();
       window.WallTextureStore?.clearAll?.();
+      (window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore)?.clearAll?.();
       const catApi = window.AcousticCatalog;
       const cfgClone = JSON.parse(JSON.stringify(PRESETS.atmos714));
       const rectPoly = rectToPolygon(cfgClone.L, cfgClone.W);
@@ -5454,7 +6002,10 @@ const UIController = (() => {
         roomShapeMode: 'rectangular',
         polygon: rectPoly,
         screenWallIndex: 0,
-        walls: buildWallsFromPolygon(rectPoly, [], cfgClone.wallBase || 'drywall', 0),
+        walls: buildWallsFromPolygon(rectPoly, [], cfgClone.wallBase || 'drywall', 0, {
+          defaultStructure: cfgClone.structureMaterial,
+          defaultFinish: cfgClone.finishMaterial
+        }),
         ceilingPhotoTextureId: null,
         ceilingPhotoMeta: null,
         ceilingPhotoSeeThrough: true,
@@ -5479,6 +6030,8 @@ const UIController = (() => {
         _fdtdModalCache: null
       });
       generateStandardDolbyPositions(state);
+      window.Viewport3D?.setAtmosObjectVisible?.(true, { persist: true });
+      window.Viewport3D?.setWallTexturesVisible?.(false, { persist: true });
       el('compareRawBtn')?.classList.remove('is-raw');
       el('compareRawBtn')?.setAttribute('aria-pressed', 'false');
       if (el('compareRawLabel')) el('compareRawLabel').textContent = 'С отделкой';
@@ -5665,8 +6218,11 @@ const UIController = (() => {
         base_wall: catApi.WALL_BASE_TO_MODEL[cfgClone.wallBase] || catApi.DEFAULT_SELECTED_MODELS.base_wall,
         base_floor: catApi.FLOOR_BASE_TO_MODEL[cfgClone.floorBase] || catApi.DEFAULT_SELECTED_MODELS.base_floor
       } : {};
+      const prevAtmosActive = state.atmosObjectActive !== false;
+      const prevWallTextures = Boolean(state.layers?.wallTextures);
       closePanel3DInspector();
       window.WallTextureStore?.clearAll?.();
+      (window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore)?.clearAll?.();
       Object.assign(state, cfgClone, {
         badPositions: Boolean(cfgClone.badPositions),
         roomShapeMode: 'rectangular',
@@ -5685,6 +6241,11 @@ const UIController = (() => {
         manualPanels: [],
         selectedReflectionId: null,
         compareRaw: false,
+        atmosObjectActive: prevAtmosActive,
+        layers: {
+          ...(state.layers || {}),
+          wallTextures: prevWallTextures
+        },
         _fdtdModalCache: null
       });
       generateStandardDolbyPositions(state);
@@ -5908,7 +6469,7 @@ const UIController = (() => {
           return { ...p, rot: aimToMlpDeg(p, mlpPos) };
         });
 
-        const baseWallA = ({ concrete: 0.04, brick: 0.06, drywall: 0.14, glass: 0.18 })[state.wallBase] || 0.10;
+        const baseWallA = getCombinedWallProps(state.structureMaterial || state.wallBase, state.finishMaterial || 'paint').alpha[4] ?? 0.10;
         const baseFloorA = ({ hardwood: 0.06, carpet: 0.14 })[state.floorBase] || 0.08;
         const trapBonus = Math.min(0.28, (state.traps || 0) * 0.035);
         const wallBonus = Math.min(0.22, ((state.wallPanels || 0) * 0.72) / Math.max(10, 2 * (L + W) * H) * 0.6);
@@ -6109,46 +6670,42 @@ const UIController = (() => {
 
       parentBox.append(expJsonBtn, impJsonBtn, impJsonInput);
 
+      const packTextureForExport = async (texId, wallTextures) => {
+        if (!texId || wallTextures[texId]) return;
+        const texStore = getSessionTexStore();
+        const idbStore = window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore;
+        const entry = texStore?.getTexture?.(texId);
+        if (entry && entry.blob) {
+          wallTextures[texId] = {
+            dataUrl: await texStore.blobToDataUrl(entry.blob),
+            meta: entry.meta || {}
+          };
+          return;
+        }
+        const rec = await idbStore?.getTextureRecord?.(texId);
+        if (rec && typeof rec.dataUrl === 'string' && rec.dataUrl.startsWith('data:image/')) {
+          wallTextures[texId] = { dataUrl: rec.dataUrl, meta: rec.meta || {} };
+        }
+      };
+
       expJsonBtn.addEventListener('click', async () => {
         try {
-          const texStore = window.WallTextureStore;
           const wallTextures = {};
           const geom = getActiveRoomGeometry(state);
-          if (texStore) {
-            for (const w of geom.walls) {
-              if (!w.photoTextureId) continue;
-              const entry = texStore.getTexture(w.photoTextureId);
-              if (entry && entry.blob) {
-                wallTextures[w.photoTextureId] = {
-                  dataUrl: await texStore.blobToDataUrl(entry.blob),
-                  meta: entry.meta || {}
-                };
-              }
-            }
-            if (state.ceilingPhotoTextureId) {
-              const cEntry = texStore.getTexture(state.ceilingPhotoTextureId);
-              if (cEntry && cEntry.blob) {
-                wallTextures[state.ceilingPhotoTextureId] = {
-                  dataUrl: await texStore.blobToDataUrl(cEntry.blob),
-                  meta: cEntry.meta || {}
-                };
-              }
-            }
-            const panelPrintIds = new Set([
-              ...Object.values(state.panelOverrides || {}).map(o => o?.printTextureId),
-              ...(state.manualPanels || []).map(mp => mp?.printTextureId),
-              ...(state.simResult?.panels3D || []).map(p => p?.printTextureId)
-            ].filter(Boolean));
-            for (const pTexId of panelPrintIds) {
-              const pEntry = texStore.getTexture(pTexId);
-              if (pEntry && pEntry.blob) {
-                wallTextures[pTexId] = {
-                  dataUrl: await texStore.blobToDataUrl(pEntry.blob),
-                  meta: pEntry.meta || {}
-                };
-              }
-            }
+          for (const w of geom.walls) {
+            await packTextureForExport(w.photoTextureId, wallTextures);
           }
+          await packTextureForExport(state.ceilingPhotoTextureId, wallTextures);
+
+          const panelPrintIds = new Set([
+            ...Object.values(state.panelOverrides || {}).map(o => o?.printTextureId),
+            ...(state.manualPanels || []).map(mp => mp?.printTextureId),
+            ...(state.simResult?.panels3D || []).map(p => p?.printTextureId)
+          ].filter(Boolean));
+          for (const pTexId of panelPrintIds) {
+            await packTextureForExport(pTexId, wallTextures);
+          }
+
           const projectName = getActiveProjectName();
           const bundle = {
             format: 'ACOUSTIC_LAB_PROJECT_PHOTOS_V1',
@@ -6171,23 +6728,80 @@ const UIController = (() => {
         }
       });
 
-      impJsonBtn.addEventListener('click', () => impJsonInput.click());
-      impJsonInput.addEventListener('change', async () => {
-        const file = impJsonInput.files?.[0];
-        impJsonInput.value = '';
+      const importProjectJsonFromFile = async file => {
         if (!file) return;
         try {
           const parsed = JSON.parse(await file.text());
-          const texStore = window.WallTextureStore;
-          texStore?.clearAll?.();
-          if (texStore && parsed.wallTextures && typeof parsed.wallTextures === 'object') {
-            for (const [texId, texObj] of Object.entries(parsed.wallTextures)) {
-              if (texObj && typeof texObj.dataUrl === 'string' && texObj.dataUrl.startsWith('data:image/')) {
-                const blob = await texStore.dataUrlToBlob(texObj.dataUrl);
-                texStore.saveTexture(texId, blob, texObj.meta || {});
+          const texStore = getSessionTexStore();
+          const idbStore = window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore;
+
+          texStore.clearAll();
+          await idbStore?.clearAll?.();
+
+          const srcObj = parsed.atmosState || parsed.floorplan || null;
+          if (!srcObj) throw new Error('Некорректный формат JSON');
+
+          const saveTexBoth = async (texId, dataUrl, meta = {}) => {
+            if (!texId || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return false;
+            const blob = await texStore.dataUrlToBlob(dataUrl);
+            texStore.saveTexture(texId, blob, meta, { silent: true });
+            await idbStore?.saveTextureRecord?.(texId, dataUrl, meta);
+            return true;
+          };
+
+          let loadedTexCount = 0;
+
+          // 1. Встроенные DataURL внутри массива стен (обратная совместимость)
+          if (Array.isArray(srcObj.walls)) {
+            for (let i = 0; i < srcObj.walls.length; i++) {
+              const w = srcObj.walls[i];
+              if (!w || typeof w !== 'object') continue;
+              const inlineUrl = w.photoTextureDataUrl || w.textureDataUrl || w.photoDataUrl || w.dataUrl;
+              if (typeof inlineUrl === 'string' && inlineUrl.startsWith('data:image/')) {
+                if (!w.photoTextureId) w.photoTextureId = `wtex_${Date.now()}_${i}`;
+                if (await saveTexBoth(w.photoTextureId, inlineUrl, w.photoMeta || {})) loadedTexCount++;
               }
+              delete w.photoTextureDataUrl;
+              delete w.textureDataUrl;
+              delete w.photoDataUrl;
+              delete w.dataUrl;
             }
           }
+
+          // 2. Встроенный DataURL потолка (обратная совместимость)
+          const inlineCeilUrl = srcObj.ceilingPhotoDataUrl || parsed.ceilingPhotoDataUrl;
+          if (typeof inlineCeilUrl === 'string' && inlineCeilUrl.startsWith('data:image/')) {
+            if (!srcObj.ceilingPhotoTextureId) srcObj.ceilingPhotoTextureId = `ctex_${Date.now()}`;
+            if (await saveTexBoth(srcObj.ceilingPhotoTextureId, inlineCeilUrl, srcObj.ceilingPhotoMeta || {})) loadedTexCount++;
+          }
+          delete srcObj.ceilingPhotoDataUrl;
+
+          // 3. Карты текстур wallTextures / textures (поддержка ключей texId, wall_i, ceiling и строковых значений)
+          const texMap = {
+            ...(parsed.textures && typeof parsed.textures === 'object' ? parsed.textures : {}),
+            ...(parsed.wallTextures && typeof parsed.wallTextures === 'object' ? parsed.wallTextures : {})
+          };
+          for (const [rawKey, rawVal] of Object.entries(texMap)) {
+            const dataUrl = typeof rawVal === 'string' ? rawVal : (rawVal?.dataUrl || rawVal?.dataURL || rawVal?.url);
+            if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) continue;
+            const meta = (rawVal && typeof rawVal === 'object' && rawVal.meta) ? rawVal.meta : {};
+            let targetId = rawKey;
+            if (rawKey === 'ceiling') {
+              if (!srcObj.ceilingPhotoTextureId) srcObj.ceilingPhotoTextureId = `ctex_${Date.now()}`;
+              targetId = srcObj.ceilingPhotoTextureId;
+            } else {
+              const m = /^wall_(\d+)$|^(\d+)$/.exec(rawKey);
+              if (m && Array.isArray(srcObj.walls)) {
+                const wi = Number(m[1] ?? m[2]);
+                if (srcObj.walls[wi]) {
+                  if (!srcObj.walls[wi].photoTextureId) srcObj.walls[wi].photoTextureId = `wtex_${Date.now()}_${wi}`;
+                  targetId = srcObj.walls[wi].photoTextureId;
+                }
+              }
+            }
+            if (await saveTexBoth(targetId, dataUrl, meta)) loadedTexCount++;
+          }
+
           if (parsed.atmosState) {
             StateStorage.applySavedObject(parsed.atmosState);
           } else if (parsed.floorplan && Array.isArray(parsed.floorplan.polygon)) {
@@ -6206,6 +6820,11 @@ const UIController = (() => {
           } else {
             throw new Error('Некорректный формат JSON');
           }
+
+          if (loadedTexCount > 0) {
+            state.layers = { ...(state.layers || {}), wallPhotos: true };
+          }
+
           const importedName = String(parsed.projectName || parsed.roomSim?.name || file.name.replace(/\.json$/i, '')).trim();
           if (userPresetNameInput && importedName) {
             userPresetNameInput.value = importedName.slice(0, 42);
@@ -6217,13 +6836,41 @@ const UIController = (() => {
           renderUserPresetsSelect('');
           syncControlsFromState();
           recalculate();
+          texStore.notifyBatch?.();
           Viewport3D.triggerPulse();
-          showToast(`Проект и фото загружены из ${file.name}`);
+          showToast(loadedTexCount > 0
+            ? `Проект и фото (${loadedTexCount} шт.) загружены из ${file.name}`
+            : `Проект загружен из ${file.name}`);
         } catch (err) {
           console.error('Ошибка импорта проекта с фото:', err);
-          showToast('Не удалось загрузить проект с фото (.json)');
+          showToast('Не удалось загрузить проект (.json)');
         }
+      };
+
+      impJsonBtn.addEventListener('click', () => impJsonInput.click());
+      impJsonInput.addEventListener('change', () => {
+        const file = impJsonInput.files?.[0];
+        impJsonInput.value = '';
+        if (file) importProjectJsonFromFile(file);
       });
+
+      // Поддержка Drag & Drop файла проекта .json на область 3D-симулятора
+      const stageCard = document.querySelector('.viewport-card');
+      if (stageCard && !stageCard.dataset.jsonDropBound) {
+        stageCard.dataset.jsonDropBound = '1';
+        stageCard.addEventListener('dragover', e => {
+          const files = e.dataTransfer?.items;
+          if (!files || !files.length) return;
+          e.preventDefault();
+        });
+        stageCard.addEventListener('drop', e => {
+          const f = e.dataTransfer?.files?.[0];
+          if (f && (/\.json$/i.test(f.name) || f.type === 'application/json')) {
+            e.preventDefault();
+            importProjectJsonFromFile(f);
+          }
+        });
+      }
     }
 
     const menuBtn = el('mobileMenuBtn');
@@ -6352,6 +6999,12 @@ function initSplitResizer() {
     if (!restored) {
       generateStandardDolbyPositions(PRESETS.atmos714);
     }
+    const viewOpts = StateStorage.loadViewOptions();
+    state.atmosObjectActive = viewOpts.showAtmosObject;
+    state.layers = {
+      ...(state.layers || {}),
+      wallTextures: viewOpts.showWallTextures
+    };
     const activeMeta = restored ? StateStorage.getActiveUserPresetMeta() : null;
     if (activeMeta && StateStorage.getUserPresets().some(p => p.id === activeMeta.id)) {
       activeUserPresetId = activeMeta.id;
@@ -6369,18 +7022,45 @@ function initSplitResizer() {
     }
   }
 
-  return { init, recalculate, syncInspector, selectPanel3D, selectReflectionPoint3D, closePanel3DInspector, alignSpeakerToDolby };
+  return { init, recalculate, syncControlsFromState, syncInspector, selectPanel3D, selectReflectionPoint3D, closePanel3DInspector, alignSpeakerToDolby };
 })();
 
 
 /* ==========================================================================
    8. BOOTSTRAP
    ========================================================================== */
+async function initWallPhotoCacheRestore() {
+  if (initWallPhotoCacheRestore._started) return;
+  const cacheStore = window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore;
+  if (!cacheStore) return;
+  initWallPhotoCacheRestore._started = true;
+
+  try {
+    const res = await cacheStore.restoreAllOnStartup(state);
+    if (res && res.restoredCount > 0) {
+      UIController.syncControlsFromState?.();
+      UIController.recalculate?.();
+      window.Viewport3D?.syncScene?.();
+    }
+  } catch (err) {
+    console.warn('Ошибка авто-восстановления текстур из IndexedDB:', err);
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   ThemeManager.init();
   ChartsController.initCharts();
   UIController.init();
+  HistoryManager.init();
   window.Viewport3D?.init?.();
+  window.Viewport3D?.setAtmosObjectVisible?.(state.atmosObjectActive !== false, { persist: false });
+  window.Viewport3D?.setWallTexturesVisible?.(Boolean(state.layers?.wallTextures), { persist: false });
+
+  if (window.RoomFloorplanImporter?.WallPhotoDiskStore || window.WallPhotoDiskStore) {
+    initWallPhotoCacheRestore();
+  } else {
+    window.addEventListener('room-floorplan-importer:ready', initWallPhotoCacheRestore, { once: true });
+  }
 
   ThemeManager.onChange(() => {
     ChartsController.updateTheme();

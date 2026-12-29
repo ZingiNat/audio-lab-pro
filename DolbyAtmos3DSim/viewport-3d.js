@@ -349,37 +349,433 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     }, Math.max(2, Math.round(W * 1.6)), Math.max(2, Math.round(L * 1.6)));
   }
 
-  function getWallTexture(wallBase) {
-    if (wallBase === 'brick') {
-      return makeCanvasTex('wall_brick', 256, (ctx, s) => {
-        ctx.fillStyle = '#9E624C';
-        ctx.fillRect(0, 0, s, s);
-        const rows = 8, cols = 4;
-        const bh = s / rows, bw = s / cols;
-        ctx.strokeStyle = 'rgba(215, 205, 195, 0.65)';
-        ctx.lineWidth = 3;
-        for (let r = 0; r < rows; r++) {
-          const off = (r % 2) * (bw * 0.5);
-          for (let c = -1; c <= cols; c++) {
-            const shade = ((r * 7 + c * 13) & 15) - 8;
-            ctx.fillStyle = `rgb(${155 + shade}, ${92 + shade}, ${72 + shade})`;
-            ctx.fillRect(c * bw + off + 2, r * bh + 2, bw - 4, bh - 4);
+  function makeSeamlessTex(key, baseSize, drawFn, isColor = true) {
+    // Базовое разрешение 512x512 в HD и 1024x1024 в 4K с максимальной анизотропией и бесшовным тайлом (repeat 1x1 под World-Space UV)
+    return makeCanvasTex(key, baseSize, drawFn, 1, 1, isColor);
+  }
+
+  function hash2D(ix, iy) {
+    const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+
+  // Бесшовный периодический 2D-шум с периодом periodCells (левый край = правый, верх = низ)
+  function periodicNoise2D(u, v, periodCells, seed = 0) {
+    const x = u * periodCells;
+    const y = v * periodCells;
+    const x0 = Math.floor(x);
+    const y0 = Math.floor(y);
+    const fx = x - x0;
+    const fy = y - y0;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const ix0 = ((x0 % periodCells) + periodCells) % periodCells;
+    const iy0 = ((y0 % periodCells) + periodCells) % periodCells;
+    const ix1 = (ix0 + 1) % periodCells;
+    const iy1 = (iy0 + 1) % periodCells;
+    const n00 = hash2D(ix0 + seed * 17, iy0 + seed * 31);
+    const n10 = hash2D(ix1 + seed * 17, iy0 + seed * 31);
+    const n01 = hash2D(ix0 + seed * 17, iy1 + seed * 31);
+    const n11 = hash2D(ix1 + seed * 17, iy1 + seed * 31);
+    const nx0 = n00 + (n10 - n00) * sx;
+    const nx1 = n01 + (n11 - n01) * sx;
+    return nx0 + (nx1 - nx0) * sy;
+  }
+
+  function getWallFinishTextures(finishId, isTinted = true) {
+    const fId = normalizeWallFinishId(finishId, 'paint');
+    const spec = WALL_FINISHES[fId] || WALL_FINISHES.paint;
+    const baseSize = 512;
+
+    if (fId === 'paint') {
+      const map = makeSeamlessTex('fin_paint_map', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const u = x / s;
+            const stipple = periodicNoise2D(u, v, 64, 1) * 0.65 + periodicNoise2D(u, v, 128, 2) * 0.35;
+            const roll = periodicNoise2D(u, v, 8, 3);
+            const lum = Math.round(226 + stipple * 14 + roll * 6);
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
           }
         }
-      }, 3, 2);
-    }
-    if (wallBase === 'concrete') {
-      return makeCanvasTex('wall_concrete', 256, (ctx, s) => {
-        ctx.fillStyle = '#7E848E';
-        ctx.fillRect(0, 0, s, s);
-        for (let i = 0; i < 2400; i++) {
-          const v = 114 + ((i * 29) % 28);
-          ctx.fillStyle = `rgba(${v},${v},${v + 4},0.35)`;
-          ctx.fillRect((i * 59) % s, (i * 97) % s, 3, 2);
+        ctx.putImageData(img, 0, 0);
+      }, true);
+      const bumpMap = makeSeamlessTex('fin_paint_bump', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const u = x / s;
+            const n = periodicNoise2D(u, v, 72, 4) * 0.6 + periodicNoise2D(u, v, 144, 5) * 0.4;
+            const lum = Math.round(108 + n * 48);
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
         }
-      }, 2, 2);
+        ctx.putImageData(img, 0, 0);
+      }, false);
+      const roughnessMap = makeSeamlessTex('fin_paint_rough', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const lum = Math.round(218 + periodicNoise2D(x / s, v, 48, 6) * 26);
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }, false);
+      return { map, bumpMap, roughnessMap, bumpScale: 0.003, roughness: spec.roughness, metalness: spec.metalness, tileW: spec.tileW, tileH: spec.tileH };
     }
-    return null;
+
+    if (fId === 'plaster') {
+      const map = makeSeamlessTex('fin_plaster_map', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const u = x / s;
+            const n1 = periodicNoise2D(u, v, 6, 10);
+            const n2 = periodicNoise2D(u, v, 18, 11);
+            const n3 = periodicNoise2D(u, v, 64, 12);
+            const trowel = Math.sin((u * 4 + n1 * 1.4) * Math.PI * 2) * 0.5 + 0.5;
+            const lum = Math.round(208 + n1 * 18 + n2 * 12 + trowel * 10 + n3 * 8);
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }, true);
+      const bumpMap = makeSeamlessTex('fin_plaster_bump', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const u = x / s;
+            const ridge = periodicNoise2D(u, v, 8, 13) * 0.5 + periodicNoise2D(u, v, 32, 14) * 0.3 + periodicNoise2D(u, v, 96, 15) * 0.2;
+            const lum = Math.round(78 + ridge * 112);
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }, false);
+      const roughnessMap = makeSeamlessTex('fin_plaster_rough', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const lum = Math.round(182 + periodicNoise2D(x / s, v, 12, 16) * 58);
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }, false);
+      return { map, bumpMap, roughnessMap, bumpScale: 0.009, roughness: spec.roughness, metalness: spec.metalness, tileW: spec.tileW, tileH: spec.tileH };
+    }
+
+    if (fId === 'fabric') {
+      const map = makeSeamlessTex('fin_fabric_map', baseSize, (ctx, s) => {
+        ctx.fillStyle = '#DCDCDC';
+        ctx.fillRect(0, 0, s, s);
+        const thread = Math.max(4, Math.round(s / 64));
+        for (let y = 0; y < s; y += thread) {
+          for (let x = 0; x < s; x += thread) {
+            const tx = (x / thread) % 2;
+            const ty = (y / thread) % 2;
+            const n = (hash2D(x, y) - 0.5) * 14;
+            const base = (tx ^ ty) ? 236 : 210;
+            const v = Math.max(170, Math.min(250, Math.round(base + n)));
+            ctx.fillStyle = `rgb(${v},${v},${v})`;
+            ctx.fillRect(x, y, thread - 1, thread - 1);
+            ctx.fillStyle = 'rgba(0,0,0,0.08)';
+            ctx.fillRect(x + thread - 1, y, 1, thread);
+            ctx.fillRect(x, y + thread - 1, thread, 1);
+          }
+        }
+      }, true);
+      const bumpMap = makeSeamlessTex('fin_fabric_bump', baseSize, (ctx, s) => {
+        ctx.fillStyle = '#484848';
+        ctx.fillRect(0, 0, s, s);
+        const thread = Math.max(4, Math.round(s / 64));
+        for (let y = 0; y < s; y += thread) {
+          for (let x = 0; x < s; x += thread) {
+            const up = (((x / thread) + (y / thread)) % 2) === 0;
+            ctx.fillStyle = up ? '#DCDCDC' : '#8A8A8A';
+            ctx.fillRect(x, y, thread - 1, thread - 1);
+          }
+        }
+      }, false);
+      const roughnessMap = makeSeamlessTex('fin_fabric_rough', baseSize, (ctx, s) => {
+        ctx.fillStyle = '#EBEBEB';
+        ctx.fillRect(0, 0, s, s);
+        const thread = Math.max(4, Math.round(s / 64));
+        for (let y = 0; y < s; y += thread) {
+          ctx.fillStyle = (y / thread) % 2 ? '#F6F6F6' : '#DADADA';
+          ctx.fillRect(0, y, s, thread);
+        }
+      }, false);
+      return { map, bumpMap, roughnessMap, bumpScale: 0.011, roughness: spec.roughness, metalness: spec.metalness, tileW: spec.tileW, tileH: spec.tileH };
+    }
+
+    if (fId === 'wallpaper') {
+      const map = makeSeamlessTex('fin_wallpaper_map', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const u = x / s;
+            const rib = Math.sin(u * Math.PI * 2 * 96) * 4;
+            const fleece = periodicNoise2D(u, v, 48, 20) * 14;
+            const seam = x < Math.max(1, Math.round(s / 512)) ? -22 : 0;
+            const lum = Math.max(175, Math.min(248, Math.round(228 + rib + fleece + seam)));
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }, true);
+      const bumpMap = makeSeamlessTex('fin_wallpaper_bump', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const u = x / s;
+            const rib = Math.sin(u * Math.PI * 2 * 96) * 18;
+            const fleece = periodicNoise2D(u, v, 48, 21) * 44;
+            const seam = x < Math.max(1, Math.round(s / 512)) ? -55 : 0;
+            const lum = Math.max(30, Math.min(230, Math.round(128 + rib + fleece + seam)));
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }, false);
+      const roughnessMap = makeSeamlessTex('fin_wallpaper_rough', baseSize, (ctx, s) => {
+        ctx.fillStyle = '#D4D4D4';
+        ctx.fillRect(0, 0, s, s);
+        ctx.fillStyle = '#E6E6E6';
+        for (let x = 0; x < s; x += Math.max(2, Math.round(s / 128))) ctx.fillRect(x, 0, 1, s);
+      }, false);
+      return { map, bumpMap, roughnessMap, bumpScale: 0.005, roughness: spec.roughness, metalness: spec.metalness, tileW: spec.tileW, tileH: spec.tileH };
+    }
+
+    if (fId === 'brick_decor') {
+      // Строго физический масштаб: 4 кирпича x 8 рядов на тайле 1.04 x 0.60 м (250x65 мм + шов 10 мм)
+      const mapKey = isTinted ? 'fin_brick_painted_map' : 'fin_brick_natural_map';
+      const map = makeSeamlessTex(mapKey, baseSize, (ctx, s) => {
+        ctx.fillStyle = isTinted ? '#C2C2C2' : '#B5ADA3';
+        ctx.fillRect(0, 0, s, s);
+        const cols = 4, rows = 8;
+        const bw = s / cols;
+        const bh = s / rows;
+        const jointX = Math.max(2, bw * (0.010 / 0.260));
+        const jointY = Math.max(2, bh * (0.010 / 0.075));
+
+        for (let r = 0; r < rows; r++) {
+          const shift = (r % 2) * (bw * 0.5);
+          for (let c = -1; c <= cols; c++) {
+            const cWrapped = ((c % cols) + cols) % cols;
+            const h = hash2D(cWrapped * 7 + r * 13, r * 19 + 3);
+            const bx = c * bw + shift + jointX * 0.5;
+            const by = r * bh + jointY * 0.5;
+            const w = bw - jointX;
+            const hgt = bh - jointY;
+            if (isTinted) {
+              const lum = Math.round(220 + (h - 0.5) * 24);
+              ctx.fillStyle = `rgb(${lum},${lum},${lum})`;
+            } else {
+              const red = Math.round(146 + (h - 0.5) * 34);
+              const grn = Math.round(80 + (h - 0.5) * 22);
+              const blu = Math.round(60 + (h - 0.5) * 18);
+              ctx.fillStyle = `rgb(${red},${grn},${blu})`;
+            }
+            ctx.fillRect(bx, by, w, hgt);
+
+            // Микрофактура глины на кирпиче
+            for (let p = 0; p < 28; p++) {
+              const px = bx + hash2D(cWrapped + p, r * 5) * Math.max(1, w - 3);
+              const py = by + hash2D(r + p * 3, cWrapped * 11) * Math.max(1, hgt - 2);
+              ctx.fillStyle = p % 2 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.08)';
+              ctx.fillRect(px, py, 3, 2);
+            }
+          }
+        }
+      }, true);
+      const bumpMap = makeSeamlessTex('fin_brick_bump', baseSize, (ctx, s) => {
+        ctx.fillStyle = '#383838';
+        ctx.fillRect(0, 0, s, s);
+        const cols = 4, rows = 8;
+        const bw = s / cols, bh = s / rows;
+        const jointX = Math.max(2, bw * (0.010 / 0.260));
+        const jointY = Math.max(2, bh * (0.010 / 0.075));
+        for (let r = 0; r < rows; r++) {
+          const shift = (r % 2) * (bw * 0.5);
+          for (let c = -1; c <= cols; c++) {
+            const cWrapped = ((c % cols) + cols) % cols;
+            const lum = Math.round(198 + hash2D(cWrapped, r) * 30);
+            ctx.fillStyle = `rgb(${lum},${lum},${lum})`;
+            ctx.fillRect(c * bw + shift + jointX * 0.5, r * bh + jointY * 0.5, bw - jointX, bh - jointY);
+          }
+        }
+      }, false);
+      const roughnessMap = makeSeamlessTex('fin_brick_rough', baseSize, (ctx, s) => {
+        ctx.fillStyle = '#ECECEC';
+        ctx.fillRect(0, 0, s, s);
+        const cols = 4, rows = 8;
+        const bw = s / cols, bh = s / rows;
+        for (let r = 0; r < rows; r++) {
+          const shift = (r % 2) * (bw * 0.5);
+          for (let c = -1; c <= cols; c++) {
+            ctx.fillStyle = '#CECECE';
+            ctx.fillRect(c * bw + shift + 3, r * bh + 3, bw - 6, bh - 6);
+          }
+        }
+      }, false);
+      return { map, bumpMap, roughnessMap, bumpScale: 0.016, roughness: spec.roughness, metalness: spec.metalness, tileW: spec.tileW, tileH: spec.tileH };
+    }
+
+    if (fId === 'arch_concrete') {
+      // Архитектурный бетон: щит 1.20 x 0.60 м, швы опалубки и заглушки шпилек
+      const mapKey = isTinted ? 'fin_aconc_tinted_map' : 'fin_aconc_nat_map';
+      const map = makeSeamlessTex(mapKey, baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        const base = isTinted ? 214 : 138;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const u = x / s;
+            const n = periodicNoise2D(u, v, 6, 30) * 16 + periodicNoise2D(u, v, 24, 31) * 10 + periodicNoise2D(u, v, 96, 32) * 8;
+            const seam = (x < 2 || y < 2) ? -28 : 0;
+            const lum = Math.max(85, Math.min(245, Math.round(base + n + seam)));
+            const idx = (y * s + x) * 4;
+            d[idx] = lum;
+            d[idx + 1] = lum + (isTinted ? 0 : 2);
+            d[idx + 2] = lum + (isTinted ? 0 : 6);
+            d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        // 4 заглушки от шпилек опалубки
+        const holes = [[0.14, 0.24], [0.86, 0.24], [0.14, 0.76], [0.86, 0.76]];
+        holes.forEach(([hx, hy]) => {
+          ctx.fillStyle = isTinted ? 'rgba(90,90,90,0.45)' : 'rgba(65,70,78,0.55)';
+          ctx.beginPath();
+          ctx.arc(hx * s, hy * s, s * 0.015, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }, true);
+      const bumpMap = makeSeamlessTex('fin_aconc_bump', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const seam = (x < 2 || y < 2) ? -55 : 0;
+            const lum = Math.max(40, Math.round(135 + periodicNoise2D(x / s, v, 48, 33) * 35 + seam));
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        [[0.14, 0.24], [0.86, 0.24], [0.14, 0.76], [0.86, 0.76]].forEach(([hx, hy]) => {
+          ctx.fillStyle = '#303030';
+          ctx.beginPath();
+          ctx.arc(hx * s, hy * s, s * 0.016, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }, false);
+      const roughnessMap = makeSeamlessTex('fin_aconc_rough', baseSize, (ctx, s) => {
+        const img = ctx.createImageData(s, s);
+        const d = img.data;
+        for (let y = 0; y < s; y++) {
+          const v = y / s;
+          for (let x = 0; x < s; x++) {
+            const lum = Math.round(165 + periodicNoise2D(x / s, v, 24, 34) * 52);
+            const idx = (y * s + x) * 4;
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+      }, false);
+      return { map, bumpMap, roughnessMap, bumpScale: 0.010, roughness: spec.roughness, metalness: spec.metalness, tileW: spec.tileW, tileH: spec.tileH };
+    }
+
+    // wood_veneer — 3 шпонированные панели на тайле 0.90 x 1.20 м с вертикальными V-рустами
+    const mapKey = isTinted ? 'fin_wood_tinted_map' : 'fin_wood_nat_map';
+    const map = makeSeamlessTex(mapKey, baseSize, (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      const d = img.data;
+      const panels = 3;
+      const pw = s / panels;
+      for (let y = 0; y < s; y++) {
+        const v = y / s;
+        for (let x = 0; x < s; x++) {
+          const pIdx = Math.floor(x / pw);
+          const localX = x - pIdx * pw;
+          const isGroove = localX < 2 || localX > pw - 2;
+          const grain = Math.sin(((x / s) * 18 + periodicNoise2D(x / s, v, 4, pIdx + 40) * 1.8) * Math.PI * 2) * 0.5 + 0.5;
+          const fiber = periodicNoise2D(x / s, v, 64, 45) * 0.25;
+          const panelShift = ((pIdx % 3) - 1) * 8;
+          const k = grain * 26 + fiber * 18 + panelShift - (isGroove ? 55 : 0);
+          const idx = (y * s + x) * 4;
+          if (isTinted) {
+            const lum = Math.max(90, Math.min(245, Math.round(208 + k * 0.8)));
+            d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum;
+          } else {
+            d[idx] = Math.max(40, Math.min(230, Math.round(148 + k)));
+            d[idx + 1] = Math.max(25, Math.min(200, Math.round(104 + k * 0.78)));
+            d[idx + 2] = Math.max(15, Math.min(170, Math.round(64 + k * 0.55)));
+          }
+          d[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }, true);
+    const bumpMap = makeSeamlessTex('fin_wood_bump', baseSize, (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      const d = img.data;
+      const pw = s / 3;
+      for (let y = 0; y < s; y++) {
+        const v = y / s;
+        for (let x = 0; x < s; x++) {
+          const localX = x % pw;
+          const groove = (localX < 2 || localX > pw - 2) ? -80 : 0;
+          const grain = Math.sin(((x / s) * 18 + periodicNoise2D(x / s, v, 4, 40) * 1.8) * Math.PI * 2) * 18;
+          const lum = Math.max(20, Math.min(220, Math.round(138 + grain + groove)));
+          const idx = (y * s + x) * 4;
+          d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }, false);
+    const roughnessMap = makeSeamlessTex('fin_wood_rough', baseSize, (ctx, s) => {
+      const img = ctx.createImageData(s, s);
+      const d = img.data;
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const lum = Math.round(138 + periodicNoise2D(x / s, y / s, 16, 48) * 32);
+          const idx = (y * s + x) * 4;
+          d[idx] = lum; d[idx + 1] = lum; d[idx + 2] = lum; d[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+    }, false);
+    return { map, bumpMap, roughnessMap, bumpScale: 0.008, roughness: spec.roughness, metalness: spec.metalness, tileW: spec.tileW, tileH: spec.tileH };
   }
 
   function getPanelTexture(matType) {
@@ -1157,41 +1553,112 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
       roomGroup.add(grid);
     }
 
-    // 2. N архитектурных стен (с индивидуальным материалом каждой стены) + контур рёбер
+    // 2. N архитектурных стен (Финишная отделка + World-Space UV + RAL + cutaway FrontSide)
+    const showWallTextures = state.layers?.wallTextures !== false;
     const wallMatCache = new Map();
-    const getWallMat = matId => {
-      const key = `${matId}_${hdEnabled}_${is4k}_${pal.isDark}`;
+
+    const getTransparentWallMat = isGlass => {
+      const key = `trans_${isGlass}_${hdEnabled}_${pal.isDark}`;
       if (wallMatCache.has(key)) return wallMatCache.get(key);
-      const wallTex = hdEnabled ? getWallTexture(matId) : null;
-      const wallBump = (is4k && (matId === 'brick' || matId === 'concrete')) ? getBumpTexture(`wall_${matId}`) : null;
       const m = hdEnabled
         ? createMat({
-            color: matId === 'glass' ? 0x67E8F9 : pal.wallTint,
-            map: wallTex || null,
-            bumpMap: wallBump,
-            bumpScale: matId === 'brick' ? 0.014 : 0.007,
-            physical: matId === 'glass',
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
-            ior: 1.5,
-            reflectivity: 0.9,
+            color: isGlass ? 0x67E8F9 : pal.wallTint,
             transparent: true,
-            opacity: matId === 'glass' ? 0.22 : (pal.isDark ? 0.13 : 0.22),
-            roughness: matId === 'glass' ? 0.04 : 0.85,
+            opacity: isGlass ? 0.22 : (pal.isDark ? 0.13 : 0.22),
+            roughness: isGlass ? 0.04 : 0.85,
             metalness: 0.02,
             envMapIntensity: is4k ? 0.55 : 0.35,
             side: THREE.DoubleSide,
             depthWrite: false
           })
         : new THREE.MeshBasicMaterial({
-            color: matId === 'glass' ? 0x67E8F9 : pal.wallTint,
+            color: isGlass ? 0x67E8F9 : pal.wallTint,
             transparent: true,
-            opacity: matId === 'glass' ? 0.14 : (pal.isDark ? 0.08 : 0.14),
+            opacity: isGlass ? 0.14 : (pal.isDark ? 0.08 : 0.14),
             side: THREE.DoubleSide,
             depthWrite: false
           });
       wallMatCache.set(key, m);
       return m;
+    };
+
+    const getTexturedWallMat = wObj => {
+      const app = resolveWallAppearance(wObj, state);
+      const colorHex = app.isTinted ? app.effectiveHex : '#FFFFFF';
+      const key = `tex_${app.finishId}_${app.isTinted ? colorHex : 'nat'}_${qualityMode}_${pal.isDark}`;
+      if (wallMatCache.has(key)) return { mat: wallMatCache.get(key), app };
+
+      const pbr = hdEnabled ? getWallFinishTextures(app.finishId, app.isTinted) : null;
+      const tintColor = new THREE.Color(colorHex);
+      const sdColor = new THREE.Color(app.effectiveHex);
+
+      const m = hdEnabled
+        ? createMat({
+            color: tintColor,
+            map: pbr.map,
+            bumpMap: pbr.bumpMap,
+            bumpScale: pbr.bumpScale,
+            roughnessMap: pbr.roughnessMap,
+            roughness: pbr.roughness,
+            metalness: pbr.metalness,
+            envMapIntensity: is4k ? 0.48 : 0.32,
+            side: THREE.FrontSide // Cutaway: ближние к камере стены скрыты, внутренние и все стены в FPV видны
+          })
+        : createMat({
+            color: sdColor,
+            lowColor: sdColor,
+            side: THREE.FrontSide
+          });
+      wallMatCache.set(key, m);
+      return { mat: m, app };
+    };
+
+    const createWallGeoWithOpenings = (wallLen, wallH, wallOpenings, tileW, tileH) => {
+      const halfW = wallLen * 0.5;
+      const halfH = wallH * 0.5;
+      let geo;
+      if (wallOpenings && wallOpenings.length > 0) {
+        const wallShape = new THREE.Shape();
+        wallShape.moveTo(-halfW, -halfH);
+        wallShape.lineTo(halfW, -halfH);
+        wallShape.lineTo(halfW, halfH);
+        wallShape.lineTo(-halfW, halfH);
+        wallShape.closePath();
+
+        const holeBoxes = [];
+        wallOpenings.forEach(op => {
+          const x0 = Math.max(-halfW + 0.004, op.uMin);
+          const x1 = Math.min(halfW - 0.004, op.uMax);
+          const y0 = Math.max(-halfH + 0.004, op.vMin);
+          const y1 = Math.min(halfH - 0.004, op.vMax);
+          if (x1 - x0 < 0.02 || y1 - y0 < 0.02) return;
+          if (holeBoxes.some(b => x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0)) return;
+          holeBoxes.push({ x0, x1, y0, y1 });
+
+          const holePath = new THREE.Path();
+          holePath.moveTo(x0, y0);
+          holePath.lineTo(x0, y1);
+          holePath.lineTo(x1, y1);
+          holePath.lineTo(x1, y0);
+          holePath.closePath();
+          wallShape.holes.push(holePath);
+        });
+        geo = new THREE.ShapeGeometry(wallShape, 1);
+      } else {
+        geo = new THREE.PlaneGeometry(wallLen, wallH);
+      }
+
+      // World-Space UV в метрах: единый физический масштаб отделки на стене любой длины
+      const posAttr = geo.attributes.position;
+      const uvArr = new Float32Array(posAttr.count * 2);
+      const tw = Math.max(0.1, tileW || 0.6);
+      const th = Math.max(0.1, tileH || 0.6);
+      for (let i = 0; i < posAttr.count; i++) {
+        uvArr[i * 2] = (posAttr.getX(i) + halfW) / tw;
+        uvArr[i * 2 + 1] = (posAttr.getY(i) + halfH) / th;
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+      return geo;
     };
 
     const activePhotoIds = new Set([
@@ -1263,11 +1730,20 @@ let qualityMode = 'hd'; // 'sd' | 'hd' | '4k'
     const edgePts = [];
     walls.forEach(wObj => {
       const wallAngleY = Math.atan2(wObj.normal.z, wObj.normal.x);
-      const mat = getWallMat(wObj.materialId || state.wallBase);
-      const wGeo = new THREE.PlaneGeometry(wObj.length, H);
+      const wallOpenings = (state.simResult?.openings || []).filter(op => op.wallIndex === wObj.index);
+      let mat, wGeo;
+      if (showWallTextures) {
+        const res = getTexturedWallMat(wObj);
+        mat = res.mat;
+        wGeo = createWallGeoWithOpenings(wObj.length, H, wallOpenings, res.app.finish.tileW, res.app.finish.tileH);
+      } else {
+        mat = getTransparentWallMat(wObj.materialId === 'glass');
+        wGeo = new THREE.PlaneGeometry(wObj.length, H);
+      }
       const wm = new THREE.Mesh(wGeo, mat);
       wm.position.set(wObj.mid.z, 0, wObj.mid.x);
       wm.rotation.y = wallAngleY;
+      wm.castShadow = false; // Куллированные внешние стены не должны перекрывать свет от keyLight
       wm.receiveShadow = hdEnabled;
       wm.userData = { wallIndex: wObj.index };
       roomGroup.add(wm);
@@ -3304,6 +3780,19 @@ buildRoomShell(pal);
     syncModeUI();
     syncCompareUI();
     syncPanelPriorityUI();
+    const photosBtn = document.getElementById('wallPhotosLayerBtn');
+    if (photosBtn) {
+      const texStore = typeof window !== 'undefined' ? window.WallTextureStore : null;
+      const geomInfo = getActiveRoomGeometry(state);
+      const hasLoadedPhotos = Boolean(
+        (state.ceilingPhotoTextureId && texStore?.getTexture?.(state.ceilingPhotoTextureId)) ||
+        geomInfo.walls.some(w => w.photoTextureId && texStore?.getTexture?.(w.photoTextureId))
+      );
+      photosBtn.hidden = !hasLoadedPhotos;
+      const active = state.layers?.wallPhotos !== false;
+      photosBtn.classList.toggle('is-active', active);
+      photosBtn.setAttribute('aria-pressed', String(active));
+    }
     wakeRender(400);
   }
 
@@ -3583,6 +4072,7 @@ buildRoomShell(pal);
 
       panelClickCandidate = null;
       const targetId = hits[0].object.userData.nodeId;
+      window.HistoryManager?.beginBatch?.();
       state.selectedNodeId = targetId;
       dragNodeId = targetId;
       activePointerId = e.pointerId;
@@ -3737,6 +4227,7 @@ buildRoomShell(pal);
       setupInteraction._lastDragSync = 0;
       triggerRecalculateAndSync(true);
       syncModeUI();
+      window.HistoryManager?.endBatch?.();
       wakeRender(300);
     };
     window.addEventListener('pointerup', endDrag);
@@ -3822,6 +4313,9 @@ buildRoomShell(pal);
         if (key === 'allRays' && state.layers.allRays && !state.layers.rays) {
           state.layers.rays = true;
         }
+        if (key === 'wallTextures') {
+          try { localStorage.setItem('acoustic_atmos_wall_textures_v1', state.layers.wallTextures ? '1' : '0'); } catch (_) {}
+        }
         document.querySelectorAll('[data-layer]').forEach(b => {
           const k = b.dataset.layer;
           const on = Boolean(state.layers[k]);
@@ -3831,6 +4325,7 @@ buildRoomShell(pal);
         syncPanelPriorityUI();
         syncScene();
         getUIController()?.syncInspector?.();
+        getUIController()?.recalculate?.();
       });
     });
 
@@ -4348,7 +4843,7 @@ if (!isAnimatingNow) {
     window.addEventListener('wall-texture:changed', ev => {
       const changedId = ev?.detail?.id;
       if (!changedId) {
-        disposePhotoTexCache(null);
+        if (ev?.detail?.action !== 'batch') disposePhotoTexCache(null);
       } else if (photoTexCache.has(changedId)) {
         photoTexCache.get(changedId)?.texture?.dispose?.();
         photoTexCache.delete(changedId);

@@ -3379,3 +3379,156 @@ html[data-theme="light"] .p3d-target-btn.is-active {
 @media (prefers-reduced-motion: reduce) {
   .ral-dd-trigger, .ral-dd-chevron, .ral-dd-item, .p3d-target-btn { transition: none; }
 }
+
+.wall-ral-card {
+  margin-top: 0.45rem;
+  padding: 0.55rem 0.62rem;
+  border-radius: 10px;
+  background: rgba(var(--accent-primary-rgb, 0, 240, 255), 0.05);
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.wall-ral-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.wall-ral-scope-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+.wall-ral-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32rem;
+  align-items: center;
+}
+.wall-ral-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+html[data-theme="light"] .wall-ral-swatch {
+  border-color: rgba(15, 23, 42, 0.25);
+}
+.wall-ral-swatch:hover {
+  transform: translateY(-1px) scale(1.06);
+}
+.wall-ral-swatch.is-active {
+  border-color: var(--accent-primary, #00F0FF);
+  box-shadow: 0 0 0 2px rgba(var(--accent-primary-rgb, 0, 240, 255), 0.35);
+}
+.wall-ral-swatch--natural {
+  width: auto;
+  padding: 0 0.45rem;
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: linear-gradient(135deg, #9E5E49 0%, #80868E 50%, #9C7147 100%);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.wall-lrv-hint {
+  font-size: 0.71rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+/* ==========================================================================
+   ADD TO styles.css: Кнопки Undo/Redo (Ctrl+Z / Ctrl+Shift+Z) и кнопка
+   восстановления фото стен с ПК (Dark / Light / System)
+   ========================================================================== */
+.header-history-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.14rem 0.24rem;
+  border-radius: 999px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  flex: 0 0 auto;
+}
+
+.glass-header .header-history-btn {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    opacity 0.18s ease,
+    transform 0.15s var(--ease-out);
+}
+
+.glass-header .header-history-btn:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  border-color: var(--border-accent);
+  color: var(--accent-primary);
+  transform: translateY(-1px);
+}
+
+.glass-header .header-history-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.glass-header .header-history-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.glass-header .header-history-btn:disabled,
+.glass-header .header-history-btn[aria-disabled="true"] {
+  opacity: 0.34;
+  color: var(--text-faint);
+  cursor: not-allowed;
+  transform: none;
+  pointer-events: none;
+}
+
+[data-theme="light"] .glass-header .header-history-bar {
+  background: var(--bg-input);
+  border-color: var(--border-strong);
+}
+
+[data-theme="light"] .glass-header .header-history-btn:hover:not(:disabled) {
+  background: rgba(var(--accent-primary-rgb), 0.10);
+  border-color: var(--border-accent);
+  color: var(--accent-primary);
+}
+
+.hud-btn--restore-photos {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: var(--accent-warning);
+  font-weight: 700;
+}
+
+.hud-btn--restore-photos:hover {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: var(--accent-warning);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-header .header-history-btn {
+    transition: none;
+  }
+}

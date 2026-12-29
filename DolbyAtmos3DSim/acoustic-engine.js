@@ -14,12 +14,162 @@ const RAY_STATUS_COLORS = {
   uncovered: { dark: '#f43f5e', light: '#dc2626', hexDark: 0xf43f5e, hexLight: 0xdc2626 }  // непокрытое раннее отражение (алый)
 };
 
-const WALL_MATERIALS = {
-  concrete: { name: 'Бетон / Штукатурка', rw: 54, alpha: [0.01, 0.01, 0.02, 0.02, 0.03, 0.04, 0.05, 0.05] },
-  brick:    { name: 'Кирпич / Газоблок',  rw: 50, alpha: [0.02, 0.03, 0.03, 0.04, 0.05, 0.06, 0.07, 0.07] },
-  drywall:  { name: 'ГКЛ на каркасе',     rw: 46, alpha: [0.18, 0.22, 0.14, 0.08, 0.05, 0.04, 0.04, 0.04] },
-  glass:    { name: 'Остекление',         rw: 34, alpha: [0.18, 0.12, 0.08, 0.05, 0.04, 0.03, 0.02, 0.02] }
+// Слой 1: Капитальная (несущая) конструкция стены — отвечает за звукоизоляцию Rw и НЧ-жёсткость
+const WALL_STRUCTURES = {
+  concrete: { name: 'Бетон (монолит)',                rw: 55, lfAlpha: [0.01, 0.01, 0.01], isRigid: true,  isFramed: false, catalogKey: 'concrete' },
+  brick:    { name: 'Кирпич (кладка)',                rw: 52, lfAlpha: [0.02, 0.02, 0.03], isRigid: true,  isFramed: false, catalogKey: 'brick' },
+  gasblock: { name: 'Пеноблок / Газоблок (заштукат.)', rw: 46, lfAlpha: [0.02, 0.03, 0.04], isRigid: true,  isFramed: false, catalogKey: 'gasblock' },
+  frame:    { name: 'Каркасная перегородка (ГКЛ + минвата)', rw: 46, lfAlpha: [0.18, 0.22, 0.14], isRigid: false, isFramed: true, catalogKey: 'drywall' },
+  wood:     { name: 'Дерево / Брус',                  rw: 42, lfAlpha: [0.14, 0.12, 0.09], isRigid: false, isFramed: true, catalogKey: 'drywall' }
 };
+
+// Слой 2: Финишная отделка — видна в 3D, отвечает за СЧ/ВЧ-поглощение α(f) и PBR-текстуру
+const WALL_FINISHES = {
+  paint:         { name: 'Матовая краска (по шпаклёвке / ГКЛ)', tintable: true, defaultRal: '7016', naturalHex: '#C5C7C4', tileW: 0.60, tileH: 0.60, roughness: 0.89, metalness: 0.02, alpha: [0.01, 0.01, 0.02, 0.03, 0.04, 0.04, 0.05, 0.05] },
+  plaster:       { name: 'Декоративная штукатурка (микроцемент)', tintable: true, defaultRal: '7024', naturalHex: '#9A9EA2', tileW: 0.80, tileH: 0.80, roughness: 0.86, metalness: 0.03, alpha: [0.01, 0.02, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07] },
+  fabric:        { name: 'Акустическая ткань / Текстильные обои', tintable: true, defaultRal: '9005', naturalHex: '#3D474A', tileW: 0.25, tileH: 0.25, roughness: 0.94, metalness: 0.01, alpha: [0.02, 0.04, 0.08, 0.14, 0.22, 0.30, 0.36, 0.42] },
+  wallpaper:     { name: 'Обои под покраску / Флизелин',       tintable: true, defaultRal: '7035', naturalHex: '#D7D9CB', tileW: 1.06, tileH: 1.06, roughness: 0.84, metalness: 0.02, alpha: [0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09] },
+  brick_decor:   { name: 'Декоративный кирпич (лофт 250×65 мм)', tintable: true, defaultRal: null,   naturalHex: '#9B5D47', tileW: 1.04, tileH: 0.60, roughness: 0.86, metalness: 0.02, alpha: [0.02, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.07] },
+  arch_concrete: { name: 'Архитектурный бетон (лофт)',           tintable: true, defaultRal: null,   naturalHex: '#828890', tileW: 1.20, tileH: 0.60, roughness: 0.80, metalness: 0.05, alpha: [0.01, 0.01, 0.01, 0.02, 0.02, 0.02, 0.03, 0.03] },
+  wood_veneer:   { name: 'Деревянные панели / Шпон',             tintable: true, defaultRal: null,   naturalHex: '#9C7046', tileW: 0.90, tileH: 1.20, roughness: 0.58, metalness: 0.04, alpha: [0.10, 0.11, 0.09, 0.07, 0.06, 0.06, 0.07, 0.07] }
+};
+
+const WALL_MATERIALS = {
+  concrete: { name: 'Бетон (монолит)',            rw: 55, alpha: [0.01, 0.01, 0.01, 0.02, 0.02, 0.02, 0.03, 0.03] },
+  plaster:  { name: 'Штукатурка (минеральная)',   rw: 51, alpha: [0.01, 0.02, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07] },
+  brick:    { name: 'Кирпич (полнотелый)',        rw: 52, alpha: [0.02, 0.02, 0.03, 0.03, 0.04, 0.05, 0.06, 0.06] },
+  gasblock: { name: 'Газоблок (D500, 200–300 мм)', rw: 46, alpha: [0.03, 0.04, 0.05, 0.06, 0.08, 0.10, 0.12, 0.13] },
+  drywall:  { name: 'ГКЛ на каркасе',             rw: 46, alpha: [0.18, 0.22, 0.14, 0.08, 0.05, 0.04, 0.04, 0.04] },
+  glass:    { name: 'Остекление',                 rw: 34, alpha: [0.18, 0.12, 0.08, 0.05, 0.04, 0.03, 0.02, 0.02] }
+};
+
+const WALL_LEGACY_MIGRATION = {
+  concrete:         { structureMaterial: 'concrete', finishMaterial: 'arch_concrete', finishColorRal: null },
+  concrete_plaster: { structureMaterial: 'concrete', finishMaterial: 'plaster',       finishColorRal: '7035' },
+  plaster:          { structureMaterial: 'concrete', finishMaterial: 'plaster',       finishColorRal: '7035' },
+  brick:            { structureMaterial: 'brick',    finishMaterial: 'brick_decor',   finishColorRal: null },
+  gasblock:         { structureMaterial: 'gasblock', finishMaterial: 'plaster',       finishColorRal: '7035' },
+  aerated_concrete: { structureMaterial: 'gasblock', finishMaterial: 'plaster',       finishColorRal: '7035' },
+  gas_block:        { structureMaterial: 'gasblock', finishMaterial: 'plaster',       finishColorRal: '7035' },
+  drywall:          { structureMaterial: 'frame',    finishMaterial: 'paint',         finishColorRal: '7016' },
+  gkl:              { structureMaterial: 'frame',    finishMaterial: 'paint',         finishColorRal: '7016' },
+  glass:            { structureMaterial: 'frame',    finishMaterial: 'paint',         finishColorRal: '7035' }
+};
+
+function normalizeWallStructureId(id, fallback = 'frame') {
+  if (typeof id === 'string') {
+    if (WALL_STRUCTURES[id]) return id;
+    const mapped = WALL_LEGACY_MIGRATION[id]?.structureMaterial;
+    if (mapped && WALL_STRUCTURES[mapped]) return mapped;
+  }
+  return WALL_STRUCTURES[fallback] ? fallback : 'frame';
+}
+
+function normalizeWallFinishId(id, fallback = 'paint') {
+  if (typeof id === 'string') {
+    if (WALL_FINISHES[id]) return id;
+    const mapped = WALL_LEGACY_MIGRATION[id]?.finishMaterial;
+    if (mapped && WALL_FINISHES[mapped]) return mapped;
+  }
+  return WALL_FINISHES[fallback] ? fallback : 'paint';
+}
+
+function normalizeWallMaterialId(id, fallback = 'drywall') {
+  if (typeof id === 'string') {
+    if (WALL_MATERIALS[id]) return id;
+    if (WALL_STRUCTURES[id]) return WALL_STRUCTURES[id].catalogKey;
+    const aliasMap = {
+      aerated_concrete: 'gasblock',
+      gas_block: 'gasblock',
+      gkl: 'drywall',
+      frame: 'drywall',
+      wood: 'drywall',
+      concrete_plaster: 'concrete'
+    };
+    const mapped = aliasMap[id];
+    if (mapped && WALL_MATERIALS[mapped]) return mapped;
+  }
+  return WALL_MATERIALS[fallback] ? fallback : 'drywall';
+}
+
+function getRalInfoByCode(ralVal) {
+  if (!ralVal || ralVal === 'natural') return null;
+  const clean = String(ralVal).trim();
+  const list = (typeof window !== 'undefined' && Array.isArray(window.ralColors)) ? window.ralColors : [];
+  const hit = list.find(c =>
+    c.code === clean ||
+    c.name.toLowerCase() === clean.toLowerCase() ||
+    c.hex.toLowerCase() === clean.toLowerCase()
+  );
+  if (hit) return hit;
+  if (/^#[0-9a-f]{6}$/i.test(clean)) {
+    return { name: clean.toUpperCase(), hex: clean.toUpperCase(), code: clean.toUpperCase(), desc: 'Пользовательский цвет' };
+  }
+  return null;
+}
+
+function computeColorLrv(hex) {
+  const m = String(hex || '').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return 50;
+  const toLin = v => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  const r = toLin(parseInt(m[1], 16));
+  const g = toLin(parseInt(m[2], 16));
+  const b = toLin(parseInt(m[3], 16));
+  return Math.max(0, Math.min(100, Math.round((0.2126 * r + 0.7152 * g + 0.0722 * b) * 100)));
+}
+
+function resolveWallAppearance(wObj, cfg = state) {
+  const finishId = normalizeWallFinishId(wObj?.finishId || cfg?.finishMaterial, 'paint');
+  const finish = WALL_FINISHES[finishId] || WALL_FINISHES.paint;
+  const rawRal = (wObj && wObj.finishColorRal !== undefined)
+    ? wObj.finishColorRal
+    : (cfg?.finishColorRal !== undefined ? cfg.finishColorRal : finish.defaultRal);
+  const ralInfo = (rawRal && rawRal !== 'natural') ? getRalInfoByCode(rawRal) : null;
+  const effectiveHex = ralInfo ? ralInfo.hex : (finish.naturalHex || '#9CA3AF');
+  return {
+    finishId,
+    finish,
+    ralCode: ralInfo ? ralInfo.code : null,
+    ralInfo,
+    isTinted: Boolean(ralInfo),
+    effectiveHex,
+    lrv: computeColorLrv(effectiveHex)
+  };
+}
+
+function getCombinedWallProps(structureId, finishId) {
+  const sId = normalizeWallStructureId(structureId, 'frame');
+  const fId = normalizeWallFinishId(finishId, 'paint');
+  const struct = WALL_STRUCTURES[sId] || WALL_STRUCTURES.frame;
+  const finish = WALL_FINISHES[fId] || WALL_FINISHES.paint;
+  const alpha = finish.alpha.map((fa, b) => {
+    if (b < 3) {
+      const lf = struct.lfAlpha[b] ?? 0.02;
+      return Number(Math.max(lf, fa).toFixed(3));
+    }
+    return Number(fa.toFixed(3));
+  });
+  return {
+    structureId: sId,
+    finishId: fId,
+    name: `${struct.name} / ${finish.name}`,
+    structureName: struct.name,
+    finishName: finish.name,
+    rw: struct.rw,
+    isRigid: struct.isRigid,
+    isFramed: struct.isFramed,
+    alpha
+  };
+}
+
+function getWallPhysicsForWall(wObj, cfg = state) {
+  const sId = normalizeWallStructureId(wObj?.structureId || cfg?.structureMaterial || cfg?.wallBase, 'frame');
+  const fId = normalizeWallFinishId(wObj?.finishId || cfg?.finishMaterial, 'paint');
+  return getCombinedWallProps(sId, fId);
+}
 
 const OPENING_TYPES = {
   window_std:      { kind: 'window', name: 'Окно (2-кам. стеклопакет)',      rw: 34, alpha: [0.16, 0.12, 0.07, 0.04, 0.03, 0.02, 0.02, 0.02] },
@@ -163,6 +313,13 @@ function getPolygonBounds(poly) {
 
 function buildWallsFromPolygon(poly, prevWalls = [], defaultMaterial = 'drywall', screenWallIndex = 0, options = {}) {
   const preserveMaterial = options.preserveMaterial !== false;
+  const preserveStructure = options.preserveStructure !== undefined ? Boolean(options.preserveStructure) : preserveMaterial;
+  const preserveFinish = options.preserveFinish !== undefined ? Boolean(options.preserveFinish) : preserveMaterial;
+  const preserveColor = options.preserveColor !== undefined ? Boolean(options.preserveColor) : true;
+  const legacyDef = WALL_LEGACY_MIGRATION[defaultMaterial] || {};
+  const defStruct = normalizeWallStructureId(options.defaultStructure || legacyDef.structureMaterial || defaultMaterial, 'frame');
+  const defFinish = normalizeWallFinishId(options.defaultFinish || legacyDef.finishMaterial || 'paint', 'paint');
+
   const n = poly.length;
   const legacyNames = n === 4 ? ['front', 'right', 'rear', 'left'] : null;
   const walls = [];
@@ -176,7 +333,31 @@ function buildWallsFromPolygon(poly, prevWalls = [], defaultMaterial = 'drywall'
     // При ориентации polygonSignedAreaXZ >= 0 внутренняя нормаль всегда (dz/L, -dx/L)
     const normal = { x: dz / length, z: -dx / length };
     const prev = prevWalls && prevWalls[i];
-    const matId = (preserveMaterial && prev && WALL_MATERIALS[prev.materialId]) ? prev.materialId : defaultMaterial;
+    const prevLegacy = prev && prev.materialId ? WALL_LEGACY_MIGRATION[prev.materialId] : null;
+    const prevStruct = prev && prev.structureId
+      ? normalizeWallStructureId(prev.structureId, '')
+      : (prevLegacy ? prevLegacy.structureMaterial : '');
+    const prevFinish = prev && prev.finishId
+      ? normalizeWallFinishId(prev.finishId, '')
+      : (prevLegacy ? prevLegacy.finishMaterial : '');
+
+    const structureId = (preserveStructure && prevStruct && WALL_STRUCTURES[prevStruct])
+      ? prevStruct
+      : defStruct;
+    const finishId = (preserveFinish && prevFinish && WALL_FINISHES[prevFinish])
+      ? prevFinish
+      : defFinish;
+
+    let finishColorRal = undefined;
+    if (preserveColor && prev) {
+      if (prev.finishColorRal !== undefined) {
+        finishColorRal = prev.finishColorRal;
+      } else if (prevLegacy && prev.materialId !== defaultMaterial && prevLegacy.finishColorRal !== undefined) {
+        finishColorRal = prevLegacy.finishColorRal;
+      }
+    }
+
+    const matId = WALL_STRUCTURES[structureId]?.catalogKey || normalizeWallMaterialId(defaultMaterial);
     const photoTextureId = (prev && prev.photoTextureId) ? String(prev.photoTextureId) : null;
     const photoMeta = (prev && prev.photoMeta && typeof prev.photoMeta === 'object') ? { ...prev.photoMeta } : null;
     walls.push({
@@ -190,6 +371,9 @@ function buildWallsFromPolygon(poly, prevWalls = [], defaultMaterial = 'drywall'
       angleDeg: Number((Math.atan2(dz, dx) * 180 / Math.PI).toFixed(2)),
       tangent,
       normal,
+      structureId,
+      finishId,
+      finishColorRal,
       materialId: matId,
       photoTextureId,
       photoMeta,
@@ -351,7 +535,10 @@ function getActiveRoomGeometry(cfg) {
   const isPoly = cfg && cfg.roomShapeMode === 'polygon' && Array.isArray(cfg.polygon) && cfg.polygon.length >= 3;
   const poly = isPoly ? normalizePolygonOrientation(cfg.polygon) : rectToPolygon(cfg.L || 6.8, cfg.W || 4.8);
   const screenWallIndex = Math.max(0, Math.min(poly.length - 1, Number(cfg?.screenWallIndex) || 0));
-  const walls = buildWallsFromPolygon(poly, cfg?.walls || [], cfg?.wallBase || 'drywall', screenWallIndex);
+  const walls = buildWallsFromPolygon(poly, cfg?.walls || [], cfg?.wallBase || 'drywall', screenWallIndex, {
+    defaultStructure: cfg?.structureMaterial,
+    defaultFinish: cfg?.finishMaterial
+  });
   const bounds = getPolygonBounds(poly);
   const areaFloor = Math.abs(polygonSignedAreaXZ(poly));
   const perimeter = walls.reduce((s, w) => s + w.length, 0);
@@ -388,7 +575,30 @@ function migrateRoomState(raw) {
       next.walls = remappedWalls;
     }
   }
-  next.walls = buildWallsFromPolygon(next.polygon, next.walls, next.wallBase || 'drywall', next.screenWallIndex);
+
+  const legacyBase = typeof raw.wallBase === 'string' ? raw.wallBase : 'drywall';
+  const legacyMap = WALL_LEGACY_MIGRATION[legacyBase] || WALL_LEGACY_MIGRATION.drywall;
+  next.structureMaterial = normalizeWallStructureId(
+    raw.structureMaterial || legacyMap.structureMaterial,
+    'frame'
+  );
+  next.finishMaterial = normalizeWallFinishId(
+    raw.finishMaterial || legacyMap.finishMaterial,
+    'paint'
+  );
+  if (raw.finishColorRal !== undefined) {
+    next.finishColorRal = raw.finishColorRal === 'natural' ? null : (raw.finishColorRal ? String(raw.finishColorRal) : null);
+  } else if (!raw.structureMaterial && !raw.finishMaterial) {
+    next.finishColorRal = legacyMap.finishColorRal ?? null;
+  } else {
+    next.finishColorRal = WALL_FINISHES[next.finishMaterial]?.defaultRal ?? null;
+  }
+
+  next.wallBase = WALL_STRUCTURES[next.structureMaterial]?.catalogKey || normalizeWallMaterialId(next.wallBase, 'drywall');
+  next.walls = buildWallsFromPolygon(next.polygon, next.walls, next.wallBase, next.screenWallIndex, {
+    defaultStructure: next.structureMaterial,
+    defaultFinish: next.finishMaterial
+  });
 
   if (Array.isArray(next.openings)) {
     const mapLegacyIdx = { front: 0, right: 1, rear: 2, back: 2, left: 3 };
@@ -411,17 +621,17 @@ function migrateRoomState(raw) {
 }
 
 const PRESETS = {
-  atmos714:    { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '7.1.4', subCount: 2, seatingRows: 2, screenDiag: 135, atScreen: true,  baffleWall: false, L: 6.8, W: 4.8, H: 3.1, wallBase: 'drywall',  floorBase: 'carpet',   wallType: 'broadband', wallPanels: 14, lateDiffusers: 4, clouds: 3, traps: 4, diffusers: 6, openings: [] },
-  atmos916:    { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '9.1.6', subCount: 2, seatingRows: 2, screenDiag: 160, atScreen: true,  baffleWall: true,  L: 8.4, W: 5.8, H: 3.4, wallBase: 'drywall',  floorBase: 'carpet',   wallType: 'broadband', wallPanels: 20, lateDiffusers: 6, clouds: 4, traps: 6, diffusers: 8, openings: [] },
+  atmos714:    { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '7.1.4', subCount: 2, seatingRows: 2, screenDiag: 135, atScreen: true,  baffleWall: false, L: 6.8, W: 4.8, H: 3.1, wallBase: 'drywall',  structureMaterial: 'frame',    finishMaterial: 'paint',         finishColorRal: '7016', floorBase: 'carpet',   wallType: 'broadband', wallPanels: 14, lateDiffusers: 4, clouds: 3, traps: 4, diffusers: 6, openings: [] },
+  atmos916:    { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '9.1.6', subCount: 2, seatingRows: 2, screenDiag: 160, atScreen: true,  baffleWall: true,  L: 8.4, W: 5.8, H: 3.4, wallBase: 'drywall',  structureMaterial: 'frame',    finishMaterial: 'fabric',        finishColorRal: '9005', floorBase: 'carpet',   wallType: 'broadband', wallPanels: 20, lateDiffusers: 6, clouds: 4, traps: 6, diffusers: 8, openings: [] },
   atmos512:    {
-    roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '5.1.2', subCount: 1, seatingRows: 1, screenDiag: 85,  atScreen: false, baffleWall: false, L: 5.2, W: 3.9, H: 2.8, wallBase: 'brick', floorBase: 'hardwood', wallType: 'perforated', wallPanels: 10, lateDiffusers: 2, clouds: 2, traps: 2, diffusers: 4,
+    roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '5.1.2', subCount: 1, seatingRows: 1, screenDiag: 85,  atScreen: false, baffleWall: false, L: 5.2, W: 3.9, H: 2.8, wallBase: 'brick', structureMaterial: 'brick', finishMaterial: 'brick_decor', finishColorRal: null, floorBase: 'hardwood', wallType: 'perforated', wallPanels: 10, lateDiffusers: 2, clouds: 2, traps: 2, diffusers: 4,
     openings: [
       { id: 'op_1', kind: 'window', subtype: 'window_std',  wall: 'left', wallIndex: 3, offset: 2.7, width: 1.5, height: 1.5, sill: 0.85, swing: 'out' },
       { id: 'op_2', kind: 'door',   subtype: 'door_hollow', wall: 'rear', wallIndex: 2, offset: 3.0, width: 0.9, height: 2.1, sill: 0.0,  swing: 'in' }
     ]
   },
-  atmosStudio: { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '7.1.4', subCount: 2, seatingRows: 1, screenDiag: 110, atScreen: true,  baffleWall: true,  L: 6.0, W: 4.6, H: 3.2, wallBase: 'concrete', floorBase: 'carpet',   wallType: 'broadband', wallPanels: 18, lateDiffusers: 4, clouds: 4, traps: 6, diffusers: 6, openings: [] },
-  cubeBad:     { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '7.1.4', subCount: 1, seatingRows: 1, screenDiag: 85,  atScreen: false, baffleWall: false, L: 4.4, W: 4.4, H: 4.4, wallBase: 'concrete', floorBase: 'hardwood', wallType: 'broadband', wallPanels: 0,  lateDiffusers: 0, clouds: 0, traps: 0, diffusers: 0, badPositions: true, openings: [] }
+  atmosStudio: { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '7.1.4', subCount: 2, seatingRows: 1, screenDiag: 110, atScreen: true,  baffleWall: true,  L: 6.0, W: 4.6, H: 3.2, wallBase: 'concrete', structureMaterial: 'concrete', finishMaterial: 'arch_concrete', finishColorRal: null,   floorBase: 'carpet',   wallType: 'broadband', wallPanels: 18, lateDiffusers: 4, clouds: 4, traps: 6, diffusers: 6, openings: [] },
+  cubeBad:     { roomShapeMode: 'rectangular', screenWallIndex: 0, atmosLayout: '7.1.4', subCount: 1, seatingRows: 1, screenDiag: 85,  atScreen: false, baffleWall: false, L: 4.4, W: 4.4, H: 4.4, wallBase: 'concrete', structureMaterial: 'concrete', finishMaterial: 'plaster',       finishColorRal: '9010', floorBase: 'hardwood', wallType: 'broadband', wallPanels: 0,  lateDiffusers: 0, clouds: 0, traps: 0, diffusers: 0, badPositions: true, openings: [] }
 };
 
 /* ==========================================================================
@@ -430,7 +640,10 @@ const PRESETS = {
 const state = {
   ...PRESETS.atmos714,
   polygon: rectToPolygon(PRESETS.atmos714.L, PRESETS.atmos714.W),
-  walls: buildWallsFromPolygon(rectToPolygon(PRESETS.atmos714.L, PRESETS.atmos714.W), [], PRESETS.atmos714.wallBase, 0),
+  walls: buildWallsFromPolygon(rectToPolygon(PRESETS.atmos714.L, PRESETS.atmos714.W), [], PRESETS.atmos714.wallBase, 0, {
+    defaultStructure: PRESETS.atmos714.structureMaterial,
+    defaultFinish: PRESETS.atmos714.finishMaterial
+  }),
   ceilingPhotoTextureId: null,
   ceilingPhotoMeta: null,
   ceilingPhotoSeeThrough: true,
@@ -464,7 +677,7 @@ const state = {
   interactionMode: 'orbit',
   atmosObjectActive: true,
   selectedNodeId: 'MLP',
-  layers: { rays: true, allRays: false, cones: true, modes: true, panels: true, wallPhotos: true },
+  layers: { rays: true, allRays: false, cones: true, modes: true, panels: true, wallTextures: true, wallPhotos: true },
   mlp: { x: 0.85, y: 1.15, z: 0.0 },
   speakers: {},
   simResult: null,
@@ -1085,13 +1298,14 @@ function checkOpeningHit(point, wallKeyOrIdx, openings, tol = 0.02) {
 function finalizePanelModelsAndOverrides(panels, cfg) {
   const catApi = typeof window !== 'undefined' ? window.AcousticCatalog : null;
   const { L, W, H, wallBase, wallType } = cfg;
+  const structId = normalizeWallStructureId(cfg.structureMaterial || wallBase, 'frame');
   const geom = getActiveRoomGeometry(cfg);
   const V = (geom.isPoly ? geom.areaFloor : (L * W)) * H;
   const dimsSorted = [L, W, H].slice().sort((a, b) => a - b);
   const hasDimMatch =
     Math.abs(L - W) < 0.22 || Math.abs(W - H) < 0.22 || Math.abs(L - H) < 0.22 ||
     Math.abs(L / H - 2.0) < 0.08 || Math.abs(W / H - 2.0) < 0.08 || Math.abs(L / W - 2.0) < 0.08;
-  const deepRoomMode = hasDimMatch || V < 75 || wallBase === 'concrete' || wallBase === 'brick';
+  const deepRoomMode = hasDimMatch || V < 75 || Boolean(WALL_STRUCTURES[structId]?.isRigid);
 
   const sel = cfg.catalogSelections || state?.catalogSelections || {};
   const autoThick = cfg.autoThickness !== false;
@@ -1988,7 +2202,7 @@ const wallSpeakerConflict = (wObj, u, v, pw, ph) => {
       const dDirect = Math.max(0.2, dist(src, dst));
       const axisVec = [(dst[0] - src[0]) / dDirect, (dst[1] - src[1]) / dDirect, (dst[2] - src[2]) / dDirect];
       walls.forEach(wObj => {
-        const wallAlpha4 = (WALL_MATERIALS[wObj.materialId] || WALL_MATERIALS[cfg.wallBase] || WALL_MATERIALS.drywall).alpha[4];
+        const wallAlpha4 = getWallPhysicsForWall(wObj, cfg).alpha[4];
         if (cfg.baffleWall && wObj.index === screenWallIndex) return;
         const dSrc = (src[0] - wObj.p0.x) * wObj.normal.x + (src[2] - wObj.p0.z) * wObj.normal.z;
         const dDst = (dst[0] - wObj.p0.x) * wObj.normal.x + (dst[2] - wObj.p0.z) * wObj.normal.z;
@@ -2525,7 +2739,7 @@ function build3DPanelLayout(cfg) {
   const spkEntries = Object.values(spkMap);
   const mlpPt = [mlpObj.x, mlpObj.y, mlpObj.z];
   const listenerPts = getListenerPoints(cfg, mlpPt);
-  const wAlpha4 = (WALL_MATERIALS[wallBase] || WALL_MATERIALS.drywall).alpha[4];
+  const wAlpha4 = getCombinedWallProps(cfg.structureMaterial || wallBase, cfg.finishMaterial || 'paint').alpha[4];
   const cAlpha4 = 0.05;
 
   const baffleOff = cfg.baffleWall ? 0.17 : 0;
@@ -4196,7 +4410,16 @@ function runAcousticSimulation(cfg) {
   const trapProd = resolveCatalogProduct(cfg, 'corner_trap', 'basstrap');
   const diffProd = resolveCatalogProduct(cfg, 'diffuser', 'diffuser');
 
-  const wMat = resolveCatalogBaseMaterial(cfg, 'wall', WALL_MATERIALS[wallBase]);
+  const defWallProps = getCombinedWallProps(cfg.structureMaterial || wallBase, cfg.finishMaterial || 'paint');
+  const wCatMat = resolveCatalogBaseMaterial(cfg, 'wall', null);
+  const hasCustomWallCat = Boolean(wCatMat?.catalogModel && (wCatMat.catalogModel.isEdited || wCatMat.catalogModel.isCustom));
+  const wMat = hasCustomWallCat
+    ? {
+        ...defWallProps,
+        rw: Math.max(defWallProps.rw, wCatMat.rw || defWallProps.rw),
+        alpha: defWallProps.alpha.map((a, idx) => Math.max(a, wCatMat.alpha?.[idx] ?? a))
+      }
+    : defWallProps;
   const fMat = resolveCatalogBaseMaterial(cfg, 'floor', FLOOR_MATERIALS[floorBase]);
   const cMat = resolveCatalogBaseMaterial(cfg, 'ceiling', { name: 'ГКЛ потолок', alpha: [0.02, 0.04, 0.04, 0.04, 0.05, 0.05, 0.06, 0.06] });
   const ceilBaseAlpha = cMat.alpha;
@@ -4246,7 +4469,9 @@ function runAcousticSimulation(cfg) {
     let wallBaseAbs = 0;
     for (let wi = 0; wi < walls.length; wi++) {
       const wObj = walls[wi];
-      const mat = wObj.materialId === wallBase ? wMat : (WALL_MATERIALS[wObj.materialId] || wMat);
+      const wPhys = getWallPhysicsForWall(wObj, cfg);
+      const isGlobalMatch = wPhys.structureId === defWallProps.structureId && wPhys.finishId === defWallProps.finishId;
+      const mat = isGlobalMatch ? wMat : wPhys;
       const netWArea = Math.max(0, wObj.length * H - openAreaByWall[wi]);
       wallBaseAbs += netWArea * mat.alpha[b];
     }
@@ -4294,7 +4519,9 @@ function runAcousticSimulation(cfg) {
     let tauSum = 0;
     for (let wi = 0; wi < walls.length; wi++) {
       const wObj = walls[wi];
-      const mat = wObj.materialId === wallBase ? wMat : (WALL_MATERIALS[wObj.materialId] || wMat);
+      const wPhys = getWallPhysicsForWall(wObj, cfg);
+      const isGlobalMatch = wPhys.structureId === defWallProps.structureId && wPhys.finishId === defWallProps.finishId;
+      const mat = isGlobalMatch ? wMat : wPhys;
       const netWArea = Math.max(0, wObj.length * H - openAreaByWall[wi]);
       tauSum += netWArea * Math.pow(10, -0.1 * (mat.rw || baseRw));
     }
@@ -4349,7 +4576,8 @@ function runAcousticSimulation(cfg) {
   const spkMapSim = cfg.speakers || state.speakers || {};
   const subs = ['Sub1', 'Sub2'].filter(id => spkMapSim[id]).map(id => spkMapSim[id]);
   const modalBins = [31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250];
-  const trapDamping = Math.min(0.66, effTrapUnits * 0.092 + (wallBase === 'drywall' ? 0.12 : 0));
+  const frameLfBonus = defWallProps.structureId === 'frame' ? 0.12 : (defWallProps.structureId === 'wood' ? 0.06 : 0);
+  const trapDamping = Math.min(0.66, effTrapUnits * 0.092 + frameLfBonus);
 
   // Соответствие осей: nx -> X (L), ny -> Z (W), nz -> Y (H)
   const psi = (pt, m) =>
@@ -4601,7 +4829,7 @@ function runAcousticSimulation(cfg) {
         if (Math.abs(u) > wObj.length * 0.5) return;
         const bounce = [bx, by, bz];
         if (isSegmentBlockedByWalls(src, bounce, walls, wObj.index) || isSegmentBlockedByWalls(bounce, dst, walls, wObj.index)) return;
-        const mat = WALL_MATERIALS[wObj.materialId] || wMat;
+        const mat = getWallPhysicsForWall(wObj, cfg);
         recordRay(`wall_${wObj.index}`, `Стена #${wObj.index + 1}`, bounce, mat.alpha[4], dSrc, wObj.index);
       });
     } else {
@@ -4614,7 +4842,7 @@ function runAcousticSimulation(cfg) {
       rectWallDefs.forEach(def => {
         const bounce = computeImageBounce(src, dst, def.axis, def.val);
         if (!bounce) return;
-        const mat = WALL_MATERIALS[walls[def.wIdx]?.materialId] || wMat;
+        const mat = getWallPhysicsForWall(walls[def.wIdx], cfg);
         recordRay(def.wall, def.label, bounce, mat.alpha[4], Math.abs(src[def.axis] - def.val), def.wIdx);
       });
     }
