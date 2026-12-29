@@ -1472,7 +1472,7 @@
 
               <div style="display:flex;align-items:center;gap:6px;min-width:96px;">
                 <span style="font-size:11px;color:var(--text-muted);">Громк.</span>
-                <input id="slider-volume" type="range" min="0" max="100" step="1" value="75" style="width:70px;" aria-label="Громкость звукового генератора" />
+                <input id="slider-volume" type="range" min="0" max="100" step="1" value="50" title="Громкость (по умолчанию −6 дБ от максимума)" style="width:70px;" aria-label="Громкость звукового генератора" />
               </div>
 
               <div class="audio-meter" title="Уровень звукового импульса и хвоста">
@@ -2076,13 +2076,14 @@
       compressor: null,
       analyser: null,
       activeSource: null,
+      activeVoiceGain: null,
       isPlaying: false,
       loopStartCtxTime: 0,
       rebuildTimer: null,
       abMode: 'current', // 'current' | 'ideal'
       freq: 85,
       accentMode: 'demo', // 'demo' | 'real'
-      volume: 0.75,
+      volume: 0.50,
       meterData: new Uint8Array(64)
     };
 
@@ -2101,7 +2102,7 @@ function ensureAudioContext() {
         comp.release.value = 0.08;
 
         const gain = ctx.createGain();
-        gain.gain.value = audioEngine.volume * 0.65;
+        gain.gain.value = audioEngine.volume;
 
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 128;
@@ -2126,12 +2127,13 @@ function ensureAudioContext() {
       const slow = Math.max(0.02, state.slowMo);
       const realDur = sim.T_WIN / slow;
       const len = Math.max(1024, Math.round(sr * realDur));
+      const actualDur = len / sr;
       const buf = ctx.createBuffer(1, len, sr);
       const data = buf.getChannelData(0);
 
-      // Подгоняем несущую к целому числу периодов в цикле для бесшовного зацикливания
-      const cyclesInLoop = Math.max(1, Math.round(audioEngine.freq * realDur));
-      const fAud = cyclesInLoop / realDur;
+      // Подгоняем несущую к строго целому числу периодов по фактической длине буфера len/sr
+      const cyclesInLoop = Math.max(1, Math.round(audioEngine.freq * actualDur));
+      const fAud = cyclesInLoop / actualDur;
       const wAud = 2 * Math.PI * fAud;
 
       const isIdeal = audioEngine.abMode === 'ideal';
@@ -2207,11 +2209,29 @@ function ensureAudioContext() {
         return driveAmp * env * (Math.sin(wAud * tReal) + 0.14 * Math.sin(2 * wAud * tReal));
       }
 
-      // Для непрерывного синуса прогреваем 6 периодов, чтобы не было переходного щелчка в начале цикла
+let rawPeak = 0;
+
       if (state.signalMode === 'sine') {
-        const preTime = 6 / fAud;
-        for (let t = -preTime; t < 0; t += dt) {
-          const u = driveAmp * (Math.sin(wAud * t) + 0.14 * Math.sin(2 * wAud * t));
+        // Точное установившееся решение ОДУ — стык конца и начала буфера с точностью ~1e-15 (без щелчков)
+        const denom2 = 9.0 + 16.0 * zetaAud * zetaAud;
+        const c1 = -driveAmp / (2.0 * zetaAud);
+        const c2s = (0.14 * driveAmp * -3.0) / denom2;
+        const c2c = (0.14 * driveAmp * -4.0 * zetaAud) / denom2;
+
+        for (let i = 0; i < len; i++) {
+          const tReal = i * dt;
+          const val = c1 * Math.cos(wAud * tReal)
+            + c2s * Math.sin(2 * wAud * tReal)
+            + c2c * Math.cos(2 * wAud * tReal);
+          data[i] = val;
+          const absVal = Math.abs(val);
+          if (absVal > rawPeak) rawPeak = absVal;
+        }
+      } else {
+        // Интегрирование импульсного отклика методом RK4 на частоте дискретизации
+        for (let i = 0; i < len; i++) {
+          const tReal = i * dt;
+          const u = audioDriveAt(tReal);
           const k1x = v;
           const k1v = acc(x, v, u);
           const k2x = v + 0.5 * dt * k1v;
@@ -2220,35 +2240,48 @@ function ensureAudioContext() {
           const k3v = acc(x + 0.5 * dt * k2x, k3x, u);
           const k4x = v + dt * k3v;
           const k4v = acc(x + dt * k3x, k4x, u);
+
           x += (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
           v += (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+
+          data[i] = x;
+          const absX = Math.abs(x);
+          if (absX > rawPeak) rawPeak = absX;
         }
       }
 
-      // Интегрирование звукового отклика методом RK4 на частоте дискретизации
+      // Нормировка пика до −3 … −1.5 dBFS с сохранением просадки на кабеле
+      const targetPeak = 0.84 * vTermAudio;
+      const normGain = rawPeak > 1e-6 ? targetPeak / rawPeak : 1.0;
+
       for (let i = 0; i < len; i++) {
         const tReal = i * dt;
-        const u = audioDriveAt(tReal);
-        const k1x = v;
-        const k1v = acc(x, v, u);
-        const k2x = v + 0.5 * dt * k1v;
-        const k2v = acc(x + 0.5 * dt * k1x, k2x, u);
-        const k3x = v + 0.5 * dt * k2v;
-        const k3v = acc(x + 0.5 * dt * k2x, k3x, u);
-        const k4x = v + dt * k3v;
-        const k4v = acc(x + dt * k3x, k4x, u);
-
-        x += (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
-        v += (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
-
-        let out = Math.max(-0.92, Math.min(0.92, x));
-        if (state.signalMode !== 'sine' && tReal > realDur - 0.012) {
-          out *= Math.max(0, (realDur - tReal) / 0.012);
+        let out = Math.max(-0.95, Math.min(0.95, data[i] * normGain));
+        if (state.signalMode !== 'sine' && tReal > actualDur - 0.012) {
+          out *= Math.max(0, (actualDur - tReal) / 0.012);
         }
         data[i] = out;
       }
 
       return buf;
+    }
+
+    function fadeOutAndStopVoice(src, gainNode, fadeSec = 0.022) {
+      if (!src) return;
+      const ctx = audioEngine.ctx;
+      if (ctx && gainNode) {
+        const now = ctx.currentTime;
+        try {
+          gainNode.gain.cancelScheduledValues(now);
+          gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+          gainNode.gain.linearRampToValueAtTime(0, now + fadeSec);
+          src.stop(now + fadeSec + 0.008);
+          return;
+        } catch (e) {}
+      }
+      try { src.stop(); } catch (e) {}
+      try { src.disconnect(); } catch (e) {}
+      try { if (gainNode) gainNode.disconnect(); } catch (e) {}
     }
 
     function stopAudioPlayback() {
@@ -2257,11 +2290,9 @@ function ensureAudioContext() {
         audioEngine.rebuildTimer = null;
       }
       if (audioEngine.activeSource) {
-        try {
-          audioEngine.activeSource.stop();
-          audioEngine.activeSource.disconnect();
-        } catch (e) {}
+        fadeOutAndStopVoice(audioEngine.activeSource, audioEngine.activeVoiceGain, 0.020);
         audioEngine.activeSource = null;
+        audioEngine.activeVoiceGain = null;
       }
       audioEngine.isPlaying = false;
       updateAudioUI();
@@ -2271,33 +2302,45 @@ function ensureAudioContext() {
       const ctx = ensureAudioContext();
       if (!ctx) return;
 
-      if (audioEngine.activeSource) {
-        try {
-          audioEngine.activeSource.stop();
-          audioEngine.activeSource.disconnect();
-        } catch (e) {}
-      }
+      const prevSrc = audioEngine.activeSource;
+      const prevGain = audioEngine.activeVoiceGain;
 
       const src = ctx.createBufferSource();
+      const voiceGain = ctx.createGain();
       const buf = synthesizeToneBurstBuffer(ctx);
       src.buffer = buf;
       src.loop = loop;
-      src.connect(audioEngine.masterGain);
 
-      if (!loop) {
-        src.onended = () => {
-          if (audioEngine.activeSource === src) {
-            audioEngine.isPlaying = false;
-            audioEngine.activeSource = null;
-            updateAudioUI();
-          }
-        };
-      }
+      const now = ctx.currentTime;
+      const fadeSec = 0.022;
+      voiceGain.gain.setValueAtTime(0, now);
+      voiceGain.gain.linearRampToValueAtTime(1, now + fadeSec);
+
+      src.connect(voiceGain);
+      voiceGain.connect(audioEngine.masterGain);
+
+      src.onended = () => {
+        try { src.disconnect(); } catch (e) {}
+        try { voiceGain.disconnect(); } catch (e) {}
+        if (!loop && audioEngine.activeSource === src) {
+          audioEngine.isPlaying = false;
+          audioEngine.activeSource = null;
+          audioEngine.activeVoiceGain = null;
+          updateAudioUI();
+        }
+      };
 
       const offsetSec = Math.max(0, Math.min(buf.duration - 0.002, startPhaseSec / Math.max(0.02, state.slowMo)));
-      src.start(0, offsetSec);
-      audioEngine.loopStartCtxTime = ctx.currentTime - offsetSec;
+      src.start(now, offsetSec);
+
+      // Плавно гасим предыдущий голос синхронно с нарастанием нового (без разрыва волны)
+      if (prevSrc) {
+        fadeOutAndStopVoice(prevSrc, prevGain, fadeSec);
+      }
+
+      audioEngine.loopStartCtxTime = now - offsetSec;
       audioEngine.activeSource = src;
+      audioEngine.activeVoiceGain = voiceGain;
       audioEngine.isPlaying = true;
       updateAudioUI();
     }
@@ -2310,7 +2353,7 @@ function ensureAudioContext() {
         if (audioEngine.isPlaying && audioEngine.activeSource && audioEngine.activeSource.loop) {
           startAudioPlayback(true, preservePhase ? sim.windowPhase : 0);
         }
-      }, 35);
+      }, 65);
     }
 
     function updateAudioUI() {
@@ -3477,7 +3520,7 @@ function ensureAudioContext() {
     // ------------------------------------------------------------
     // 7. ОБНОВЛЕНИЕ ИНТЕРФЕЙСА И ТЕМЫ
     // ------------------------------------------------------------
-    function updateSimUI() {
+    function updateSimUI(skipAudioRebuild = false) {
       recalculatePhysics();
 
       document.getElementById('val-df').textContent = state.df;
@@ -3573,7 +3616,7 @@ function ensureAudioContext() {
       drawFrequencyChart();
       drawOscilloscope();
       if (threeCtx) threeCtx.updateCableAppearance();
-      refreshAudioBufferIfPlaying();
+      if (!skipAudioRebuild) refreshAudioBufferIfPlaying();
     }
 
     function applyThemeMode(mode) {
@@ -3655,7 +3698,7 @@ function ensureAudioContext() {
         sim.windowPhase = (elapsed * state.slowMo) % sim.T_WIN;
       }
       state.slowMo = Number(e.target.value);
-      updateSimUI();
+      updateSimUI(state.signalMode === 'sine');
     });
 
     document.querySelectorAll('.z-btn').forEach((btn) => {
@@ -3806,7 +3849,7 @@ function ensureAudioContext() {
     document.getElementById('slider-volume').addEventListener('input', (e) => {
       audioEngine.volume = Number(e.target.value) / 100;
       if (audioEngine.masterGain && audioEngine.ctx) {
-        audioEngine.masterGain.gain.setTargetAtTime(audioEngine.volume * 0.55, audioEngine.ctx.currentTime, 0.02);
+        audioEngine.masterGain.gain.setTargetAtTime(audioEngine.volume, audioEngine.ctx.currentTime, 0.02);
       }
     });
 
