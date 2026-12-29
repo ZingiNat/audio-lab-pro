@@ -1344,10 +1344,10 @@
                 data-tip="Tone Burst подаёт 3 периода 40 Гц и резко обрывает ток — на паузе отлично виден паразитный «хвост» колебаний диффузора по инерции при низком DF.">?</button>
             </span>
             <div class="grid-2">
-              <button type="button" data-sig="burst" class="choice-btn sig-btn is-active">Tone Burst 40 Гц</button>
+              <button type="button" data-sig="burst" class="choice-btn sig-btn">Tone Burst 40 Гц</button>
               <button type="button" data-sig="step" class="choice-btn sig-btn">Меандр / Ступенька</button>
               <button type="button" data-sig="sine" class="choice-btn sig-btn">Непрерывный синус</button>
-              <button type="button" data-sig="impulse" class="choice-btn sig-btn">Одиночный удар</button>
+              <button type="button" data-sig="impulse" class="choice-btn sig-btn is-active">Одиночный удар</button>
             </div>
             <button id="btn-trigger-impulse" type="button" class="btn-accent-soft" style="margin-top: 4px;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -1365,9 +1365,9 @@
                 <button type="button" class="tip-trigger" aria-label="Справка по замедлению"
                   data-tip="На частоте 40 Гц диффузор совершает 40 колебаний в секунду — глаз не успевает их различить. Режим 0.08x замедляет время в 12.5 раз для детального наблюдения.">?</button>
               </label>
-              <span id="val-slowmo" class="ctrl-value" style="color: var(--accent-amber);">0.08x</span>
+              <span id="val-slowmo" class="ctrl-value" style="color: var(--accent-amber);">0.24x</span>
             </div>
-            <input id="slider-slowmo" type="range" min="0.02" max="1.0" step="0.01" value="0.08" />
+            <input id="slider-slowmo" type="range" min="0.02" max="1.0" step="0.01" value="0.24" />
           </div>
 
           <!-- Ракурс камеры и детализация -->
@@ -1378,7 +1378,7 @@
               <button type="button" data-cam="macro" class="choice-btn text-center cam-btn">Макро: катушка</button>
             </div>
             <div class="grid-2">
-              <button id="toggle-cutaway" type="button" aria-pressed="true" class="choice-btn text-center is-active">Разрез: Вкл</button>
+              <button id="toggle-cutaway" type="button" aria-pressed="false" class="choice-btn text-center">Разрез: Выкл</button>
               <button id="toggle-waves" type="button" aria-pressed="true" class="choice-btn text-center is-active">Волны: Вкл</button>
             </div>
           </div>
@@ -1789,10 +1789,10 @@
       zNom: 4,
       material: 'cu',
       useXover: true,
-      signalMode: 'burst',
-      slowMo: 0.08,
+      signalMode: 'impulse',
+      slowMo: 0.24,
       cameraMode: 'overview',
-      cutaway: true,
+      cutaway: false,
       showWaves: true,
       chartsExpanded: false,
       ampZoom2x: false,
@@ -3730,10 +3730,15 @@ function ensureAudioContext() {
       state.zNom = 4;
       state.material = 'cu';
       state.useXover = true;
-      state.signalMode = 'burst';
-      state.slowMo = 0.08;
+      state.signalMode = 'impulse';
+      state.slowMo = 0.24;
+      state.cutaway = false;
+      sim.windowPhase = 0;
       updateSimUI();
-      if (threeCtx) threeCtx.rebuildCableGeometry();
+      if (threeCtx) {
+        threeCtx.buildSpeakerGeometry(state.cutaway);
+        threeCtx.rebuildCableGeometry();
+      }
     });
 
     document.querySelectorAll('.preset-btn').forEach((btn) => {
