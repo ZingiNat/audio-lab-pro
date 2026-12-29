@@ -1,0 +1,3934 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark" data-theme-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AcousticLab 3D — Симулятор демпинг-фактора и калькулятор кабеля</title>
+
+  <!-- Анти-FOUC: мгновенная установка темы до отрисовки -->
+  <script>
+    (function () {
+      var mode = 'dark';
+      try {
+        var saved = localStorage.getItem('acousticlab-theme-mode');
+        if (saved === 'dark' || saved === 'light' || saved === 'system') {
+          mode = saved;
+        }
+      } catch (e) {}
+      var resolved = mode;
+      if (mode === 'system') {
+        resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', resolved);
+      document.documentElement.setAttribute('data-theme-mode', mode);
+      document.documentElement.style.colorScheme = resolved;
+    })();
+  </script>
+
+  <!-- Шрифты -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Import Map для Three.js -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root,
+    html[data-theme="dark"] {
+      --bg-app: #090d14;
+      --bg-panel: #101622;
+      --bg-panel-alpha: rgba(16, 22, 34, 0.88);
+      --bg-card: #161e2e;
+      --bg-card-hover: #1c263a;
+      --bg-input: #0b1019;
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent-cyan: #22d3ee;
+      --accent-emerald: #34d399;
+      --accent-amber: #fbbf24;
+      --accent-rose: #fb7185;
+      --canvas-bg: #070b11;
+      --chart-grid: rgba(148, 163, 184, 0.12);
+      --chart-axis: rgba(148, 163, 184, 0.45);
+      --shadow-panel: 0 12px 32px -8px rgba(0, 0, 0, 0.55);
+      --tooltip-bg: #0f172a;
+      --tooltip-border: rgba(34, 211, 238, 0.35);
+      --cyan-soft: rgba(34, 211, 238, 0.14);
+      --cyan-border: rgba(34, 211, 238, 0.42);
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --emerald-border: rgba(52, 211, 153, 0.38);
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --amber-border: rgba(251, 191, 36, 0.38);
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --rose-border: rgba(251, 113, 133, 0.38);
+    }
+
+    html[data-theme="light"] {
+      --bg-app: #f1f5f9;
+      --bg-panel: #ffffff;
+      --bg-panel-alpha: rgba(255, 255, 255, 0.90);
+      --bg-card: #f8fafc;
+      --bg-card-hover: #eef2f6;
+      --bg-input: #e2e8f0;
+      --border-subtle: rgba(15, 23, 42, 0.11);
+      --border-strong: rgba(15, 23, 42, 0.24);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+      --accent-cyan: #0284c7;
+      --accent-emerald: #059669;
+      --accent-amber: #d97706;
+      --accent-rose: #e11d48;
+      --canvas-bg: #e2e8f0;
+      --chart-grid: rgba(15, 23, 42, 0.10);
+      --chart-axis: rgba(15, 23, 42, 0.55);
+      --shadow-panel: 0 8px 24px -6px rgba(15, 23, 42, 0.10);
+      --tooltip-bg: #1e293b;
+      --tooltip-border: rgba(2, 132, 199, 0.45);
+      --cyan-soft: rgba(2, 132, 199, 0.12);
+      --cyan-border: rgba(2, 132, 199, 0.42);
+      --emerald-soft: rgba(5, 150, 105, 0.12);
+      --emerald-border: rgba(5, 150, 105, 0.35);
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --amber-border: rgba(217, 119, 6, 0.35);
+      --rose-soft: rgba(225, 29, 72, 0.12);
+      --rose-border: rgba(225, 29, 72, 0.35);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      overflow-x: clip;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Утилиты текста и типографики */
+    .text-sm { font-size: 0.875rem; line-height: 1.25rem; }
+    .text-base { font-size: 1rem; line-height: 1.5rem; }
+    .font-bold { font-weight: 700; }
+    .tracking-tight { letter-spacing: -0.025em; }
+    @media (min-width: 640px) {
+      .sm\:text-base { font-size: 1rem; line-height: 1.5rem; }
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-cyan);
+      outline-offset: 2px;
+    }
+
+    /* Оболочка страницы */
+    .app-shell {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Шапка */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-panel-alpha);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .header-inner {
+      max-width: 1640px;
+      margin: 0 auto;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .header-inner {
+        padding: 10px 24px;
+      }
+    }
+
+    /* Кнопка возврата на главную AUDIO LAB PRO */
+    .brand-home-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 12px 5px 7px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      text-decoration: none;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .brand-home-btn:hover {
+      border-color: var(--cyan-border);
+      background: var(--bg-card-hover);
+      transform: translateY(-1px);
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, rgba(34, 211, 238, 0.18), rgba(52, 211, 153, 0.18));
+      border: 1px solid var(--cyan-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-cyan);
+      flex-shrink: 0;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .brand-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--cyan-soft);
+      color: var(--accent-cyan);
+      border: 1px solid var(--cyan-border);
+    }
+
+    .brand-sub {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.2;
+      margin-top: 1px;
+    }
+
+    .brand-home-btn:hover .brand-sub {
+      color: var(--accent-cyan);
+    }
+
+    /* Навигация и переключатель темы */
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .pill-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+
+    .pill-btn:hover {
+      color: var(--text-main);
+    }
+
+    .pill-btn.is-active {
+      background: var(--cyan-soft);
+      color: var(--accent-cyan);
+      font-weight: 600;
+    }
+
+    /* Основной контейнер */
+    .app-main {
+      flex: 1;
+      max-width: 1640px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 12px 12px 18px;
+    }
+
+    @media (min-width: 640px) {
+      .app-main {
+        padding: 14px 24px 20px;
+      }
+    }
+
+    /* Сетка симулятора */
+    .sim-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (min-width: 1024px) {
+      .sim-layout {
+        grid-template-columns: 340px 1fr;
+      }
+    }
+
+    @media (min-width: 1280px) {
+      .sim-layout {
+        grid-template-columns: 360px 1fr;
+      }
+    }
+
+    /* Карточки / панели */
+    .panel {
+      border-radius: 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-panel);
+    }
+
+    /* Левая панель управления */
+    .controls-panel {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    @media (min-width: 1024px) {
+      .controls-panel {
+        position: sticky;
+        top: 72px;
+        max-height: calc(100dvh - 88px);
+        overflow-y: auto;
+      }
+    }
+
+    .controls-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 10px;
+    }
+
+    .section-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-cyan);
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .link-btn:hover {
+      text-decoration: underline;
+    }
+
+    .ctrl-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ctrl-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ctrl-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ctrl-scale {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .seg-box {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      padding: 2px;
+      border-radius: 9px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .seg-btn {
+      padding: 5px 6px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .seg-btn.is-active {
+      background: var(--cyan-soft);
+      color: var(--accent-cyan);
+    }
+
+    .choice-btn {
+      padding: 7px 9px;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: left;
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .choice-btn.text-center {
+      text-align: center;
+    }
+
+    .choice-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text-main);
+    }
+
+    .choice-btn.is-active {
+      background: var(--cyan-soft);
+      color: var(--accent-cyan);
+      border-color: var(--cyan-border);
+      font-weight: 600;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 11px;
+      border-radius: 11px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .switch-btn {
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-panel);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .switch-btn.is-active {
+      background: var(--cyan-soft);
+      color: var(--accent-cyan);
+      border-color: var(--cyan-border);
+    }
+
+    .btn-accent-soft {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 11px;
+      border: 1px solid var(--cyan-border);
+      background: var(--cyan-soft);
+      color: var(--accent-cyan);
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: filter 0.15s ease;
+    }
+
+    .btn-accent-soft:hover {
+      filter: brightness(1.15);
+    }
+
+    .divider-top {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 10px;
+    }
+
+    .preset-btn {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 9px;
+      font-size: 11px;
+      font-weight: 500;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      filter: brightness(1.15);
+    }
+
+    .preset-rose {
+      background: var(--rose-soft);
+      color: var(--accent-rose);
+      border: 1px solid var(--rose-border);
+    }
+
+    .preset-amber {
+      background: var(--amber-soft);
+      color: var(--accent-amber);
+      border: 1px solid var(--amber-border);
+    }
+
+    .preset-emerald {
+      background: var(--emerald-soft);
+      color: var(--accent-emerald);
+      border: 1px solid var(--emerald-border);
+    }
+
+    /* Правая рабочая область */
+    .workspace-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* 3D Вьюпорт с адаптивным уменьшением в режиме «Графики 2×» */
+    .viewport-box {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background: var(--canvas-bg);
+      box-shadow: var(--shadow-panel);
+      height: 360px;
+      transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (min-width: 640px) {
+      .viewport-box {
+        height: 410px;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .viewport-box {
+        height: 430px;
+      }
+    }
+
+    /* Когда графики увеличены в 2 раза — 3D-сцена уменьшается, чтобы всё умещалось в экран */
+    .workspace-col.charts-expanded .viewport-box {
+      height: 205px;
+    }
+
+    @media (min-width: 1024px) {
+      .workspace-col.charts-expanded .viewport-box {
+        height: 215px;
+      }
+    }
+
+    #three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    .webgl-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+      background: var(--bg-panel);
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-pill {
+      pointer-events: auto;
+      padding: 6px 11px;
+      border-radius: 10px;
+      background: var(--bg-panel-alpha);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot-ind {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+
+    /* Панель звукового генератора (Прослушивание на слух) */
+    .audio-bar {
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-color: var(--cyan-border);
+      background: linear-gradient(90deg, var(--bg-panel), var(--bg-card));
+    }
+
+    .audio-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .audio-play-btn {
+      padding: 7px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--cyan-border);
+      background: var(--accent-cyan);
+      color: #061018;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .audio-play-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .audio-play-btn.is-playing {
+      background: var(--accent-rose);
+      border-color: var(--rose-border);
+      color: #fff;
+    }
+
+    .audio-ab-btn {
+      padding: 6px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .audio-ab-btn.is-ideal {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+      color: var(--accent-emerald);
+    }
+
+    .audio-ab-btn.is-current {
+      background: var(--amber-soft);
+      border-color: var(--amber-border);
+      color: var(--accent-amber);
+    }
+
+    .audio-meter {
+      width: 48px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .audio-meter-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-emerald));
+      transition: width 0.04s linear;
+    }
+
+    /* Карточки телеметрии */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (min-width: 1280px) {
+      .telemetry-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .metric-card {
+      border-radius: 13px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      padding: 11px 13px;
+    }
+
+    .metric-head {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .metric-val {
+      margin-top: 3px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.2;
+    }
+
+    .metric-sub {
+      margin-top: 2px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Панель управления масштабом графиков */
+    .charts-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+    }
+
+    .zoom-toggle-btn {
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .zoom-toggle-btn.is-active {
+      background: var(--cyan-soft);
+      border-color: var(--cyan-border);
+      color: var(--accent-cyan);
+    }
+
+    /* Сетка 2D графиков */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 1100px) {
+      .charts-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .chart-card {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chart-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .chart-sub {
+      margin: 2px 0 0;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+    }
+
+    .chart-canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 180px;
+      border-radius: 11px;
+      overflow: hidden;
+      background: var(--canvas-bg);
+      border: 1px solid var(--border-subtle);
+      transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Увеличение графиков ровно в 2 раза (180px -> 360px) */
+    .workspace-col.charts-expanded .chart-canvas-wrap {
+      height: 360px;
+    }
+
+    .chart-canvas-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Вкладка калькулятора */
+    .calc-wrapper {
+      max-width: 1152px;
+      margin: 0 auto;
+    }
+
+    .calc-panel {
+      padding: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .calc-panel {
+        padding: 24px;
+      }
+    }
+
+    .calc-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+
+    .calc-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+
+    @media (min-width: 1024px) {
+      .calc-grid {
+        grid-template-columns: 5fr 7fr;
+      }
+    }
+
+    .calc-result-card {
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--cyan-border);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .calc-cta {
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent-cyan);
+      color: #061018;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: filter 0.15s ease;
+    }
+
+    .calc-cta:hover {
+      filter: brightness(1.08);
+    }
+
+    .calc-table-box {
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+    }
+
+    .calc-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 12px;
+    }
+
+    .calc-table th,
+    .calc-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .calc-table th {
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .calc-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .badge-verdict {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: 'Inter', sans-serif;
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    /* Ползунки */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid var(--bg-panel);
+      box-shadow: 0 0 0 1px var(--accent-cyan), 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid var(--bg-panel);
+      box-shadow: 0 0 0 1px var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    /* Подсказки (Tooltips) */
+    .tip-trigger {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      cursor: help;
+      flex-shrink: 0;
+      padding: 0;
+    }
+
+    .tip-trigger:hover,
+    .tip-trigger:focus-visible {
+      color: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+    }
+
+    .tip-trigger::after {
+      content: attr(data-tip);
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(4px);
+      width: 230px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--tooltip-bg);
+      color: #f8fafc;
+      border: 1px solid var(--tooltip-border);
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 1.4;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      z-index: 60;
+      text-align: left;
+    }
+
+    .tip-trigger:hover::after,
+    .tip-trigger:focus-visible::after {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 640px) {
+      .tip-trigger::after {
+        left: 0;
+        transform: translateX(-15%) translateY(4px);
+      }
+      .tip-trigger:hover::after,
+      .tip-trigger:focus-visible::after {
+        transform: translateX(-15%) translateY(0);
+      }
+    }
+
+    /* Тонкий скроллбар */
+    .lab-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .lab-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .lab-scroll::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 999px;
+    }
+
+    .app-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 12px 24px;
+      font-size: 11px;
+      color: var(--text-dim);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      max-width: 1640px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Шапка -->
+    <header class="app-header">
+      <div class="header-inner">
+        <!-- Кнопка возврата на главную страницу AUDIO LAB PRO -->
+        <a href="https://zinginat.github.io/audio-lab-pro/index.html"
+           class="brand-home-btn"
+           title="Вернуться на главную страницу AUDIO LAB PRO"
+           aria-label="Вернуться на главную страницу AUDIO LAB PRO">
+          <span class="brand-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <div>
+            <div class="brand-title-row">
+              <span class="text-sm sm:text-base font-bold tracking-tight">AcousticLab 3D</span>
+              <span class="brand-badge">AUDIO LAB PRO</span>
+            </div>
+            <div class="brand-sub">
+              <span>← На главную AUDIO LAB PRO</span>
+            </div>
+          </div>
+        </a>
+
+        <div class="header-actions">
+          <!-- Навигация (вкладки) -->
+          <nav class="pill-group" aria-label="Разделы лаборатории">
+            <button id="tab-btn-sim" type="button" class="pill-btn is-active" aria-pressed="true">
+              3D Симулятор + Телеметрия
+            </button>
+            <button id="tab-btn-calc" type="button" class="pill-btn" aria-pressed="false">
+              Калькулятор кабеля
+            </button>
+          </nav>
+
+          <!-- Переключатель темы (Dark / Light / System) -->
+          <div class="pill-group" role="group" aria-label="Выбор темы интерфейса">
+            <button type="button" data-theme-select="dark" aria-pressed="true" class="pill-btn theme-btn is-active" title="Тёмная тема (по умолчанию)">Dark</button>
+            <button type="button" data-theme-select="light" aria-pressed="false" class="pill-btn theme-btn" title="Светлая студийная тема">Light</button>
+            <button type="button" data-theme-select="system" aria-pressed="false" class="pill-btn theme-btn" title="Синхронизация с темой ОС">System</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Основное содержимое -->
+    <main class="app-main">
+
+      <!-- ============================================================ -->
+      <!-- ВКЛАДКА 1: 3D СИМУЛЯТОР + ЗВУК + ТЕЛЕМЕТРИЯ                  -->
+      <!-- ============================================================ -->
+      <section id="view-sim" class="sim-layout">
+
+        <!-- Левая панель управления -->
+        <aside class="panel controls-panel lab-scroll">
+          <div class="controls-header">
+            <h2 class="section-kicker">Параметры тракта и сцены</h2>
+            <button id="btn-reset-defaults" type="button" class="link-btn">Сбросить</button>
+          </div>
+
+          <!-- DF усилителя -->
+          <div class="ctrl-block">
+            <div class="ctrl-top">
+              <label for="slider-df" class="ctrl-label">
+                Демпинг-фактор (DF)
+                <button type="button" class="tip-trigger" aria-label="Справка по демпинг-фактору"
+                  data-tip="Отношение сопротивления нагрузки к выходному сопротивлению усилителя (DF = Z / Rвых). Чем ниже DF (< 15), тем хуже усилитель тормозит инерцию диффузора и тем сильнее «плывёт» АЧХ.">?</button>
+              </label>
+              <span id="val-df" class="ctrl-value">100</span>
+            </div>
+            <input id="slider-df" type="range" min="0" max="1000" step="1" value="620" />
+            <div class="ctrl-scale">
+              <span>2 (Лампа)</span>
+              <span>20</span>
+              <span>100</span>
+              <span>1000 (Class D)</span>
+            </div>
+          </div>
+
+          <!-- Сечение кабеля -->
+          <div class="ctrl-block">
+            <div class="ctrl-top">
+              <label for="slider-section" class="ctrl-label">
+                Сечение кабеля
+                <button type="button" class="tip-trigger" aria-label="Справка по сечению"
+                  data-tip="Площадь сечения одной жилы в мм². Слишком тонкий кабель добавляет последовательное сопротивление, резко снижая реальный демпинг-фактор на клеммах АС и вызывая потери мощности.">?</button>
+              </label>
+              <span id="val-section" class="ctrl-value">2.5 мм² (AWG 14)</span>
+            </div>
+            <input id="slider-section" type="range" min="0" max="7" step="1" value="4" />
+            <div class="ctrl-scale">
+              <span>0.5</span>
+              <span>1.5</span>
+              <span>2.5</span>
+              <span>4.0</span>
+              <span>10 мм²</span>
+            </div>
+          </div>
+
+          <!-- Длина кабеля -->
+          <div class="ctrl-block">
+            <div class="ctrl-top">
+              <label for="slider-length" class="ctrl-label">
+                Длина кабеля (одно плечо)
+                <button type="button" class="tip-trigger" aria-label="Справка по длине кабеля"
+                  data-tip="Расстояние от усилителя до колонки. В формуле сопротивления длина умножается на 2, так как ток проходит по «плюсовой» жиле к динамику и возвращается по «минусовой».">?</button>
+              </label>
+              <span id="val-length" class="ctrl-value">4.0 м (шлейф 8 м)</span>
+            </div>
+            <input id="slider-length" type="range" min="1" max="30" step="0.5" value="4" />
+            <div class="ctrl-scale">
+              <span>1 м</span>
+              <span>10 м</span>
+              <span>20 м</span>
+              <span>30 м</span>
+            </div>
+          </div>
+
+          <!-- Импеданс и Материал -->
+          <div class="grid-2">
+            <div class="ctrl-block">
+              <span class="ctrl-label" style="color: var(--text-muted); font-size: 11px;">
+                Импеданс АС
+                <button type="button" class="tip-trigger" aria-label="Справка по импедансу"
+                  data-tip="Номинальное сопротивление колонки. Нагрузка 4 Ом в два раза чувствительнее к сопротивлению кабеля, чем 8 Ом.">?</button>
+              </span>
+              <div class="seg-box">
+                <button type="button" data-z="4" class="seg-btn z-btn is-active">4 Ω</button>
+                <button type="button" data-z="8" class="seg-btn z-btn">8 Ω</button>
+              </div>
+            </div>
+
+            <div class="ctrl-block">
+              <span class="ctrl-label" style="color: var(--text-muted); font-size: 11px;">
+                Материал жилы
+                <button type="button" class="tip-trigger" aria-label="Справка по материалу"
+                  data-tip="Чистая медь OFC (ρ = 0.0175) проводит ток на 60% лучше омеднённого алюминия CCA (ρ = 0.028). Кабель CCA требует большего сечения.">?</button>
+              </span>
+              <div class="seg-box">
+                <button type="button" data-mat="cu" class="seg-btn mat-btn is-active">Cu OFC</button>
+                <button type="button" data-mat="cca" class="seg-btn mat-btn">CCA</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Учёт кроссовера -->
+          <div class="switch-row">
+            <div class="ctrl-label">
+              <span>Учитывать кроссовер (0.25 Ом)</span>
+              <button type="button" class="tip-trigger" aria-label="Справка по кроссоверу"
+                data-tip="Катушка индуктивности в пассивном фильтре НЧ-звена включена последовательно с динамиком и ограничивает предельное электрическое демпфирование (в отличие от активного би-ампинга).">?</button>
+            </div>
+            <button id="toggle-xover" type="button" role="switch" aria-checked="true" class="switch-btn is-active">Да</button>
+          </div>
+
+          <!-- Генератор сигнала для 3D -->
+          <div class="ctrl-block divider-top">
+            <span class="ctrl-label" style="color: var(--text-muted); font-size: 11px;">
+              Тестовый сигнал 3D (Fs = 40 Гц)
+              <button type="button" class="tip-trigger" aria-label="Справка по тестовому сигналу"
+                data-tip="Tone Burst подаёт 3 периода 40 Гц и резко обрывает ток — на паузе отлично виден паразитный «хвост» колебаний диффузора по инерции при низком DF.">?</button>
+            </span>
+            <div class="grid-2">
+              <button type="button" data-sig="burst" class="choice-btn sig-btn is-active">Tone Burst 40 Гц</button>
+              <button type="button" data-sig="step" class="choice-btn sig-btn">Меандр / Ступенька</button>
+              <button type="button" data-sig="sine" class="choice-btn sig-btn">Непрерывный синус</button>
+              <button type="button" data-sig="impulse" class="choice-btn sig-btn">Одиночный удар</button>
+            </div>
+            <button id="btn-trigger-impulse" type="button" class="btn-accent-soft" style="margin-top: 4px;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
+              Подать импульс заново
+            </button>
+          </div>
+
+          <!-- Замедление Slow-Mo -->
+          <div class="ctrl-block">
+            <div class="ctrl-top">
+              <label for="slider-slowmo" class="ctrl-label">
+                Замедление (Slow-Mo)
+                <button type="button" class="tip-trigger" aria-label="Справка по замедлению"
+                  data-tip="На частоте 40 Гц диффузор совершает 40 колебаний в секунду — глаз не успевает их различить. Режим 0.08x замедляет время в 12.5 раз для детального наблюдения.">?</button>
+              </label>
+              <span id="val-slowmo" class="ctrl-value" style="color: var(--accent-amber);">0.08x</span>
+            </div>
+            <input id="slider-slowmo" type="range" min="0.02" max="1.0" step="0.01" value="0.08" />
+          </div>
+
+          <!-- Ракурс камеры и детализация -->
+          <div class="ctrl-block divider-top">
+            <span class="ctrl-label" style="color: var(--text-muted); font-size: 11px;">Ракурс 3D-камеры и детализация</span>
+            <div class="grid-2">
+              <button type="button" data-cam="overview" class="choice-btn text-center cam-btn is-active">Общий вид</button>
+              <button type="button" data-cam="macro" class="choice-btn text-center cam-btn">Макро: катушка</button>
+            </div>
+            <div class="grid-2">
+              <button id="toggle-cutaway" type="button" aria-pressed="true" class="choice-btn text-center is-active">Разрез: Вкл</button>
+              <button id="toggle-waves" type="button" aria-pressed="true" class="choice-btn text-center is-active">Волны: Вкл</button>
+            </div>
+          </div>
+
+          <!-- Быстрые сценарии сравнения -->
+          <div class="ctrl-block divider-top">
+            <span class="ctrl-label" style="color: var(--text-muted); font-size: 11px;">Быстрые пресеты для сравнения</span>
+            <button type="button" data-preset="bad" class="preset-btn preset-rose">
+              1. Плохой контроль: DF=4, 15 м, 0.75 мм² CCA
+            </button>
+            <button type="button" data-preset="bottleneck" class="preset-btn preset-amber">
+              2. Кабель «убил» усилитель: DF=500, 20 м, 0.5 мм²
+            </button>
+            <button type="button" data-preset="ideal" class="preset-btn preset-emerald">
+              3. Эталон Hi-Fi: DF=200, 3 м, 4.0 мм² Cu
+            </button>
+          </div>
+        </aside>
+
+        <!-- Правая рабочая область -->
+        <div id="workspace-col" class="workspace-col">
+
+          <!-- 3D Вьюпорт -->
+          <div class="viewport-box" id="canvas-3d-wrap">
+            <canvas id="three-canvas"></canvas>
+
+            <div id="webgl-fallback" class="webgl-fallback hidden">
+              <p style="color: var(--accent-rose); font-weight: 600; font-size: 14px; margin: 0 0 6px;">WebGL недоступен в текущем браузере</p>
+              <p style="color: var(--text-muted); font-size: 12px; max-width: 420px; margin: 0;">
+                3D-визуализация отключена, но физический расчёт, звуковой генератор, осциллограф, графики АЧХ и калькулятор кабеля работают в полном объёме.
+              </p>
+            </div>
+
+            <div class="hud-top">
+              <div class="hud-pill font-mono">
+                <span id="hud-df-dot" class="dot-ind" style="background: var(--accent-emerald);"></span>
+                <span>DF<sub>сист</sub>: <strong id="hud-df-val" class="tabular-nums">45.2</strong></span>
+                <span style="color: var(--text-dim);">|</span>
+                <span id="hud-status-text" style="color: var(--accent-emerald); font-weight: 600;">Отличный контроль</span>
+              </div>
+              <div class="hud-pill" style="color: var(--text-muted);">
+                <span>ЛКМ: вращение • Колесо: зум • ПКМ: сдвиг</span>
+              </div>
+            </div>
+
+            <div class="hud-bottom">
+              <div class="hud-pill">
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  <span class="dot-ind" style="background: var(--accent-cyan);"></span> Сила сигнала (Ток)
+                </span>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                  <span class="dot-ind" style="background: var(--accent-emerald);"></span> Торможение (Противо-ЭДС)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Звуковой генератор (Прослушивание хвоста колебаний на слух) -->
+          <div class="panel audio-bar">
+            <div class="audio-group">
+              <button id="btn-audio-play" type="button" class="audio-play-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                <span>Слушать хвост колебаний</span>
+              </button>
+
+              <button id="btn-audio-once" type="button" class="choice-btn" style="padding: 7px 11px;" title="Проиграть один импульс с паузой">
+                ⚡ Разовый импульс
+              </button>
+
+              <button id="btn-audio-ab" type="button" class="audio-ab-btn is-current" title="Мгновенное переключение между текущим трактом и идеальным эталоном">
+                Слушаем: Б — Текущий тракт
+              </button>
+
+              <button type="button" class="tip-trigger" aria-label="Справка по звуковому тесту"
+                data-tip="Синтезатор в реальном времени решает уравнение динамика на звуковой частоте (4 периода импульса + 550 мс тишины). Переключайте A/B или крутите DF/кабель, чтобы услышать разницу между сухим ударом и гулким «хвостом» после паузы.">?</button>
+            </div>
+
+            <div class="audio-group">
+              <div class="seg-box" style="grid-template-columns: repeat(3, 1fr);" title="Частота тестового тона">
+                <button type="button" data-afreq="60" class="seg-btn afreq-btn">60 Гц</button>
+                <button type="button" data-afreq="85" class="seg-btn afreq-btn is-active">85 Гц</button>
+                <button type="button" data-afreq="110" class="seg-btn afreq-btn">110 Гц</button>
+              </div>
+
+              <div class="seg-box" title="Режим выделения хвоста колебаний">
+                <button type="button" data-amode="demo" class="seg-btn amode-btn is-active">Акцент 3×</button>
+                <button type="button" data-amode="real" class="seg-btn amode-btn">Точно 1×</button>
+              </div>
+
+              <div style="display:flex;align-items:center;gap:6px;min-width:96px;">
+                <span style="font-size:11px;color:var(--text-muted);">Громк.</span>
+                <input id="slider-volume" type="range" min="0" max="100" step="1" value="75" style="width:70px;" aria-label="Громкость звукового генератора" />
+              </div>
+
+              <div class="audio-meter" title="Уровень звукового импульса и хвоста">
+                <div id="audio-meter-fill" class="audio-meter-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 карточки телеметрии -->
+          <div class="telemetry-grid">
+            <div class="metric-card">
+              <div class="metric-head">
+                <span>DF на клеммах АС</span>
+                <button type="button" class="tip-trigger" aria-label="Справка по эффективному DF"
+                  data-tip="Реальный демпинг-фактор, который «видит» колонка: Z_nom / (R_amp + R_cable). Порог достаточности для чёткого баса обычно > 20–40.">?</button>
+              </div>
+              <div id="metric-df-eff" class="metric-val" style="color: var(--accent-emerald);">42.1</div>
+              <div id="metric-r-amp" class="metric-sub">Rвых усил.: 0.040 Ом</div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-head">
+                <span>Кабель и потери</span>
+                <button type="button" class="tip-trigger" aria-label="Справка по потерям в кабеле"
+                  data-tip="Сопротивление двухпроводного шлейфа (2 × длина) и доля мощности, ушедшая на нагрев провода вместо раскачки динамика.">?</button>
+              </div>
+              <div id="metric-r-cable" class="metric-val">0.056 <span style="font-size:13px;font-weight:400;color:var(--text-muted);">Ом</span></div>
+              <div id="metric-loss" class="metric-sub">Потери: 2.7% (−0.12 дБ)</div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-head">
+                <span>Добротность (Qts<sub>eff</sub>)</span>
+                <button type="button" class="tip-trigger" aria-label="Справка по добротности Qts"
+                  data-tip="Итоговая добротность системы (базовая Qts ≈ 0.32). При росте выше 0.50 система становится недодемпфированной: появляются выбросы и «бубнение» на басу.">?</button>
+              </div>
+              <div id="metric-qts" class="metric-val" style="color: var(--accent-cyan);">0.354</div>
+              <div id="metric-zeta" class="metric-sub">Демпфирование ζ = 1.41</div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-head">
+                <span>Затухание и звон</span>
+                <button type="button" class="tip-trigger" aria-label="Справка по времени затухания"
+                  data-tip="Время затухания диффузора после снятия импульса и перерегулирование (отскок за ноль). При хорошем демпфировании перерегулирование равно 0%.">?</button>
+              </div>
+              <div id="metric-decay" class="metric-val">18 <span style="font-size:13px;font-weight:400;color:var(--text-muted);">мс</span></div>
+              <div id="metric-overshoot" class="metric-sub">Паразит. звон: 0.0%</div>
+            </div>
+          </div>
+
+          <!-- Панель управления масштабом графиков -->
+          <div class="panel charts-toolbar">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="section-kicker">Графики телеметрии</span>
+              <span style="font-size:11px;color:var(--text-muted);">При увеличении графиков 2× 3D-сцена компактно сжимается, чтобы всё умещалось на экран</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button id="btn-amp-zoom" type="button" class="zoom-toggle-btn" aria-pressed="false" title="Увеличить вертикальный масштаб амплитуды осциллографа и АЧХ в 2 раза">
+                Y-масштаб: 1×
+              </button>
+              <button id="btn-charts-2x" type="button" class="zoom-toggle-btn" aria-pressed="false" title="Увеличить размер обоих графиков в 2 раза и сжать 3D-сцену">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="15 3 21 3 21 9" />
+                  <polyline points="9 21 3 21 3 15" />
+                  <line x1="21" y1="3" x2="14" y2="10" />
+                  <line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+                <span>Графики 2×</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Два графика: Осциллограф и АЧХ/Импеданс -->
+          <div class="charts-grid">
+            <div class="panel chart-card">
+              <div class="chart-header">
+                <div>
+                  <h3 class="chart-title">Осциллограф: сигнал и ход диффузора</h3>
+                  <p class="chart-sub">Фиксированное окно 0–200 мс (импульс с 0 мс, справа — хвост колебаний)</p>
+                </div>
+                <div class="chart-legend">
+                  <span style="display:inline-flex;align-items:center;gap:6px;color:var(--text-muted);">
+                    <span style="width:14px;border-top:2px dashed #94a3b8;"></span> Сигнал
+                  </span>
+                  <span style="display:inline-flex;align-items:center;gap:6px;color:var(--accent-cyan);">
+                    <span style="width:14px;border-top:2px solid var(--accent-cyan);"></span> Диффузор x(t)
+                  </span>
+                </div>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="osc-canvas"></canvas>
+              </div>
+            </div>
+
+            <div class="panel chart-card">
+              <div class="chart-header">
+                <div>
+                  <h3 class="chart-title">Неравномерность АЧХ и импеданс АС</h3>
+                  <p id="ach-summary" class="chart-sub tabular-nums">Окраска АЧХ (20–20k Гц): ±0.08 дБ</p>
+                </div>
+                <div class="chart-legend">
+                  <span style="display:inline-flex;align-items:center;gap:6px;color:var(--text-muted);">
+                    <span style="width:12px;height:2px;background:#818cf8;"></span> Z(f), Ом
+                  </span>
+                  <span style="display:inline-flex;align-items:center;gap:6px;color:var(--accent-rose);">
+                    <span style="width:12px;height:2px;background:var(--accent-rose);"></span> Δ АЧХ, дБ
+                  </span>
+                </div>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="freq-canvas"></canvas>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- ВКЛАДКА 2: ИНТЕРАКТИВНЫЙ КАЛЬКУЛЯТОР КАБЕЛЯ                  -->
+      <!-- ============================================================ -->
+      <section id="view-calc" class="calc-wrapper hidden">
+        <div class="panel calc-panel">
+          <div class="calc-top">
+            <div>
+              <h2 style="margin:0;font-size:20px;font-weight:700;letter-spacing:-0.02em;">Калькулятор оптимального сечения акустического кабеля</h2>
+              <p style="margin:4px 0 0;font-size:13px;color:var(--text-muted);">
+                Расчёт с учётом двойной длины шлейфа, материала жилы, просадки демпинг-фактора и неравномерности АЧХ.
+              </p>
+            </div>
+            <span class="font-mono" style="font-size:11px;padding:5px 10px;border-radius:8px;background:var(--bg-card);border:1px solid var(--border-subtle);color:var(--text-muted);">
+              Правило &lt; 2–5% потерь
+            </span>
+          </div>
+
+          <div class="calc-grid">
+            <!-- Входные параметры -->
+            <div style="display:flex;flex-direction:column;gap:18px;">
+              <div class="ctrl-block">
+                <div class="ctrl-top">
+                  <label for="calc-length" class="ctrl-label" style="font-size:13px;">
+                    Длина кабеля до одной колонки
+                    <button type="button" class="tip-trigger" aria-label="Справка по длине в калькуляторе"
+                      data-tip="Указывайте длину одного плеча от усилителя до АС. Формула автоматически удвоит её для учёта обратной жилы.">?</button>
+                  </label>
+                  <span id="calc-length-val" class="ctrl-value" style="font-size:14px;">6.0 м</span>
+                </div>
+                <input id="calc-length" type="range" min="1" max="50" step="0.5" value="6" />
+                <div class="ctrl-scale">
+                  <span>1 м</span>
+                  <span>15 м</span>
+                  <span>30 м</span>
+                  <span>50 м</span>
+                </div>
+              </div>
+
+              <div class="ctrl-block">
+                <span class="ctrl-label" style="font-size:13px;">Номинальное сопротивление АС</span>
+                <div class="grid-4">
+                  <button type="button" data-calc-z="2" class="choice-btn text-center font-mono calc-z-btn">2 Ом</button>
+                  <button type="button" data-calc-z="4" class="choice-btn text-center font-mono calc-z-btn is-active">4 Ом</button>
+                  <button type="button" data-calc-z="6" class="choice-btn text-center font-mono calc-z-btn">6 Ом</button>
+                  <button type="button" data-calc-z="8" class="choice-btn text-center font-mono calc-z-btn">8 Ом</button>
+                </div>
+              </div>
+
+              <div class="ctrl-block">
+                <span class="ctrl-label" style="font-size:13px;">Материал проводника</span>
+                <div class="grid-2">
+                  <button type="button" data-calc-mat="cu" class="choice-btn calc-mat-btn is-active" style="padding:10px 12px;">
+                    <div style="font-weight:600;">Медь (OFC / ГОСТ)</div>
+                    <div class="font-mono" style="font-size:10px;opacity:0.78;margin-top:2px;">ρ = 0.0175 Ом·мм²/м</div>
+                  </button>
+                  <button type="button" data-calc-mat="cca" class="choice-btn calc-mat-btn" style="padding:10px 12px;">
+                    <div style="font-weight:600;">Алюминий в меди (CCA)</div>
+                    <div class="font-mono" style="font-size:10px;opacity:0.78;margin-top:2px;">ρ = 0.0280 Ом·мм²/м</div>
+                  </button>
+                </div>
+              </div>
+
+              <div class="ctrl-block">
+                <span class="ctrl-label" style="font-size:13px;">Требуемый класс точности тракта</span>
+                <button type="button" data-calc-tier="hifi" class="choice-btn calc-tier-btn is-active" style="padding:11px 13px;">
+                  <div style="font-weight:600;font-size:12px;">Hi-Fi минимум</div>
+                  <div style="font-size:11px;opacity:0.8;margin-top:2px;">Потери &lt; 5%, эффективный DF &gt; 20</div>
+                </button>
+                <button type="button" data-calc-tier="studio" class="choice-btn calc-tier-btn" style="padding:11px 13px;">
+                  <div style="font-weight:600;font-size:12px;">Студия / High-End</div>
+                  <div style="font-size:11px;opacity:0.8;margin-top:2px;">Потери &lt; 2%, перепад АЧХ &lt; 0.15 дБ</div>
+                </button>
+                <button type="button" data-calc-tier="pa" class="choice-btn calc-tier-btn" style="padding:11px 13px;">
+                  <div style="font-weight:600;font-size:12px;">Концертный / PA</div>
+                  <div style="font-size:11px;opacity:0.8;margin-top:2px;">Потери &lt; 8%, упор на дальность линии</div>
+                </button>
+              </div>
+            </div>
+
+            <!-- Результат расчёта -->
+            <div style="display:flex;flex-direction:column;gap:18px;">
+              <div class="calc-result-card">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                  <div>
+                    <span class="font-mono" style="font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:var(--accent-cyan);">Рекомендация инженера</span>
+                    <div id="calc-rec-main" class="font-mono tabular-nums" style="margin-top:4px;font-size:26px;font-weight:700;">
+                      2.5 мм² <span style="font-size:16px;font-weight:400;color:var(--text-muted);">/ AWG 14</span>
+                    </div>
+                  </div>
+                  <div style="text-align:right;">
+                    <span style="font-size:11px;color:var(--text-muted);display:block;">Расчётный минимум</span>
+                    <span id="calc-exact-min" class="font-mono tabular-nums" style="font-size:16px;font-weight:600;">2.02 мм²</span>
+                  </div>
+                </div>
+
+                <div class="grid-3" style="border-top:1px solid var(--border-subtle);padding-top:12px;">
+                  <div>
+                    <div style="font-size:11px;color:var(--text-muted);">Сопротивление (2L)</div>
+                    <div id="calc-res-r" class="font-mono tabular-nums" style="font-size:14px;font-weight:700;margin-top:2px;">0.084 Ом</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11px;color:var(--text-muted);">Потеря мощности</div>
+                    <div id="calc-res-loss" class="font-mono tabular-nums" style="font-size:14px;font-weight:700;margin-top:2px;color:var(--accent-emerald);">4.1% (−0.18 дБ)</div>
+                  </div>
+                  <div>
+                    <div style="font-size:11px;color:var(--text-muted);">Итог DF (усил. 200)</div>
+                    <div id="calc-res-df" class="font-mono tabular-nums" style="font-size:14px;font-weight:700;margin-top:2px;">38.5</div>
+                  </div>
+                </div>
+
+                <p id="calc-note" style="margin:0;font-size:12px;color:var(--text-muted);line-height:1.5;">
+                  Выбранное сечение сохраняет линейность АЧХ в пределах нормы и не ограничивает демпинг-фактор усилителя.
+                </p>
+
+                <button id="btn-apply-to-sim" type="button" class="calc-cta">
+                  <span>Применить эти параметры к 3D-симуляции</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path d="M5 12h14M12 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- Таблица сравнения -->
+              <div class="calc-table-box">
+                <div style="padding:11px 14px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;">
+                  <h3 class="section-kicker">Сравнение стандартных сечений для текущей трассы</h3>
+                  <span class="font-mono" style="font-size:11px;color:var(--text-dim);">Усилитель DF = 200</span>
+                </div>
+                <div style="overflow-x:auto;">
+                  <table class="calc-table">
+                    <thead>
+                      <tr>
+                        <th>Сечение</th>
+                        <th>R шлейфа</th>
+                        <th>Потери</th>
+                        <th>DF<sub>сист</sub></th>
+                        <th>Вердикт</th>
+                      </tr>
+                    </thead>
+                    <tbody id="calc-table-body" class="font-mono tabular-nums"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>Физическая модель: НЧ-звено Fs = 40 Гц, Qms = 4.5, Qes₀ = 0.35, Re = 0.8·Zном. Интегрирование ОДУ 2-го порядка методом RK4 + Web Audio синтезатор.</span>
+      <span>Медь OFC ρ = 0.0175 • CCA ρ = 0.028 Ом·мм²/м</span>
+    </footer>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- ОСНОВНОЙ МОДУЛЬ ПРИЛОЖЕНИЯ                                   -->
+  <!-- ============================================================ -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ------------------------------------------------------------
+    // 1. КОНСТАНТЫ И СОСТОЯНИЕ
+    // ------------------------------------------------------------
+    const STANDARD_SECTIONS = [0.5, 0.75, 1.0, 1.5, 2.5, 4.0, 6.0, 10.0];
+    const AWG_MAP = {
+      0.5: 'AWG 20',
+      0.75: 'AWG 18',
+      1.0: 'AWG 17',
+      1.5: 'AWG 16',
+      2.5: 'AWG 14',
+      4.0: 'AWG 12',
+      6.0: 'AWG 10',
+      10.0: 'AWG 8',
+      16.0: 'AWG 6'
+    };
+
+    const RHO = {
+      cu: 0.0175,
+      cca: 0.0280
+    };
+
+    const DRIVER = {
+      Fs: 40,
+      Qms: 4.5,
+      QesBase: 0.35,
+      Rxover: 0.25
+    };
+
+    const state = {
+      df: 100,
+      section: 2.5,
+      length: 4.0,
+      zNom: 4,
+      material: 'cu',
+      useXover: true,
+      signalMode: 'burst',
+      slowMo: 0.08,
+      cameraMode: 'overview',
+      cutaway: true,
+      showWaves: true,
+      chartsExpanded: false,
+      ampZoom2x: false,
+      activeTab: 'sim',
+      reducedMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    };
+
+    const calcState = {
+      length: 6.0,
+      zNom: 4,
+      material: 'cu',
+      tier: 'hifi'
+    };
+
+    const physics = {
+      rAmp: 0,
+      rCable: 0,
+      rXover: 0,
+      rExt: 0,
+      rE: 0,
+      dfEff: 0,
+      qEsEff: 0,
+      qTsEff: 0,
+      zeta: 1,
+      qVis: 0.5,
+      zetaVis: 1,
+      powerLossPct: 0,
+      lossDb: 0,
+      decayMs: 0,
+      overshootPct: 0,
+      achRippleDb: 0,
+      freqPoints: []
+    };
+
+    const sim = {
+      T_WIN: 0.20, // Ровно 200 мс = 8 полных периодов 40 Гц
+      windowPhase: 0,
+      x: 0,
+      v: 0,
+      lastU: 0,
+      len: 400,
+      sampleDt: 0.0005, // 0.5 мс на точку
+      staticU: new Float32Array(400),
+      staticX: new Float32Array(400),
+      staticV: new Float32Array(400),
+      staticEnv: new Float32Array(400),
+      idealX: new Float32Array(400),
+      idealV: new Float32Array(400),
+      idealEnv: new Float32Array(400)
+    };
+
+    // ------------------------------------------------------------
+    // 2. ФИЗИЧЕСКИЙ ДВИЖОК
+    // ------------------------------------------------------------
+    function sliderToDf(val) {
+      const t = val / 1000;
+      return Math.round(2 * Math.pow(500, t));
+    }
+
+    function dfToSlider(df) {
+      const clamped = Math.max(2, Math.min(1000, df));
+      return Math.round((Math.log(clamped / 2) / Math.log(500)) * 1000);
+    }
+
+    function computeSpeakerImpedance(freq, zNom) {
+      const rE = 0.8 * zNom;
+      const w = 2 * Math.PI * freq;
+
+      function parallelRlcComplex(f0, rPeak, q) {
+        const g = 1 / rPeak;
+        const b = (q * (freq / f0 - f0 / freq)) / rPeak;
+        const denom = g * g + b * b;
+        return { re: g / denom, im: -b / denom };
+      }
+
+      const p1 = parallelRlcComplex(28, 2.7 * zNom, 3.6);
+      const p2 = parallelRlcComplex(68, 3.4 * zNom, 3.1);
+      const p3 = parallelRlcComplex(2300, 1.05 * zNom, 1.7);
+
+      const lVoice = 0.00012 * (zNom / 4);
+      const reTotal = rE + p1.re + p2.re + p3.re;
+      const imTotal = p1.im + p2.im + p3.im + w * lVoice;
+      return {
+        re: reTotal,
+        im: imTotal,
+        mag: Math.hypot(reTotal, imTotal)
+      };
+    }
+
+    function getWindowSignal(t, mode) {
+      const w0 = 2 * Math.PI * DRIVER.Fs;
+      if (mode === 'burst') {
+        return t < 3 / DRIVER.Fs ? Math.sin(w0 * t) : 0;
+      }
+      if (mode === 'step') {
+        if (t < 0.01) return -0.65;
+        return t < 0.105 ? 0.65 : -0.65;
+      }
+      if (mode === 'impulse') {
+        if (t >= 0.008 && t < 0.020) {
+          return Math.sin((Math.PI * (t - 0.008)) / 0.012) * 1.35;
+        }
+        return 0;
+      }
+      return Math.sin(w0 * t); // 'sine'
+    }
+
+    function solveStaticWindow(zeta, lossGain, mode, outU, outX, outV, outEnv) {
+      const w0 = 2 * Math.PI * DRIVER.Fs;
+      const n = sim.len;
+      const dt = sim.sampleDt;
+      const subSteps = 4;
+      const subDt = dt / subSteps;
+
+      let x = mode === 'step' ? -0.65 : 0;
+      let v = 0;
+
+      function acc(xVal, vVal, uVal) {
+        return w0 * w0 * uVal - 2 * zeta * w0 * vVal - w0 * w0 * xVal;
+      }
+
+      const driveScale = mode === 'step' ? 1.0 : 1.05;
+      const ampGain = lossGain; // Физическое падение тока возбуждения Re / (Re + Rext)
+
+      // Для непрерывного синуса прогреваем 10 периодов для установившегося режима
+      if (mode === 'sine') {
+        for (let t = -0.25; t < 0; t += subDt) {
+          const u = Math.sin(w0 * t);
+          const drive = u * driveScale * ampGain;
+          const k1x = v;
+          const k1v = acc(x, v, drive);
+          const k2x = v + 0.5 * subDt * k1v;
+          const k2v = acc(x + 0.5 * subDt * k1x, k2x, drive);
+          const k3x = v + 0.5 * subDt * k2v;
+          const k3v = acc(x + 0.5 * subDt * k2x, k3x, drive);
+          const k4x = v + subDt * k3v;
+          const k4v = acc(x + subDt * k3x, k4x, drive);
+          x += (subDt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
+          v += (subDt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+        }
+      }
+
+      for (let i = 0; i < n; i++) {
+        const t = i * dt;
+        const uSample = getWindowSignal(t, mode);
+        if (outU) outU[i] = uSample * (mode === 'step' ? 1.0 : 0.75);
+
+        for (let s = 0; s < subSteps; s++) {
+          const ts = t + s * subDt;
+          const u = getWindowSignal(ts, mode);
+          const drive = u * driveScale * ampGain;
+
+          const k1x = v;
+          const k1v = acc(x, v, drive);
+          const k2x = v + 0.5 * subDt * k1v;
+          const k2v = acc(x + 0.5 * subDt * k1x, k2x, drive);
+          const k3x = v + 0.5 * subDt * k2v;
+          const k3v = acc(x + 0.5 * subDt * k2x, k3x, drive);
+          const k4x = v + subDt * k3v;
+          const k4v = acc(x + subDt * k3x, k4x, drive);
+
+          x += (subDt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
+          v += (subDt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+        }
+
+        if (outX) outX[i] = x;
+        if (outV) outV[i] = v;
+        if (outEnv) outEnv[i] = Math.hypot(x, v / w0);
+      }
+    }
+
+    function sampleWindowAt(tPhys, useIdeal = false) {
+      const clamped = ((tPhys % sim.T_WIN) + sim.T_WIN) % sim.T_WIN;
+      const fIdx = clamped / sim.sampleDt;
+      const i0 = Math.min(sim.len - 1, Math.floor(fIdx));
+      const i1 = Math.min(sim.len - 1, i0 + 1);
+      const frac = fIdx - i0;
+      const xArr = useIdeal ? sim.idealX : sim.staticX;
+      const vArr = useIdeal ? sim.idealV : sim.staticV;
+      return {
+        u: sim.staticU[i0] + (sim.staticU[i1] - sim.staticU[i0]) * frac,
+        x: xArr[i0] + (xArr[i1] - xArr[i0]) * frac,
+        v: vArr[i0] + (vArr[i1] - vArr[i0]) * frac
+      };
+    }
+
+    function recalculatePhysics() {
+      const rho = RHO[state.material];
+      physics.rAmp = state.zNom / state.df;
+      physics.rCable = (rho * 2 * state.length) / state.section;
+      physics.rXover = state.useXover ? DRIVER.Rxover : 0;
+      physics.rE = 0.8 * state.zNom;
+
+      const rSeriesLine = physics.rAmp + physics.rCable;
+      physics.dfEff = state.zNom / rSeriesLine;
+      physics.rExt = rSeriesLine + physics.rXover;
+
+      physics.qEsEff = DRIVER.QesBase * (1 + physics.rExt / physics.rE);
+      physics.qTsEff = (DRIVER.Qms * physics.qEsEff) / (DRIVER.Qms + physics.qEsEff);
+      physics.zeta = 1 / (2 * physics.qTsEff);
+
+      // Начинаем строго с критического демпфирования Q = 0.50: время затухания монотонно растёт с каждым омом R_ext
+      physics.qVis = 0.50 * (1 + 5.0 * (physics.rExt / physics.rE));
+      physics.zetaVis = 1 / (2 * physics.qVis);
+      physics.vTerm = physics.rE / (physics.rE + physics.rExt);
+
+      const ratio = (state.zNom + physics.rAmp) / (state.zNom + physics.rAmp + physics.rCable);
+      physics.powerLossPct = (1 - ratio * ratio) * 100;
+      physics.lossDb = 20 * Math.log10(ratio);
+
+      // Кривая импеданса и отклонение АЧХ
+      const points = [];
+      const lossRef = 20 * Math.log10(state.zNom / (state.zNom + rSeriesLine));
+      let minDb = Infinity;
+      let maxDb = -Infinity;
+      const nPts = 120;
+      for (let i = 0; i < nPts; i++) {
+        const f = 20 * Math.pow(1000, i / (nPts - 1));
+        const z = computeSpeakerImpedance(f, state.zNom);
+        const totRe = z.re + rSeriesLine;
+        const totIm = z.im;
+        const divMag = z.mag / Math.hypot(totRe, totIm);
+        const deltaDb = 20 * Math.log10(divMag) - lossRef;
+        if (deltaDb < minDb) minDb = deltaDb;
+        if (deltaDb > maxDb) maxDb = deltaDb;
+        points.push({ f, zMag: z.mag, deltaDb });
+      }
+      physics.freqPoints = points;
+      physics.achRippleDb = maxDb - minDb;
+
+      // Фиксированный расчёт окна 0..200 мс для осциллографа и 3D-динамика
+      solveStaticWindow(
+        physics.zetaVis,
+        physics.vTerm,
+        state.signalMode,
+        sim.staticU,
+        sim.staticX,
+        sim.staticV,
+        sim.staticEnv
+      );
+
+      // Эталонный отклик (DF=500, 0 Ом кабеля, без кроссовера)
+      const rIdeal = state.zNom / 500;
+      const qVisIdeal = 0.50 * (1 + 5.0 * (rIdeal / physics.rE));
+      const vTermIdeal = physics.rE / (physics.rE + rIdeal);
+      solveStaticWindow(1 / (2 * qVisIdeal), vTermIdeal, state.signalMode, null, sim.idealX, sim.idealV, sim.idealEnv);
+
+      // Расчёт времени затухания хвоста для текущего тракта и эталона
+      const startTailSec = state.signalMode === 'impulse' ? 0.020 : 0.075;
+      const startIdx = Math.floor(startTailSec / sim.sampleDt);
+      const thr = 0.025;
+
+      let decayTimeMs = 0;
+      for (let i = sim.len - 1; i >= startIdx; i--) {
+        if (sim.staticEnv[i] > thr) {
+          decayTimeMs = (i - startIdx) * sim.sampleDt * 1000;
+          break;
+        }
+      }
+      let idealDecayMs = 0;
+      for (let i = sim.len - 1; i >= startIdx; i--) {
+        if (sim.idealEnv[i] > thr) {
+          idealDecayMs = (i - startIdx) * sim.sampleDt * 1000;
+          break;
+        }
+      }
+
+      physics.decayMs = decayTimeMs;
+      physics.idealDecayMs = Math.max(8, idealDecayMs);
+      physics.overshootPct = physics.zetaVis < 1.0
+        ? Math.exp((-Math.PI * physics.zetaVis) / Math.sqrt(1 - physics.zetaVis * physics.zetaVis)) * 100
+        : 0;
+    }
+
+    // ------------------------------------------------------------
+    // 3. ЗВУКОВОЙ СИНТЕЗАТОР (WEB AUDIO API) ДЛЯ ПРОСЛУШИВАНИЯ НА СЛУХ
+    // ------------------------------------------------------------
+    const audioEngine = {
+      ctx: null,
+      masterGain: null,
+      compressor: null,
+      analyser: null,
+      activeSource: null,
+      isPlaying: false,
+      loopStartCtxTime: 0,
+      rebuildTimer: null,
+      abMode: 'current', // 'current' | 'ideal'
+      freq: 85,
+      accentMode: 'demo', // 'demo' | 'real'
+      volume: 0.75,
+      meterData: new Uint8Array(64)
+    };
+
+function ensureAudioContext() {
+      if (!audioEngine.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        const ctx = new AudioCtx();
+
+        // Порог -1.5 дБ работает только как защитный лимитер от клиппинга, не сплющивая динамику удара и хвоста!
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -1.5;
+        comp.knee.value = 3;
+        comp.ratio.value = 12;
+        comp.attack.value = 0.002;
+        comp.release.value = 0.08;
+
+        const gain = ctx.createGain();
+        gain.gain.value = audioEngine.volume * 0.65;
+
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 128;
+
+        gain.connect(comp);
+        comp.connect(analyser);
+        analyser.connect(ctx.destination);
+
+        audioEngine.ctx = ctx;
+        audioEngine.masterGain = gain;
+        audioEngine.compressor = comp;
+        audioEngine.analyser = analyser;
+      }
+      if (audioEngine.ctx.state === 'suspended') {
+        audioEngine.ctx.resume();
+      }
+      return audioEngine.ctx;
+    }
+
+    function synthesizeToneBurstBuffer(ctx) {
+      const sr = ctx.sampleRate;
+      const slow = Math.max(0.02, state.slowMo);
+      const realDur = sim.T_WIN / slow;
+      const len = Math.max(1024, Math.round(sr * realDur));
+      const buf = ctx.createBuffer(1, len, sr);
+      const data = buf.getChannelData(0);
+
+      // Подгоняем несущую к целому числу периодов в цикле для бесшовного зацикливания
+      const cyclesInLoop = Math.max(1, Math.round(audioEngine.freq * realDur));
+      const fAud = cyclesInLoop / realDur;
+      const wAud = 2 * Math.PI * fAud;
+
+      const isIdeal = audioEngine.abMode === 'ideal';
+      // Длительность хвоста на звуке 1:1 соответствует длительности хвоста на осциллографе с учётом Slow-Mo
+      let decaySecOsc;
+      let vTermAudio;
+
+      if (isIdeal) {
+        decaySecOsc = (audioEngine.accentMode === 'demo' ? 0.008 : 0.015);
+        vTermAudio = 1.0;
+      } else {
+        if (audioEngine.accentMode === 'demo') {
+          decaySecOsc = Math.max(0.012, (physics.decayMs / 1000) * 1.25);
+        } else {
+          decaySecOsc = Math.max(0.012, 0.014 * (1 + physics.rExt / physics.rE));
+        }
+        vTermAudio = 0.72 + 0.28 * (physics.vTerm || 1.0);
+      }
+
+      const tTailReal = decaySecOsc / slow;
+      // Вычисляем затухание ОДУ звукового осциллятора так, чтобы спад -32 дБ занял ровно tTailReal секунд
+      const zetaAud = Math.min(0.98, Math.max(0.005, 3.689 / (wAud * tTailReal)));
+      const driveAmp = Math.min(1.0, 2.0 * zetaAud) * 0.56 * vTermAudio;
+
+      const dt = 1 / sr;
+      let x = 0;
+      let v = 0;
+
+      function acc(xVal, vVal, uVal) {
+        return wAud * wAud * uVal - 2 * zetaAud * wAud * vVal - wAud * wAud * xVal;
+      }
+
+      function audioDriveAt(tReal) {
+        const tPhys = tReal * slow;
+        if (state.signalMode === 'sine') {
+          return driveAmp * (Math.sin(wAud * tReal) + 0.14 * Math.sin(2 * wAud * tReal));
+        }
+
+        const fade = Math.min(0.0025, 0.006 / slow);
+        let active = false;
+        let localStart = 0;
+        let localEnd = 0;
+
+        if (state.signalMode === 'burst') {
+          localStart = 0;
+          localEnd = 0.075 / slow;
+          active = tPhys < 0.075;
+        } else if (state.signalMode === 'impulse') {
+          localStart = 0.008 / slow;
+          localEnd = 0.022 / slow;
+          active = tPhys >= 0.008 && tPhys < 0.022;
+        } else if (state.signalMode === 'step') {
+          // Два упругих импульса на фронтах ступеньки 10 мс и 105 мс
+          if (tPhys >= 0.010 && tPhys < 0.028) {
+            localStart = 0.010 / slow;
+            localEnd = 0.028 / slow;
+            active = true;
+          } else if (tPhys >= 0.105 && tPhys < 0.123) {
+            localStart = 0.105 / slow;
+            localEnd = 0.123 / slow;
+            active = true;
+          }
+        }
+
+        if (!active) return 0;
+
+        let env = 1.0;
+        if (tReal - localStart < fade) {
+          env = 0.5 * (1 - Math.cos((Math.PI * (tReal - localStart)) / fade));
+        } else if (localEnd - tReal < fade) {
+          env = 0.5 * (1 - Math.cos((Math.PI * (localEnd - tReal)) / fade));
+        }
+        return driveAmp * env * (Math.sin(wAud * tReal) + 0.14 * Math.sin(2 * wAud * tReal));
+      }
+
+      // Для непрерывного синуса прогреваем 6 периодов, чтобы не было переходного щелчка в начале цикла
+      if (state.signalMode === 'sine') {
+        const preTime = 6 / fAud;
+        for (let t = -preTime; t < 0; t += dt) {
+          const u = driveAmp * (Math.sin(wAud * t) + 0.14 * Math.sin(2 * wAud * t));
+          const k1x = v;
+          const k1v = acc(x, v, u);
+          const k2x = v + 0.5 * dt * k1v;
+          const k2v = acc(x + 0.5 * dt * k1x, k2x, u);
+          const k3x = v + 0.5 * dt * k2v;
+          const k3v = acc(x + 0.5 * dt * k2x, k3x, u);
+          const k4x = v + dt * k3v;
+          const k4v = acc(x + dt * k3x, k4x, u);
+          x += (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
+          v += (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+        }
+      }
+
+      // Интегрирование звукового отклика методом RK4 на частоте дискретизации
+      for (let i = 0; i < len; i++) {
+        const tReal = i * dt;
+        const u = audioDriveAt(tReal);
+        const k1x = v;
+        const k1v = acc(x, v, u);
+        const k2x = v + 0.5 * dt * k1v;
+        const k2v = acc(x + 0.5 * dt * k1x, k2x, u);
+        const k3x = v + 0.5 * dt * k2v;
+        const k3v = acc(x + 0.5 * dt * k2x, k3x, u);
+        const k4x = v + dt * k3v;
+        const k4v = acc(x + dt * k3x, k4x, u);
+
+        x += (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
+        v += (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v);
+
+        let out = Math.max(-0.92, Math.min(0.92, x));
+        if (state.signalMode !== 'sine' && tReal > realDur - 0.012) {
+          out *= Math.max(0, (realDur - tReal) / 0.012);
+        }
+        data[i] = out;
+      }
+
+      return buf;
+    }
+
+    function stopAudioPlayback() {
+      if (audioEngine.rebuildTimer) {
+        clearTimeout(audioEngine.rebuildTimer);
+        audioEngine.rebuildTimer = null;
+      }
+      if (audioEngine.activeSource) {
+        try {
+          audioEngine.activeSource.stop();
+          audioEngine.activeSource.disconnect();
+        } catch (e) {}
+        audioEngine.activeSource = null;
+      }
+      audioEngine.isPlaying = false;
+      updateAudioUI();
+    }
+
+    function startAudioPlayback(loop = true, startPhaseSec = 0) {
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+
+      if (audioEngine.activeSource) {
+        try {
+          audioEngine.activeSource.stop();
+          audioEngine.activeSource.disconnect();
+        } catch (e) {}
+      }
+
+      const src = ctx.createBufferSource();
+      const buf = synthesizeToneBurstBuffer(ctx);
+      src.buffer = buf;
+      src.loop = loop;
+      src.connect(audioEngine.masterGain);
+
+      if (!loop) {
+        src.onended = () => {
+          if (audioEngine.activeSource === src) {
+            audioEngine.isPlaying = false;
+            audioEngine.activeSource = null;
+            updateAudioUI();
+          }
+        };
+      }
+
+      const offsetSec = Math.max(0, Math.min(buf.duration - 0.002, startPhaseSec / Math.max(0.02, state.slowMo)));
+      src.start(0, offsetSec);
+      audioEngine.loopStartCtxTime = ctx.currentTime - offsetSec;
+      audioEngine.activeSource = src;
+      audioEngine.isPlaying = true;
+      updateAudioUI();
+    }
+
+    function refreshAudioBufferIfPlaying(preservePhase = true) {
+      if (!audioEngine.isPlaying || !audioEngine.activeSource || !audioEngine.activeSource.loop) return;
+      if (audioEngine.rebuildTimer) clearTimeout(audioEngine.rebuildTimer);
+      audioEngine.rebuildTimer = setTimeout(() => {
+        audioEngine.rebuildTimer = null;
+        if (audioEngine.isPlaying && audioEngine.activeSource && audioEngine.activeSource.loop) {
+          startAudioPlayback(true, preservePhase ? sim.windowPhase : 0);
+        }
+      }, 35);
+    }
+
+    function updateAudioUI() {
+      const playBtn = document.getElementById('btn-audio-play');
+      const abBtn = document.getElementById('btn-audio-ab');
+
+      if (audioEngine.isPlaying) {
+        playBtn.classList.add('is-playing');
+        playBtn.innerHTML = `
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+          <span>Стоп звук</span>
+        `;
+      } else {
+        playBtn.classList.remove('is-playing');
+        playBtn.innerHTML = `
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <span>Слушать хвост колебаний</span>
+        `;
+      }
+
+      if (audioEngine.abMode === 'ideal') {
+        abBtn.className = 'audio-ab-btn is-ideal';
+        abBtn.textContent = 'Слушаем: А — Эталон (DF=500, 0 Ом)';
+      } else {
+        abBtn.className = 'audio-ab-btn is-current';
+        abBtn.textContent = 'Слушаем: Б — Текущий тракт';
+      }
+
+      document.querySelectorAll('.afreq-btn').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.afreq) === audioEngine.freq);
+      });
+      document.querySelectorAll('.amode-btn').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.amode === audioEngine.accentMode);
+      });
+    }
+
+    function updateAudioMeter() {
+      const fill = document.getElementById('audio-meter-fill');
+      if (!audioEngine.isPlaying || !audioEngine.analyser) {
+        fill.style.width = '0%';
+        return;
+      }
+      audioEngine.analyser.getByteTimeDomainData(audioEngine.meterData);
+      let peak = 0;
+      for (let i = 0; i < audioEngine.meterData.length; i++) {
+        const v = Math.abs(audioEngine.meterData[i] - 128) / 128;
+        if (v > peak) peak = v;
+      }
+      fill.style.width = `${Math.min(100, Math.round(peak * 180))}%`;
+    }
+
+    // ------------------------------------------------------------
+    // 4. THREE.JS 3D-СЦЕНА (ИСПРАВЛЕННЫЙ КАБЕЛЬ ЗА ДИФФУЗОРОМ)
+    // ------------------------------------------------------------
+    const threeWrap = document.getElementById('canvas-3d-wrap');
+    const threeCanvas = document.getElementById('three-canvas');
+    const fallbackBox = document.getElementById('webgl-fallback');
+    let threeCtx = null;
+
+    function createConeWeaveTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#223044';
+      g.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 8) {
+        for (let x = 0; x < 256; x += 8) {
+          const alt = ((x + y) / 8) % 2 === 0;
+          g.fillStyle = alt ? '#2f4159' : '#1b2636';
+          g.fillRect(x, y, 7, 7);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 3);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createCopperWindingTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#b45309';
+      g.fillRect(0, 0, 128, 128);
+      for (let y = 0; y < 128; y += 4) {
+        g.fillStyle = y % 8 === 0 ? '#ea580c' : '#d97706';
+        g.fillRect(0, y, 128, 2);
+        g.fillStyle = '#78350f';
+        g.fillRect(0, y + 2, 128, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 6);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function initThreeScene() {
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas: threeCanvas,
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+      } catch (err) {
+        fallbackBox.classList.remove('hidden');
+        return null;
+      }
+
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const bgColor = new THREE.Color(isDark ? 0x070b11 : 0xe2e8f0);
+      scene.background = bgColor;
+      scene.fog = new THREE.FogExp2(bgColor.getHex(), 0.042);
+
+      const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 60);
+      camera.position.set(2.3, 1.45, 3.85);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 1.1;
+      controls.maxDistance = 9.0;
+      controls.maxPolarAngle = Math.PI * 0.52;
+      controls.target.set(-0.2, 0.05, 0);
+
+      // Студийное освещение (Key / Fill / Front / Rim)
+      const hemiLight = new THREE.HemisphereLight(isDark ? 0xbae6fd : 0xffffff, isDark ? 0x0f172a : 0x94a3b8, isDark ? 0.75 : 1.05);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, isDark ? 2.1 : 2.3);
+      keyLight.position.set(3.5, 4.5, 4.0);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 16;
+      keyLight.shadow.bias = -0.0005;
+      scene.add(keyLight);
+
+      const frontFillLight = new THREE.DirectionalLight(0xe0f2fe, isDark ? 0.85 : 0.65);
+      frontFillLight.position.set(-1.5, 1.8, 5.0);
+      scene.add(frontFillLight);
+
+      const rimLight = new THREE.DirectionalLight(0x22d3ee, isDark ? 1.45 : 0.7);
+      rimLight.position.set(-4.0, 2.5, -3.0);
+      scene.add(rimLight);
+
+      // Лабораторный стол и сетка
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: isDark ? 0x0b1018 : 0xcbd5e1,
+        roughness: 0.75,
+        metalness: 0.15
+      });
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.88;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      const gridHelper = new THREE.GridHelper(14, 28, isDark ? 0x1e293b : 0x94a3b8, isDark ? 0x111827 : 0xb8c4d4);
+      gridHelper.position.y = -0.875;
+      scene.add(gridHelper);
+
+      // ----------------------------------------------------------
+      // БЛОК УСИЛИТЕЛЯ
+      // ----------------------------------------------------------
+      const ampGroup = new THREE.Group();
+      ampGroup.position.set(-2.15, -0.48, -0.35);
+      ampGroup.rotation.y = 0.28;
+      scene.add(ampGroup);
+
+      const ampBody = new THREE.Mesh(
+        new THREE.BoxGeometry(1.25, 0.56, 0.95),
+        new THREE.MeshStandardMaterial({ color: 0x243145, metalness: 0.62, roughness: 0.35 })
+      );
+      ampBody.castShadow = true;
+      ampBody.receiveShadow = true;
+      ampGroup.add(ampBody);
+
+      const frontPlate = new THREE.Mesh(
+        new THREE.BoxGeometry(1.27, 0.52, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.75, roughness: 0.28 })
+      );
+      frontPlate.position.z = 0.48;
+      ampGroup.add(frontPlate);
+
+      const ampScreenMat = new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: 0x0891b2,
+        emissiveIntensity: 0.85,
+        roughness: 0.2
+      });
+      const ampScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.22), ampScreenMat);
+      ampScreen.position.set(-0.18, 0.04, 0.505);
+      ampGroup.add(ampScreen);
+
+      const knob = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 28),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 })
+      );
+      knob.rotation.x = Math.PI / 2;
+      knob.position.set(0.36, 0.0, 0.52);
+      ampGroup.add(knob);
+
+      for (let i = -3; i <= 3; i++) {
+        const fin = new THREE.Mesh(
+          new THREE.BoxGeometry(0.04, 0.48, 0.82),
+          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.4 })
+        );
+        fin.position.set(-0.635, 0, i * 0.11);
+        ampGroup.add(fin);
+      }
+
+      const termRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.5, roughness: 0.3 });
+      const termBlkMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.3 });
+      const ampTermPos = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 16), termRedMat);
+      ampTermPos.rotation.z = -Math.PI / 2;
+      ampTermPos.position.set(0.65, -0.14, 0.04);
+      ampGroup.add(ampTermPos);
+
+      const ampTermNeg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 16), termBlkMat);
+      ampTermNeg.rotation.z = -Math.PI / 2;
+      ampTermNeg.position.set(0.65, -0.14, -0.14);
+      ampGroup.add(ampTermNeg);
+
+      // ----------------------------------------------------------
+      // ПОДСТАВКА И 3D-ДИНАМИК
+      // ----------------------------------------------------------
+      const speakerStandGroup = new THREE.Group();
+      speakerStandGroup.position.set(0.85, 0.08, 0.05);
+      speakerStandGroup.rotation.y = -0.35;
+      scene.add(speakerStandGroup);
+
+      const standBase = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.08, 1.5),
+        new THREE.MeshStandardMaterial({ color: 0x243145, metalness: 0.5, roughness: 0.5 })
+      );
+      standBase.position.set(0, -0.92, 0);
+      standBase.receiveShadow = true;
+      speakerStandGroup.add(standBase);
+
+      const standPillar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.18, 0.82, 24),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.35 })
+      );
+      standPillar.position.set(0, -0.49, -0.18);
+      standPillar.castShadow = true;
+      speakerStandGroup.add(standPillar);
+
+      const speakerAxisGroup = new THREE.Group();
+      speakerAxisGroup.rotation.x = Math.PI / 2 - 0.14;
+      speakerStandGroup.add(speakerAxisGroup);
+
+      const coneTex = createConeWeaveTexture();
+      const copperTex = createCopperWindingTexture();
+
+      const magnetFerriteMat = new THREE.MeshStandardMaterial({ color: 0x27303f, metalness: 0.35, roughness: 0.55 });
+      const steelPlateMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.88, roughness: 0.25 });
+      const basketMat = new THREE.MeshStandardMaterial({ color: 0x283548, metalness: 0.68, roughness: 0.35 });
+      const coneMat = new THREE.MeshStandardMaterial({
+        map: coneTex,
+        color: 0x64748b,
+        roughness: 0.52,
+        metalness: 0.18,
+        side: THREE.DoubleSide
+      });
+      const surroundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.08, side: THREE.DoubleSide });
+      const spiderMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72, metalness: 0.05, side: THREE.DoubleSide });
+      const dustCapMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.32, metalness: 0.25, side: THREE.DoubleSide });
+      const coilFormerMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.3, side: THREE.DoubleSide });
+      const coilWindingMat = new THREE.MeshStandardMaterial({
+        map: copperTex,
+        color: 0xf59e0b,
+        emissive: 0x000000,
+        metalness: 0.82,
+        roughness: 0.28,
+        side: THREE.DoubleSide
+      });
+
+      const staticSpeakerMeshes = new THREE.Group();
+      const movingCoilConeGroup = new THREE.Group();
+      speakerAxisGroup.add(staticSpeakerMeshes);
+      speakerAxisGroup.add(movingCoilConeGroup);
+
+      // Клеммная колодка строго сзади корзины (позади диффузора, чтобы кабель никогда не просвечивал!)
+      const termBlockGroup = new THREE.Group();
+      termBlockGroup.position.set(-0.62, -0.28, 0.22);
+      speakerAxisGroup.add(termBlockGroup);
+
+      const termBlockBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, 0.16), basketMat);
+      termBlockGroup.add(termBlockBody);
+
+      const spkTermPos = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.08, 14), termRedMat);
+      spkTermPos.rotation.z = Math.PI / 2;
+      spkTermPos.position.set(-0.10, -0.01, -0.035);
+      termBlockGroup.add(spkTermPos);
+
+      const spkTermNeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.08, 14), termBlkMat);
+      spkTermNeg.rotation.z = Math.PI / 2;
+      spkTermNeg.position.set(-0.10, -0.01, 0.035);
+      termBlockGroup.add(spkTermNeg);
+
+      let surroundMesh = null;
+      let surroundBaseY = [];
+      let surroundRadialT = [];
+      let spiderMesh = null;
+      let spiderBaseY = [];
+      let spiderRadialT = [];
+
+      function buildRingSurfaceGeometry(rInner, rOuter, radialSegs, thetaStart, thetaLength, profileFn) {
+        const angularSegs = 64;
+        const positions = [];
+        const uvs = [];
+        const indices = [];
+        const baseY = [];
+        const radialT = [];
+
+        for (let ir = 0; ir <= radialSegs; ir++) {
+          const t = ir / radialSegs;
+          const r = rInner + (rOuter - rInner) * t;
+          const y = profileFn(t, r);
+          for (let ia = 0; ia <= angularSegs; ia++) {
+            const ang = thetaStart + (ia / angularSegs) * thetaLength;
+            positions.push(Math.cos(ang) * r, y, Math.sin(ang) * r);
+            uvs.push(ia / angularSegs, t);
+            baseY.push(y);
+            radialT.push(t);
+          }
+        }
+
+        const stride = angularSegs + 1;
+        for (let ir = 0; ir < radialSegs; ir++) {
+          for (let ia = 0; ia < angularSegs; ia++) {
+            const a = ir * stride + ia;
+            const b = a + 1;
+            const c = (ir + 1) * stride + ia;
+            const d = c + 1;
+            indices.push(a, c, b);
+            indices.push(b, c, d);
+          }
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return { geo, baseY, radialT };
+      }
+
+      function clearGroup(grp) {
+        while (grp.children.length > 0) {
+          const child = grp.children[0];
+          grp.remove(child);
+          if (child.geometry) child.geometry.dispose();
+        }
+      }
+
+      function buildSpeakerGeometry(isCutaway) {
+        clearGroup(staticSpeakerMeshes);
+        clearGroup(movingCoilConeGroup);
+        if (surroundMesh) {
+          speakerAxisGroup.remove(surroundMesh);
+          surroundMesh.geometry.dispose();
+          surroundMesh = null;
+        }
+        if (spiderMesh) {
+          speakerAxisGroup.remove(spiderMesh);
+          spiderMesh.geometry.dispose();
+          spiderMesh = null;
+        }
+
+        const thetaStart = isCutaway ? 0.45 : 0;
+        const thetaLength = isCutaway ? Math.PI * 1.45 : Math.PI * 2;
+        const segs = 64;
+
+        const backPlate = new THREE.Mesh(
+          new THREE.LatheGeometry([
+            new THREE.Vector2(0.0, -0.84),
+            new THREE.Vector2(0.68, -0.84),
+            new THREE.Vector2(0.68, -0.76),
+            new THREE.Vector2(0.0, -0.76)
+          ], segs, thetaStart, thetaLength),
+          steelPlateMat
+        );
+        backPlate.castShadow = true;
+        staticSpeakerMeshes.add(backPlate);
+
+        const polePiece = new THREE.Mesh(
+          new THREE.LatheGeometry([
+            new THREE.Vector2(0.0, -0.76),
+            new THREE.Vector2(0.22, -0.76),
+            new THREE.Vector2(0.22, -0.22),
+            new THREE.Vector2(0.0, -0.22)
+          ], segs, thetaStart, thetaLength),
+          steelPlateMat
+        );
+        staticSpeakerMeshes.add(polePiece);
+
+        const magnetRing = new THREE.Mesh(
+          new THREE.LatheGeometry([
+            new THREE.Vector2(0.36, -0.76),
+            new THREE.Vector2(0.66, -0.76),
+            new THREE.Vector2(0.66, -0.44),
+            new THREE.Vector2(0.36, -0.44),
+            new THREE.Vector2(0.36, -0.76)
+          ], segs, thetaStart, thetaLength),
+          magnetFerriteMat
+        );
+        magnetRing.castShadow = true;
+        staticSpeakerMeshes.add(magnetRing);
+
+        const topPlate = new THREE.Mesh(
+          new THREE.LatheGeometry([
+            new THREE.Vector2(0.31, -0.44),
+            new THREE.Vector2(0.68, -0.44),
+            new THREE.Vector2(0.68, -0.34),
+            new THREE.Vector2(0.31, -0.34),
+            new THREE.Vector2(0.31, -0.44)
+          ], segs, thetaStart, thetaLength),
+          steelPlateMat
+        );
+        staticSpeakerMeshes.add(topPlate);
+
+        const basketBase = new THREE.Mesh(
+          new THREE.LatheGeometry([
+            new THREE.Vector2(0.33, -0.34),
+            new THREE.Vector2(0.62, -0.34),
+            new THREE.Vector2(0.62, -0.08),
+            new THREE.Vector2(0.56, -0.08),
+            new THREE.Vector2(0.56, -0.28),
+            new THREE.Vector2(0.33, -0.28)
+          ], segs, thetaStart, thetaLength),
+          basketMat
+        );
+        staticSpeakerMeshes.add(basketBase);
+
+        const basketRim = new THREE.Mesh(
+          new THREE.LatheGeometry([
+            new THREE.Vector2(1.08, 0.42),
+            new THREE.Vector2(1.22, 0.42),
+            new THREE.Vector2(1.22, 0.48),
+            new THREE.Vector2(1.08, 0.48),
+            new THREE.Vector2(1.08, 0.42)
+          ], segs, thetaStart, thetaLength),
+          basketMat
+        );
+        basketRim.castShadow = true;
+        staticSpeakerMeshes.add(basketRim);
+
+        const numRibs = 6;
+        for (let i = 0; i < numRibs; i++) {
+          const ang = (i / numRibs) * Math.PI * 2;
+          const normAng = ((ang - thetaStart) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          if (isCutaway && normAng > thetaLength) continue;
+
+          const ribCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(Math.cos(ang) * 0.58, -0.24, Math.sin(ang) * 0.58),
+            new THREE.Vector3(Math.cos(ang) * 0.85, 0.02, Math.sin(ang) * 0.85),
+            new THREE.Vector3(Math.cos(ang) * 1.12, 0.43, Math.sin(ang) * 1.12)
+          ]);
+          const rib = new THREE.Mesh(new THREE.TubeGeometry(ribCurve, 10, 0.032, 8, false), basketMat);
+          staticSpeakerMeshes.add(rib);
+        }
+
+        // Подвижная система
+        const former = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.265, 0.265, 0.54, segs, 1, true, thetaStart, thetaLength),
+          coilFormerMat
+        );
+        former.position.y = -0.28;
+        movingCoilConeGroup.add(former);
+
+        const winding = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.276, 0.276, 0.24, segs, 1, true, thetaStart, thetaLength),
+          coilWindingMat
+        );
+        winding.position.y = -0.39;
+        movingCoilConeGroup.add(winding);
+
+        const cone = new THREE.Mesh(
+          new THREE.LatheGeometry([
+            new THREE.Vector2(0.265, -0.02),
+            new THREE.Vector2(0.95, 0.42)
+          ], segs, thetaStart, thetaLength),
+          coneMat
+        );
+        cone.castShadow = true;
+        cone.receiveShadow = true;
+        movingCoilConeGroup.add(cone);
+
+        const capPts = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12;
+          capPts.push(new THREE.Vector2(0.30 * t, 0.02 + Math.cos(t * Math.PI * 0.5) * 0.10));
+        }
+        const dustCap = new THREE.Mesh(new THREE.LatheGeometry(capPts, segs, thetaStart, thetaLength), dustCapMat);
+        movingCoilConeGroup.add(dustCap);
+
+        const surr = buildRingSurfaceGeometry(0.95, 1.12, 10, thetaStart, thetaLength, (t) => 0.42 + Math.sin(t * Math.PI) * 0.075);
+        surroundBaseY = surr.baseY;
+        surroundRadialT = surr.radialT;
+        surroundMesh = new THREE.Mesh(surr.geo, surroundMat);
+        speakerAxisGroup.add(surroundMesh);
+
+        const spid = buildRingSurfaceGeometry(0.268, 0.58, 14, thetaStart, thetaLength, (t) => -0.09 + Math.sin(t * Math.PI * 6) * 0.022);
+        spiderBaseY = spid.baseY;
+        spiderRadialT = spid.radialT;
+        spiderMesh = new THREE.Mesh(spid.geo, spiderMat);
+        speakerAxisGroup.add(spiderMesh);
+      }
+
+      buildSpeakerGeometry(state.cutaway);
+
+      // Векторные стрелки
+      const driveArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.42, -0.35, 0.42), 0.35, 0x22d3ee, 0.09, 0.05);
+      const brakeArrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0.50, -0.35, 0.42), 0.35, 0x34d399, 0.09, 0.05);
+      speakerAxisGroup.add(driveArrow);
+      speakerAxisGroup.add(brakeArrow);
+
+      // Звуковые волны
+      const waveGroup = new THREE.Group();
+      speakerAxisGroup.add(waveGroup);
+      const waveRings = [];
+      for (let i = 0; i < 6; i++) {
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.0, 48), ringMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.55 + i * 0.28;
+        waveGroup.add(ring);
+        waveRings.push({ mesh: ring, phase: i / 6 });
+      }
+
+      // ----------------------------------------------------------
+      // ДИНАМИЧЕСКИЙ 3D-КАБЕЛЬ СТРОГО ПОЗАДИ ДИФФУЗОРА
+      // ----------------------------------------------------------
+      const cableGroup = new THREE.Group();
+      scene.add(cableGroup);
+      let cableMeshRed = null;
+      let cableMeshBlk = null;
+      const cableMatRed = new THREE.MeshStandardMaterial({
+        color: 0xea580c,
+        emissive: 0x000000,
+        metalness: 0.35,
+        roughness: 0.42
+      });
+      const cableMatBlk = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        emissive: 0x000000,
+        metalness: 0.25,
+        roughness: 0.55
+      });
+
+      function rebuildCableGeometry() {
+        if (cableMeshRed) {
+          cableGroup.remove(cableMeshRed);
+          cableMeshRed.geometry.dispose();
+        }
+        if (cableMeshBlk) {
+          cableGroup.remove(cableMeshBlk);
+          cableMeshBlk.geometry.dispose();
+        }
+
+        ampGroup.updateMatrixWorld(true);
+        speakerStandGroup.updateMatrixWorld(true);
+
+        const startPos = new THREE.Vector3();
+        const startNeg = new THREE.Vector3();
+        ampTermPos.getWorldPosition(startPos);
+        ampTermNeg.getWorldPosition(startNeg);
+
+        const endPos = new THREE.Vector3();
+        const endNeg = new THREE.Vector3();
+        spkTermPos.getWorldPosition(endPos);
+        spkTermNeg.getWorldPosition(endNeg);
+
+        const radius = 0.009 + Math.sqrt(state.section) * 0.0115;
+        const loopCount = Math.floor((state.length - 1) / 5.5);
+        const slackSag = Math.min(0.28, state.length * 0.018);
+
+        // Все контрольные точки кабеля лежат в заднем пространстве (z <= -0.18), позади передней плоскости динамика!
+        const ptsRed = [];
+        ptsRed.push(startPos.clone());
+        ptsRed.push(new THREE.Vector3(startPos.x + 0.16, -0.78, startPos.z - 0.05));
+
+        if (loopCount === 0) {
+          ptsRed.push(new THREE.Vector3(-0.68, -0.85, -0.25 - slackSag * 0.35));
+          ptsRed.push(new THREE.Vector3(0.05, -0.78, endPos.z - 0.08));
+        } else {
+          const coilCenter = new THREE.Vector3(-0.65, -0.84, -0.45);
+          const coilR = 0.24 + Math.min(0.16, loopCount * 0.025);
+          const segsPerLoop = 12;
+          const totalCoilSteps = loopCount * segsPerLoop;
+          for (let i = 0; i <= totalCoilSteps; i++) {
+            const a = (i / segsPerLoop) * Math.PI * 2 - Math.PI * 0.7;
+            const yLift = (i / totalCoilSteps) * 0.05;
+            ptsRed.push(new THREE.Vector3(
+              coilCenter.x + Math.cos(a) * coilR,
+              coilCenter.y + yLift,
+              coilCenter.z + Math.sin(a) * (coilR * 0.7)
+            ));
+          }
+          ptsRed.push(new THREE.Vector3(0.02, -0.76, endPos.z - 0.10));
+        }
+
+        // Подход к задней клеммной колодке динамика строго сзади-снизу
+        ptsRed.push(new THREE.Vector3(endPos.x - 0.14, endPos.y - 0.16, endPos.z - 0.06));
+        ptsRed.push(endPos.clone());
+
+        // Вторая жила смещена по Z назад на диаметр изоляции
+        const ptsBlk = [];
+        const offset = radius * 2.2;
+        for (let i = 0; i < ptsRed.length; i++) {
+          if (i === 0) ptsBlk.push(startNeg.clone());
+          else if (i === ptsRed.length - 1) ptsBlk.push(endNeg.clone());
+          else ptsBlk.push(new THREE.Vector3(ptsRed[i].x, ptsRed[i].y, ptsRed[i].z - offset));
+        }
+
+        const curveRed = new THREE.CatmullRomCurve3(ptsRed);
+        const curveBlk = new THREE.CatmullRomCurve3(ptsBlk);
+        const tubularSegs = 40 + loopCount * 24;
+
+        cableMeshRed = new THREE.Mesh(new THREE.TubeGeometry(curveRed, tubularSegs, radius, 10, false), cableMatRed);
+        cableMeshBlk = new THREE.Mesh(new THREE.TubeGeometry(curveBlk, tubularSegs, radius, 10, false), cableMatBlk);
+        cableMeshRed.castShadow = true;
+        cableMeshBlk.castShadow = true;
+        cableGroup.add(cableMeshRed);
+        cableGroup.add(cableMeshBlk);
+
+        updateCableAppearance();
+      }
+
+      function updateCableAppearance() {
+        const loss = physics.powerLossPct;
+        if (state.material === 'cca') {
+          cableMatRed.color.setHex(0x94a3b8);
+        } else {
+          cableMatRed.color.setHex(0xd97706);
+        }
+
+        if (loss > 10) {
+          cableMatRed.emissive.setHex(0xef4444);
+          cableMatRed.emissiveIntensity = Math.min(1.1, (loss - 8) * 0.08);
+          cableMatBlk.emissive.setHex(0x991b1b);
+          cableMatBlk.emissiveIntensity = Math.min(0.6, (loss - 8) * 0.05);
+        } else if (loss > 4) {
+          cableMatRed.emissive.setHex(0xf59e0b);
+          cableMatRed.emissiveIntensity = (loss - 4) * 0.05;
+          cableMatBlk.emissiveIntensity = 0;
+        } else {
+          cableMatRed.emissive.setHex(0x000000);
+          cableMatRed.emissiveIntensity = 0;
+          cableMatBlk.emissiveIntensity = 0;
+        }
+      }
+
+      rebuildCableGeometry();
+
+      let camAnim = null;
+      function setCameraPreset(mode) {
+        const targetPos = mode === 'macro'
+          ? new THREE.Vector3(1.52, 0.06, 1.38)
+          : new THREE.Vector3(2.3, 1.45, 3.85);
+        const targetLook = mode === 'macro'
+          ? new THREE.Vector3(0.85, 0.04, -0.18)
+          : new THREE.Vector3(-0.2, 0.05, 0);
+
+        camAnim = {
+          startPos: camera.position.clone(),
+          endPos: targetPos,
+          startLook: controls.target.clone(),
+          endLook: targetLook,
+          t: 0
+        };
+      }
+
+      function updateSpeakerVisuals(dispNorm, velNorm, driveNorm, dtReal) {
+        const disp = Math.max(-0.22, Math.min(0.22, dispNorm * 0.14));
+        movingCoilConeGroup.position.y = disp;
+
+        if (surroundMesh) {
+          const posAttr = surroundMesh.geometry.attributes.position;
+          for (let i = 0; i < posAttr.count; i++) {
+            const factor = 1 - surroundRadialT[i];
+            posAttr.setY(i, surroundBaseY[i] + disp * factor);
+          }
+          posAttr.needsUpdate = true;
+        }
+
+        if (spiderMesh) {
+          const posAttr = spiderMesh.geometry.attributes.position;
+          for (let i = 0; i < posAttr.count; i++) {
+            const factor = 1 - spiderRadialT[i];
+            posAttr.setY(i, spiderBaseY[i] + disp * factor);
+          }
+          posAttr.needsUpdate = true;
+        }
+
+        coilWindingMat.emissive.setHex(0x06b6d4);
+        coilWindingMat.emissiveIntensity = Math.min(0.75, Math.abs(driveNorm) * 0.5);
+
+        const driveLen = Math.max(0.05, Math.min(0.55, Math.abs(driveNorm) * 0.45));
+        driveArrow.setDirection(new THREE.Vector3(0, driveNorm >= 0 ? 1 : -1, 0));
+        driveArrow.setLength(driveLen, 0.08, 0.04);
+        driveArrow.visible = Math.abs(driveNorm) > 0.03;
+
+        const activeDf3D = audioEngine.abMode === 'ideal' ? 500 : physics.dfEff;
+        const dampEfficiency = Math.min(1.0, activeDf3D / 40);
+        const brakeStrength = -velNorm * 0.0022 * (0.25 + 0.75 * dampEfficiency);
+        const brakeLen = Math.max(0.05, Math.min(0.55, Math.abs(brakeStrength)));
+        brakeArrow.setDirection(new THREE.Vector3(0, brakeStrength >= 0 ? 1 : -1, 0));
+        brakeArrow.setLength(brakeLen, 0.08, 0.04);
+        brakeArrow.visible = Math.abs(velNorm) > 4;
+
+        waveGroup.visible = state.showWaves;
+        if (state.showWaves) {
+          const energy = Math.min(1, Math.abs(dispNorm) * 0.8 + Math.abs(velNorm) * 0.002);
+          for (const w of waveRings) {
+            w.phase = (w.phase + dtReal * state.slowMo * 5.0) % 1;
+            const scale = 0.85 + w.phase * 1.45;
+            w.mesh.scale.set(scale, scale, 1);
+            w.mesh.position.y = 0.48 + w.phase * 1.75;
+            w.mesh.material.opacity = (1 - w.phase) * 0.35 * energy;
+          }
+        }
+
+        ampScreenMat.emissiveIntensity = 0.55 + Math.min(0.8, Math.abs(driveNorm) * 0.6);
+
+        if (camAnim) {
+          camAnim.t = Math.min(1, camAnim.t + dtReal * 3.2);
+          const ease = 1 - Math.pow(1 - camAnim.t, 3);
+          camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+          controls.target.lerpVectors(camAnim.startLook, camAnim.endLook, ease);
+          if (camAnim.t >= 1) camAnim = null;
+        }
+
+        controls.update();
+      }
+
+      function applyThemeToThree(themeName) {
+        const dark = themeName === 'dark';
+        const targetBg = dark ? 0x070b11 : 0xe2e8f0;
+        scene.background.setHex(targetBg);
+        scene.fog.color.setHex(targetBg);
+        floorMat.color.setHex(dark ? 0x0b1018 : 0xcbd5e1);
+        gridHelper.material.color.setHex(dark ? 0x1e293b : 0x94a3b8);
+        hemiLight.color.setHex(dark ? 0xbae6fd : 0xffffff);
+        hemiLight.groundColor.setHex(dark ? 0x0f172a : 0x94a3b8);
+        hemiLight.intensity = dark ? 0.75 : 1.05;
+        frontFillLight.intensity = dark ? 0.85 : 0.65;
+        rimLight.intensity = dark ? 1.45 : 0.65;
+      }
+
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const w = entry.contentRect.width;
+          const h = entry.contentRect.height;
+          if (w > 0 && h > 0) {
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h, false);
+          }
+        }
+      });
+      ro.observe(threeWrap);
+
+      return {
+        renderer,
+        scene,
+        camera,
+        buildSpeakerGeometry,
+        rebuildCableGeometry,
+        updateCableAppearance,
+        setCameraPreset,
+        updateSpeakerVisuals,
+        applyThemeToThree
+      };
+    }
+
+    // ------------------------------------------------------------
+    // 5. ОТРИСОВКА 2D-ГРАФИКОВ (С ПОДДЕРЖКОЙ 2× МАСШТАБА)
+    // ------------------------------------------------------------
+    const oscCanvas = document.getElementById('osc-canvas');
+    const freqCanvas = document.getElementById('freq-canvas');
+
+    function setupHiDpiCanvas(canvas) {
+      const parent = canvas.parentElement;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = parent.clientWidth;
+      const h = parent.clientHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { ctx, w, h };
+    }
+
+    function getThemeColors() {
+      const styles = getComputedStyle(document.documentElement);
+      return {
+        grid: styles.getPropertyValue('--chart-grid').trim(),
+        axis: styles.getPropertyValue('--chart-axis').trim(),
+        text: styles.getPropertyValue('--text-muted').trim(),
+        cyan: styles.getPropertyValue('--accent-cyan').trim(),
+        amber: styles.getPropertyValue('--accent-amber').trim(),
+        rose: styles.getPropertyValue('--accent-rose').trim()
+      };
+    }
+
+    function drawOscilloscope() {
+      const { ctx, w, h } = setupHiDpiCanvas(oscCanvas);
+      if (w <= 0 || h <= 0) return;
+      const c = getThemeColors();
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Сетка 0..200 мс (шаг 20 мс)
+      ctx.strokeStyle = c.grid;
+      ctx.lineWidth = 1;
+      const cols = 10;
+      const rows = state.chartsExpanded ? 8 : 4;
+      for (let i = 1; i < cols; i++) {
+        const x = (i / cols) * w;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let j = 1; j < rows; j++) {
+        const y = (j / rows) * h;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const midY = h * 0.5;
+      ctx.strokeStyle = c.axis;
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(w, midY);
+      ctx.stroke();
+
+      const yAmpBoost = state.ampZoom2x ? 2.0 : 1.0;
+      const scaleY = h * 0.34 * yAmpBoost;
+      const n = sim.len;
+
+      // Разделитель конца импульса (75 мс для Tone Burst, 20 мс для удара)
+      const tailStartSec = state.signalMode === 'burst' ? 0.075 : (state.signalMode === 'impulse' ? 0.020 : null);
+      const curveColor = physics.dfEff < 15 ? c.rose : (physics.dfEff < 40 ? c.amber : c.cyan);
+
+      if (tailStartSec !== null) {
+        const splitX = (tailStartSec / sim.T_WIN) * w;
+        ctx.save();
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.04)';
+        ctx.fillRect(0, 0, splitX, h);
+
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = c.axis;
+        ctx.beginPath();
+        ctx.moveTo(splitX, 0);
+        ctx.lineTo(splitX, h);
+        ctx.stroke();
+        ctx.restore();
+
+        // Мягкая заливка зоны хвоста колебаний справа от разделителя
+        const tailStartIdx = Math.floor(tailStartSec / sim.sampleDt);
+        ctx.save();
+        ctx.fillStyle = physics.dfEff < 15
+          ? 'rgba(251, 113, 133, 0.16)'
+          : (physics.dfEff < 40 ? 'rgba(251, 191, 36, 0.14)' : 'rgba(34, 211, 238, 0.12)');
+        ctx.beginPath();
+        ctx.moveTo(splitX, midY);
+        for (let i = tailStartIdx; i < n; i++) {
+          const px = (i / (n - 1)) * w;
+          const py = midY - sim.staticX[i] * scaleY;
+          ctx.lineTo(px, py);
+        }
+        ctx.lineTo(w, midY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = c.text;
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.fillText(`Пауза / Хвост (${Math.round(tailStartSec * 1000)} мс →)`, splitX + 6, 14);
+      }
+
+      // 1. Опорный сигнал u(t) (фиксированный, всегда от 0 мс)
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.62)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const px = (i / (n - 1)) * w;
+        const py = midY - sim.staticU[i] * scaleY;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. Ход диффузора x(t) (фиксированный, хвост растёт в реальном времени при смене параметров)
+      ctx.strokeStyle = curveColor;
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const px = (i / (n - 1)) * w;
+        const py = midY - sim.staticX[i] * scaleY;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // 3. Живой курсор (Playhead), синхронизированный с 3D-динамиком и звуком Slow-Mo
+      const curX = (sim.windowPhase / sim.T_WIN) * w;
+      const curSample = sampleWindowAt(sim.windowPhase);
+      const curY = midY - curSample.x * scaleY;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(curX, 0);
+      ctx.lineTo(curX, h);
+      ctx.stroke();
+
+      ctx.fillStyle = c.amber;
+      ctx.beginPath();
+      ctx.arc(curX, curY, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Подписи осей
+      ctx.fillStyle = c.text;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillText(state.ampZoom2x ? '+0.5' : '+1.0', 6, 14);
+      ctx.fillText('0 мс', 6, midY - 4);
+      ctx.fillText(state.ampZoom2x ? '−0.5' : '−1.0', 6, h - 6);
+      ctx.fillText('200 мс', w - 44, h - 6);
+    }
+
+    function drawFrequencyChart() {
+      const { ctx, w, h } = setupHiDpiCanvas(freqCanvas);
+      if (w <= 0 || h <= 0) return;
+      const c = getThemeColors();
+
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 36;
+      const padR = 36;
+      const padT = 16;
+      const padB = 22;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      const freqTicks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+      const fMin = 20;
+      const fMax = 20000;
+
+      function freqToX(f) {
+        return padL + (Math.log10(f / fMin) / Math.log10(fMax / fMin)) * plotW;
+      }
+
+      ctx.strokeStyle = c.grid;
+      ctx.lineWidth = 1;
+      ctx.fillStyle = c.text;
+      ctx.font = '9px "JetBrains Mono", monospace';
+
+      for (const ft of freqTicks) {
+        const x = freqToX(ft);
+        ctx.beginPath();
+        ctx.moveTo(x, padT);
+        ctx.lineTo(x, padT + plotH);
+        ctx.stroke();
+
+        if ([20, 50, 100, 500, 1000, 5000, 20000].includes(ft)) {
+          const label = ft >= 1000 ? `${ft / 1000}k` : `${ft}`;
+          ctx.fillText(label, x - 8, h - 6);
+        }
+      }
+
+      // При Y-масштабе 2× шкала АЧХ становится ±1.5 дБ вместо ±3.0 дБ — малейшая окраска видна в 2 раза крупнее!
+      const dbRange = state.ampZoom2x ? 1.5 : 3.0;
+      const dbLevels = state.ampZoom2x ? [-1.0, -0.5, 0, 0.5, 1.0] : [-2, -1, 0, 1, 2];
+      for (const db of dbLevels) {
+        const y = padT + plotH * 0.5 - (db / dbRange) * (plotH * 0.5);
+        ctx.strokeStyle = db === 0 ? c.axis : c.grid;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillText(`${db > 0 ? '+' : ''}${db}`, 4, y + 3);
+      }
+
+      const maxZ = Math.max(32, state.zNom * 4.5);
+      for (const zVal of [0, Math.round(maxZ / 2), Math.round(maxZ)]) {
+        const y = padT + plotH - (zVal / maxZ) * plotH;
+        ctx.fillText(`${zVal}Ω`, w - padR + 4, y + 3);
+      }
+
+      const pts = physics.freqPoints;
+      if (pts.length === 0) return;
+
+      ctx.strokeStyle = 'rgba(129, 140, 248, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const x = freqToX(pts[i].f);
+        const y = padT + plotH - Math.min(1, pts[i].zMag / maxZ) * plotH;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = c.rose;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const x = freqToX(pts[i].f);
+        const clampedDb = Math.max(-dbRange, Math.min(dbRange, pts[i].deltaDb));
+        const y = padT + plotH * 0.5 - (clampedDb / dbRange) * (plotH * 0.5);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    const chartRo = new ResizeObserver(() => {
+      drawOscilloscope();
+      drawFrequencyChart();
+    });
+    chartRo.observe(oscCanvas.parentElement);
+    chartRo.observe(freqCanvas.parentElement);
+
+    // ------------------------------------------------------------
+    // 6. КАЛЬКУЛЯТОР ОПТИМАЛЬНОГО СЕЧЕНИЯ КАБЕЛЯ
+    // ------------------------------------------------------------
+    function getNextStandardSection(sMin) {
+      const allStandards = [0.5, 0.75, 1.0, 1.5, 2.5, 4.0, 6.0, 10.0, 16.0];
+      for (const s of allStandards) {
+        if (s >= sMin) return s;
+      }
+      return 16.0;
+    }
+
+    function updateCalculator() {
+      const rho = RHO[calcState.material];
+      const z = calcState.zNom;
+      const len = calcState.length;
+
+      let rMax = 0.02598 * z;
+      let tierDesc = '';
+      if (calcState.tier === 'hifi') {
+        const rLoss5 = z * (1 / Math.sqrt(0.95) - 1);
+        const rDf20 = z / 20 - z / 200;
+        rMax = Math.min(rLoss5, rDf20);
+        tierDesc = 'Обеспечивает потери менее 5% и сохраняет эффективный демпинг-фактор выше 20.';
+      } else if (calcState.tier === 'studio') {
+        rMax = z * (1 / Math.sqrt(0.98) - 1);
+        tierDesc = 'Студийный стандарт: потери мощности < 2%, неравномерность АЧХ в пределах ±0.08 дБ.';
+      } else {
+        rMax = z * (1 / Math.sqrt(0.92) - 1);
+        tierDesc = 'Концертный режим допускает до 8% потерь для экономии на сверхдлинных линиях.';
+      }
+
+      const sExact = (rho * 2 * len) / rMax;
+      const sRec = getNextStandardSection(sExact);
+      const awgRec = AWG_MAP[sRec] || 'AWG < 6';
+
+      const rRec = (rho * 2 * len) / sRec;
+      const rAmpRef = z / 200;
+      const ratioRec = (z + rAmpRef) / (z + rAmpRef + rRec);
+      const lossRecPct = (1 - ratioRec * ratioRec) * 100;
+      const lossRecDb = 20 * Math.log10(ratioRec);
+      const dfRec = z / (rAmpRef + rRec);
+
+      document.getElementById('calc-length-val').textContent = `${len.toFixed(1)} м`;
+      document.getElementById('calc-rec-main').innerHTML = `${sRec.toFixed(sRec < 1 ? 2 : 1)} мм² <span style="font-size:16px;font-weight:400;color:var(--text-muted);">/ ${awgRec}</span>`;
+      document.getElementById('calc-exact-min').textContent = `${sExact.toFixed(2)} мм²`;
+      document.getElementById('calc-res-r').textContent = `${rRec.toFixed(3)} Ом`;
+
+      const lossEl = document.getElementById('calc-res-loss');
+      lossEl.textContent = `${lossRecPct.toFixed(1)}% (${lossRecDb.toFixed(2)} дБ)`;
+      lossEl.style.color = lossRecPct > 5 ? 'var(--accent-amber)' : 'var(--accent-emerald)';
+
+      document.getElementById('calc-res-df').textContent = dfRec.toFixed(1);
+      document.getElementById('calc-note').textContent = tierDesc + (calcState.material === 'cca' ? ' Внимание: для кабеля CCA сечение увеличено в 1.6 раза из-за высокого сопротивления алюминия.' : '');
+
+      const tbody = document.getElementById('calc-table-body');
+      const tableSizes = [0.75, 1.5, 2.5, 4.0, 6.0, 10.0];
+      tbody.innerHTML = '';
+
+      for (const s of tableSizes) {
+        const rLoop = (rho * 2 * len) / s;
+        const rat = (z + rAmpRef) / (z + rAmpRef + rLoop);
+        const lPct = (1 - rat * rat) * 100;
+        const lDb = 20 * Math.log10(rat);
+        const dfSys = z / (rAmpRef + rLoop);
+
+        let verdict = '';
+        let badgeStyle = '';
+        if (s === sRec) {
+          verdict = 'Оптимально';
+          badgeStyle = 'background:var(--emerald-soft);color:var(--accent-emerald);border:1px solid var(--emerald-border);';
+        } else if (s > sRec) {
+          verdict = 'С запасом';
+          badgeStyle = 'background:var(--cyan-soft);color:var(--accent-cyan);border:1px solid var(--cyan-border);';
+        } else if (lPct <= 7.5 && dfSys >= 15) {
+          verdict = 'Допустимо';
+          badgeStyle = 'background:var(--amber-soft);color:var(--accent-amber);border:1px solid var(--amber-border);';
+        } else {
+          verdict = 'Бутылочное горлышко';
+          badgeStyle = 'background:var(--rose-soft);color:var(--accent-rose);border:1px solid var(--rose-border);';
+        }
+
+        const tr = document.createElement('tr');
+        if (s === sRec) tr.style.background = 'var(--cyan-soft)';
+        tr.innerHTML = `
+          <td style="font-weight:600;">${s.toFixed(s < 1 ? 2 : 1)} мм² <span style="font-size:10px;color:var(--text-dim);">${AWG_MAP[s]}</span></td>
+          <td>${rLoop.toFixed(3)} Ом</td>
+          <td>${lPct.toFixed(1)}% <span style="font-size:10px;color:var(--text-dim);">(${lDb.toFixed(2)} дБ)</span></td>
+          <td>${dfSys.toFixed(1)}</td>
+          <td><span class="badge-verdict" style="${badgeStyle}">${verdict}</span></td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      document.querySelectorAll('.calc-z-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', Number(btn.dataset.calcZ) === calcState.zNom);
+      });
+      document.querySelectorAll('.calc-mat-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.calcMat === calcState.material);
+      });
+      document.querySelectorAll('.calc-tier-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.calcTier === calcState.tier);
+      });
+
+      return { sRec };
+    }
+
+    // ------------------------------------------------------------
+    // 7. ОБНОВЛЕНИЕ ИНТЕРФЕЙСА И ТЕМЫ
+    // ------------------------------------------------------------
+    function updateSimUI() {
+      recalculatePhysics();
+
+      document.getElementById('val-df').textContent = state.df;
+      document.getElementById('slider-df').value = dfToSlider(state.df);
+
+      const secIdx = STANDARD_SECTIONS.indexOf(state.section);
+      document.getElementById('slider-section').value = secIdx >= 0 ? secIdx : 4;
+      document.getElementById('val-section').textContent = `${state.section.toFixed(state.section < 1 ? 2 : 1)} мм² (${AWG_MAP[state.section]})`;
+
+      document.getElementById('slider-length').value = state.length;
+      document.getElementById('val-length').textContent = `${state.length.toFixed(1)} м (шлейф ${(state.length * 2).toFixed(1)} м)`;
+
+      document.getElementById('slider-slowmo').value = state.slowMo;
+      document.getElementById('val-slowmo').textContent = `${state.slowMo.toFixed(2)}x`;
+
+      document.querySelectorAll('.z-btn').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.z) === state.zNom);
+      });
+      document.querySelectorAll('.mat-btn').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.mat === state.material);
+      });
+
+      const xoverBtn = document.getElementById('toggle-xover');
+      xoverBtn.setAttribute('aria-checked', String(state.useXover));
+      xoverBtn.textContent = state.useXover ? 'Да' : 'Нет';
+      xoverBtn.classList.toggle('is-active', state.useXover);
+
+      document.querySelectorAll('.sig-btn').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.sig === state.signalMode);
+      });
+      document.querySelectorAll('.cam-btn').forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.cam === state.cameraMode);
+      });
+
+      const cutBtn = document.getElementById('toggle-cutaway');
+      cutBtn.setAttribute('aria-pressed', String(state.cutaway));
+      cutBtn.textContent = state.cutaway ? 'Разрез: Вкл' : 'Разрез: Выкл';
+      cutBtn.classList.toggle('is-active', state.cutaway);
+
+      const wavBtn = document.getElementById('toggle-waves');
+      wavBtn.setAttribute('aria-pressed', String(state.showWaves));
+      wavBtn.textContent = state.showWaves ? 'Волны: Вкл' : 'Волны: Выкл';
+      wavBtn.classList.toggle('is-active', state.showWaves);
+
+      // Кнопки масштабирования графиков
+      const chartsBtn = document.getElementById('btn-charts-2x');
+      chartsBtn.setAttribute('aria-pressed', String(state.chartsExpanded));
+      chartsBtn.classList.toggle('is-active', state.chartsExpanded);
+      document.getElementById('workspace-col').classList.toggle('charts-expanded', state.chartsExpanded);
+
+      const ampZoomBtn = document.getElementById('btn-amp-zoom');
+      ampZoomBtn.setAttribute('aria-pressed', String(state.ampZoom2x));
+      ampZoomBtn.classList.toggle('is-active', state.ampZoom2x);
+      ampZoomBtn.textContent = state.ampZoom2x ? 'Y-масштаб: 2×' : 'Y-масштаб: 1×';
+
+      // Телеметрия
+      const dfEff = physics.dfEff;
+      let statusColor = 'var(--accent-emerald)';
+      let statusText = 'Отличный контроль';
+
+      if (dfEff < 15) {
+        statusColor = 'var(--accent-rose)';
+        statusText = 'Потеря контроля баса';
+      } else if (dfEff < 40) {
+        statusColor = 'var(--accent-amber)';
+        statusText = 'Умеренный контроль';
+      }
+
+      const dfEl = document.getElementById('metric-df-eff');
+      dfEl.textContent = dfEff >= 100 ? dfEff.toFixed(0) : dfEff.toFixed(1);
+      dfEl.style.color = statusColor;
+
+      document.getElementById('hud-df-val').textContent = dfEff >= 100 ? dfEff.toFixed(0) : dfEff.toFixed(1);
+      document.getElementById('hud-df-dot').style.background = statusColor;
+      const hudTxt = document.getElementById('hud-status-text');
+      hudTxt.textContent = statusText;
+      hudTxt.style.color = statusColor;
+
+      document.getElementById('metric-r-amp').textContent = `Rвых усил.: ${physics.rAmp.toFixed(3)} Ом`;
+      document.getElementById('metric-r-cable').innerHTML = `${physics.rCable.toFixed(3)} <span style="font-size:13px;font-weight:400;color:var(--text-muted);">Ом</span>`;
+      document.getElementById('metric-loss').textContent = `Потери: ${physics.powerLossPct.toFixed(1)}% (${physics.lossDb.toFixed(2)} дБ)`;
+
+      const qEl = document.getElementById('metric-qts');
+      qEl.textContent = physics.qTsEff.toFixed(3);
+      qEl.style.color = physics.qTsEff > 0.55 ? 'var(--accent-rose)' : (physics.qTsEff > 0.45 ? 'var(--accent-amber)' : 'var(--accent-cyan)');
+
+      document.getElementById('metric-zeta').textContent = `Демпфирование ζ = ${physics.zeta.toFixed(2)}`;
+      document.getElementById('metric-decay').innerHTML = `${Math.round(physics.decayMs)} <span style="font-size:13px;font-weight:400;color:var(--text-muted);">мс</span>`;
+      document.getElementById('metric-overshoot').textContent = `Паразит. звон: ${physics.overshootPct.toFixed(1)}%`;
+
+      document.getElementById('ach-summary').textContent = `Неравномерность АЧХ (20–20k Гц): ±${(physics.achRippleDb / 2).toFixed(2)} дБ (размах ${physics.achRippleDb.toFixed(2)} дБ)`;
+
+      drawFrequencyChart();
+      drawOscilloscope();
+      if (threeCtx) threeCtx.updateCableAppearance();
+      refreshAudioBufferIfPlaying();
+    }
+
+    function applyThemeMode(mode) {
+      try {
+        localStorage.setItem('acousticlab-theme-mode', mode);
+      } catch (e) {}
+
+      let resolved = mode;
+      if (mode === 'system') {
+        resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+
+      document.documentElement.setAttribute('data-theme', resolved);
+      document.documentElement.setAttribute('data-theme-mode', mode);
+      document.documentElement.style.colorScheme = resolved;
+
+      document.querySelectorAll('.theme-btn').forEach((btn) => {
+        const active = btn.dataset.themeSelect === mode;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.classList.toggle('is-active', active);
+      });
+
+      if (threeCtx) threeCtx.applyThemeToThree(resolved);
+      drawOscilloscope();
+      drawFrequencyChart();
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const viewSim = document.getElementById('view-sim');
+      const viewCalc = document.getElementById('view-calc');
+      const btnSim = document.getElementById('tab-btn-sim');
+      const btnCalc = document.getElementById('tab-btn-calc');
+
+      if (tab === 'sim') {
+        viewSim.classList.remove('hidden');
+        viewCalc.classList.add('hidden');
+        btnSim.setAttribute('aria-pressed', 'true');
+        btnCalc.setAttribute('aria-pressed', 'false');
+        btnSim.classList.add('is-active');
+        btnCalc.classList.remove('is-active');
+        drawOscilloscope();
+        drawFrequencyChart();
+      } else {
+        viewSim.classList.add('hidden');
+        viewCalc.classList.remove('hidden');
+        btnSim.setAttribute('aria-pressed', 'false');
+        btnCalc.setAttribute('aria-pressed', 'true');
+        btnSim.classList.remove('is-active');
+        btnCalc.classList.add('is-active');
+        updateCalculator();
+      }
+    }
+
+    // ------------------------------------------------------------
+    // 8. ОБРАБОТЧИКИ СОБЫТИЙ
+    // ------------------------------------------------------------
+    document.getElementById('slider-df').addEventListener('input', (e) => {
+      state.df = sliderToDf(Number(e.target.value));
+      updateSimUI();
+    });
+
+    document.getElementById('slider-section').addEventListener('input', (e) => {
+      state.section = STANDARD_SECTIONS[Number(e.target.value)] || 2.5;
+      updateSimUI();
+      if (threeCtx) threeCtx.rebuildCableGeometry();
+    });
+
+    document.getElementById('slider-length').addEventListener('input', (e) => {
+      state.length = Number(e.target.value);
+      updateSimUI();
+      if (threeCtx) threeCtx.rebuildCableGeometry();
+    });
+
+    document.getElementById('slider-slowmo').addEventListener('input', (e) => {
+      // Фиксируем текущую фазу в окне перед изменением Slow-Mo для бесшовной синхронизации звука
+      if (audioEngine.isPlaying && audioEngine.ctx && audioEngine.activeSource && audioEngine.activeSource.loop) {
+        const elapsed = Math.max(0, audioEngine.ctx.currentTime - audioEngine.loopStartCtxTime);
+        sim.windowPhase = (elapsed * state.slowMo) % sim.T_WIN;
+      }
+      state.slowMo = Number(e.target.value);
+      updateSimUI();
+    });
+
+    document.querySelectorAll('.z-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.zNom = Number(btn.dataset.z);
+        updateSimUI();
+      });
+    });
+
+    document.querySelectorAll('.mat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.material = btn.dataset.mat;
+        updateSimUI();
+      });
+    });
+
+    document.getElementById('toggle-xover').addEventListener('click', () => {
+      state.useXover = !state.useXover;
+      updateSimUI();
+    });
+
+    document.querySelectorAll('.sig-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.signalMode = btn.dataset.sig;
+        sim.windowPhase = 0;
+        updateSimUI();
+      });
+    });
+
+    document.getElementById('btn-trigger-impulse').addEventListener('click', () => {
+      sim.windowPhase = 0;
+      if (audioEngine.isPlaying && audioEngine.ctx) {
+        const isLoop = audioEngine.activeSource ? audioEngine.activeSource.loop : true;
+        startAudioPlayback(isLoop, 0);
+      }
+      drawOscilloscope();
+    });
+
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.cameraMode = btn.dataset.cam;
+        updateSimUI();
+        if (threeCtx) threeCtx.setCameraPreset(state.cameraMode);
+      });
+    });
+
+    document.getElementById('toggle-cutaway').addEventListener('click', () => {
+      state.cutaway = !state.cutaway;
+      updateSimUI();
+      if (threeCtx) threeCtx.buildSpeakerGeometry(state.cutaway);
+    });
+
+    document.getElementById('toggle-waves').addEventListener('click', () => {
+      state.showWaves = !state.showWaves;
+      updateSimUI();
+    });
+
+    document.getElementById('btn-charts-2x').addEventListener('click', () => {
+      state.chartsExpanded = !state.chartsExpanded;
+      updateSimUI();
+    });
+
+    document.getElementById('btn-amp-zoom').addEventListener('click', () => {
+      state.ampZoom2x = !state.ampZoom2x;
+      updateSimUI();
+    });
+
+    document.getElementById('btn-reset-defaults').addEventListener('click', () => {
+      state.df = 100;
+      state.section = 2.5;
+      state.length = 4.0;
+      state.zNom = 4;
+      state.material = 'cu';
+      state.useXover = true;
+      state.signalMode = 'burst';
+      state.slowMo = 0.08;
+      updateSimUI();
+      if (threeCtx) threeCtx.rebuildCableGeometry();
+    });
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.preset;
+        if (p === 'bad') {
+          state.df = 4;
+          state.length = 15;
+          state.section = 0.75;
+          state.material = 'cca';
+          state.zNom = 4;
+          state.signalMode = 'burst';
+        } else if (p === 'bottleneck') {
+          state.df = 500;
+          state.length = 20;
+          state.section = 0.5;
+          state.material = 'cu';
+          state.zNom = 4;
+          state.signalMode = 'burst';
+        } else {
+          state.df = 200;
+          state.length = 3;
+          state.section = 4.0;
+          state.material = 'cu';
+          state.zNom = 4;
+          state.signalMode = 'burst';
+        }
+        updateSimUI();
+        if (threeCtx) threeCtx.rebuildCableGeometry();
+      });
+    });
+
+    // События звукового генератора
+    document.getElementById('btn-audio-play').addEventListener('click', () => {
+      if (audioEngine.isPlaying) stopAudioPlayback();
+      else startAudioPlayback(true);
+    });
+
+    document.getElementById('btn-audio-once').addEventListener('click', () => {
+      startAudioPlayback(false);
+    });
+
+    document.getElementById('btn-audio-ab').addEventListener('click', () => {
+      audioEngine.abMode = audioEngine.abMode === 'current' ? 'ideal' : 'current';
+      updateAudioUI();
+      refreshAudioBufferIfPlaying();
+    });
+
+    document.querySelectorAll('.afreq-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audioEngine.freq = Number(btn.dataset.afreq);
+        updateAudioUI();
+        refreshAudioBufferIfPlaying();
+      });
+    });
+
+    document.querySelectorAll('.amode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        audioEngine.accentMode = btn.dataset.amode;
+        updateAudioUI();
+        refreshAudioBufferIfPlaying();
+      });
+    });
+
+    document.getElementById('slider-volume').addEventListener('input', (e) => {
+      audioEngine.volume = Number(e.target.value) / 100;
+      if (audioEngine.masterGain && audioEngine.ctx) {
+        audioEngine.masterGain.gain.setTargetAtTime(audioEngine.volume * 0.55, audioEngine.ctx.currentTime, 0.02);
+      }
+    });
+
+    // События калькулятора
+    document.getElementById('calc-length').addEventListener('input', (e) => {
+      calcState.length = Number(e.target.value);
+      updateCalculator();
+    });
+
+    document.querySelectorAll('.calc-z-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        calcState.zNom = Number(btn.dataset.calcZ);
+        updateCalculator();
+      });
+    });
+
+    document.querySelectorAll('.calc-mat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        calcState.material = btn.dataset.calcMat;
+        updateCalculator();
+      });
+    });
+
+    document.querySelectorAll('.calc-tier-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        calcState.tier = btn.dataset.calcTier;
+        updateCalculator();
+      });
+    });
+
+    document.getElementById('btn-apply-to-sim').addEventListener('click', () => {
+      const { sRec } = updateCalculator();
+      state.length = Math.min(30, calcState.length);
+      state.zNom = calcState.zNom === 2 || calcState.zNom === 6 ? (calcState.zNom === 2 ? 4 : 8) : calcState.zNom;
+      state.material = calcState.material;
+      state.section = STANDARD_SECTIONS.includes(sRec) ? sRec : 10.0;
+      state.df = 200;
+
+      updateSimUI();
+      if (threeCtx) threeCtx.rebuildCableGeometry();
+      switchTab('sim');
+    });
+
+    document.getElementById('tab-btn-sim').addEventListener('click', () => switchTab('sim'));
+    document.getElementById('tab-btn-calc').addEventListener('click', () => switchTab('calc'));
+
+    document.querySelectorAll('.theme-btn').forEach((btn) => {
+      btn.addEventListener('click', () => applyThemeMode(btn.dataset.themeSelect));
+    });
+
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        const mode = document.documentElement.getAttribute('data-theme-mode');
+        if (mode === 'system') applyThemeMode('system');
+      });
+    }
+
+    // ------------------------------------------------------------
+    // 9. ГЛАВНЫЙ ЦИКЛ АНИМАЦИИ И ЭНЕРГОСБЕРЕЖЕНИЕ
+    // ------------------------------------------------------------
+    threeCtx = initThreeScene();
+    const initialMode = document.documentElement.getAttribute('data-theme-mode') || 'dark';
+    applyThemeMode(initialMode);
+    switchTab('sim');
+    updateSimUI();
+    updateAudioUI();
+    updateCalculator();
+
+    let rafId = null;
+    let lastTime = performance.now();
+    let isTabVisible = !document.hidden;
+
+    function animate(now) {
+      if (!isTabVisible) return;
+      rafId = requestAnimationFrame(animate);
+
+      const dtReal = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const motionScale = state.reducedMotion ? 0.25 : 1.0;
+
+      // Если включён звук — фаза окна и 3D-динамик жёстко синхронизированы с аппаратным временем AudioContext
+      if (audioEngine.isPlaying && audioEngine.ctx && audioEngine.activeSource) {
+        const elapsedReal = Math.max(0, audioEngine.ctx.currentTime - audioEngine.loopStartCtxTime);
+        if (audioEngine.activeSource.loop) {
+          sim.windowPhase = (elapsedReal * state.slowMo) % sim.T_WIN;
+        } else {
+          sim.windowPhase = Math.min(sim.T_WIN - 0.0001, elapsedReal * state.slowMo);
+        }
+      } else {
+        sim.windowPhase = (sim.windowPhase + dtReal * state.slowMo * motionScale) % sim.T_WIN;
+      }
+
+      const sample = sampleWindowAt(sim.windowPhase, false);
+      sim.x = sample.x;
+      sim.v = sample.v;
+      sim.lastU = sample.u;
+
+      if (state.activeTab === 'sim') {
+        drawOscilloscope();
+        updateAudioMeter();
+        if (threeCtx) {
+          const sample3D = audioEngine.abMode === 'ideal'
+            ? sampleWindowAt(sim.windowPhase, true)
+            : sample;
+          threeCtx.updateSpeakerVisuals(sample3D.x, sample3D.v, sample3D.u, dtReal);
+          threeCtx.renderer.render(threeCtx.scene, threeCtx.camera);
+        }
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible) {
+        lastTime = performance.now();
+        if (!rafId) rafId = requestAnimationFrame(animate);
+      } else {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        stopAudioPlayback();
+      }
+    });
+
+    rafId = requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
+
