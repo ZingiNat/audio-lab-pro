@@ -1,0 +1,1057 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>FFmpeg Command Studio — Генератор команд с контролем цвета и 5.1/7.1 звука</title>
+  <meta name="description" content="Инженерный генератор команд FFmpeg: захват экрана Windows без потери яркости (BT.709 / 4:4:4 / RGB), конвертация, нарезка, HDR→SDR и многоканальный звук 5.1/7.1 (E-AC3, AC3, AAC, DTS).">
+
+  <!-- Анти-FOUC: мгновенное применение темы до рендера -->
+  <script>
+    (function () {
+      var saved = 'dark';
+      try {
+        var raw = localStorage.getItem('ffmpeg_studio_theme');
+        if (raw === 'dark' || raw === 'light' || raw === 'system') saved = raw;
+      } catch (e) {}
+      var resolved = saved === 'system'
+        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : saved;
+      var root = document.documentElement;
+      root.setAttribute('data-theme', saved);
+      root.setAttribute('data-resolved-theme', resolved);
+      root.style.colorScheme = resolved;
+    })();
+  </script>
+
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Перейти к настройкам</a>
+
+  <!-- Верхняя панель -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            <line x1="19" y1="3" x2="19" y2="21"></line>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>FFmpeg Command Studio</h1>
+          <p class="brand-sub">Эталонная цветопередача BT.709 · Захват экрана · Звук 5.1 / 7.1</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- Переключатель тем Dark / Light / System -->
+        <div class="theme-switcher" role="group" aria-label="Выбор цветовой темы">
+          <button type="button" class="theme-btn" data-theme-value="dark" aria-pressed="true" title="Тёмная тема">
+            <span class="theme-dot theme-dot--dark" aria-hidden="true"></span>
+            <span>Dark</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-value="light" aria-pressed="false" title="Светлая тема">
+            <span class="theme-dot theme-dot--light" aria-hidden="true"></span>
+            <span>Light</span>
+          </button>
+          <button type="button" class="theme-btn" data-theme-value="system" aria-pressed="false" title="Как в системе">
+            <span class="theme-dot theme-dot--system" aria-hidden="true"></span>
+            <span>System</span>
+            <span class="system-badge" id="systemResolvedBadge"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Панель быстрых сценариев (1 клик) -->
+    <nav class="presets-bar" aria-label="Готовые сценарии">
+      <span class="presets-label">Быстрый старт:</span>
+      <div class="presets-list" id="quickPresets">
+        <button type="button" class="preset-chip is-active" data-preset="screen_bt709">
+          Экран + звук (Эталон BT.709)
+        </button>
+        <button type="button" class="preset-chip" data-preset="screen_444">
+          Экран 4:4:4 (Чёткий текст)
+        </button>
+        <button type="button" class="preset-chip" data-preset="screen_rgb">
+          Экран чистый RGB (Lossless)
+        </button>
+        <button type="button" class="preset-chip" data-preset="cut_copy">
+          Быстрая нарезка (Без потерь)
+        </button>
+        <button type="button" class="preset-chip" data-preset="web_compress">
+          Сжатие Web / Telegram
+        </button>
+        <button type="button" class="preset-chip" data-preset="audio_eac3_51">
+          Аудио 5.1 E-AC3 (640k)
+        </button>
+        <button type="button" class="preset-chip" data-preset="audio_aac_71">
+          Аудио 7.1 AAC (512k)
+        </button>
+        <button type="button" class="preset-chip" data-preset="hdr_to_sdr">
+          HDR → SDR (Тонмаппинг)
+        </button>
+        <button type="button" class="preset-chip" data-preset="gif_hq">
+          GIF высокого качества
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Основная рабочая область -->
+  <main id="workspace" class="studio-layout">
+    <!-- Левая колонка: Параметры -->
+    <div class="controls-pane">
+      <!-- Переключатель основного режима -->
+      <section class="panel" aria-labelledby="sec-mode-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="sec-mode-title">1. Режим работы и источники</h2>
+            <p class="panel-desc">Выберите сценарий, входные источники, контейнер и имена файлов.</p>
+          </div>
+          <span class="step-badge">Источник</span>
+        </div>
+
+        <div class="mode-tabs" role="tablist" aria-label="Режим генерации">
+          <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-mode="screen">Захват экрана</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="convert">Конвертация</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="cut">Нарезка / Скорость</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="audio">Только аудио</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="concat">Склейка</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="gif">GIF</button>
+          <button type="button" class="mode-tab" role="tab" aria-selected="false" data-mode="probe">Анализ (ffprobe)</button>
+        </div>
+
+        <!-- Настройки захвата экрана -->
+        <div id="blockScreenCapture" class="sub-block">
+          <div class="form-grid form-grid--3">
+            <div class="field">
+              <label for="screenEngine">Движок захвата экрана</label>
+              <select id="screenEngine">
+                <option value="gdigrab">Windows — gdigrab (совместимый)</option>
+                <option value="ddagrab">Windows — ddagrab (GPU 30–60 FPS без тормозов, FFmpeg 6+)</option>
+                <option value="x11grab">Linux — x11grab</option>
+                <option value="avfoundation">macOS — avfoundation</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="screenTarget">Область захвата</label>
+              <select id="screenTarget">
+                <option value="desktop">Весь рабочий стол (desktop)</option>
+                <option value="region">Заданная область (координаты)</option>
+                <option value="window">Конкретное окно (по заголовку)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="screenFps">Частота захвата (FPS)</label>
+              <input id="screenFps" type="number" min="1" max="240" step="1" value="30">
+            </div>
+          </div>
+
+          <div id="screenRegionFields" class="form-grid form-grid--4 is-hidden">
+            <div class="field">
+              <label for="regionW">Ширина (px)</label>
+              <input id="regionW" type="number" min="16" step="2" value="1920">
+            </div>
+            <div class="field">
+              <label for="regionH">Высота (px)</label>
+              <input id="regionH" type="number" min="16" step="2" value="1080">
+            </div>
+            <div class="field">
+              <label for="regionX">Смещение X (px)</label>
+              <input id="regionX" type="number" min="0" step="1" value="0">
+            </div>
+            <div class="field">
+              <label for="regionY">Смещение Y (px)</label>
+              <input id="regionY" type="number" min="0" step="1" value="0">
+            </div>
+          </div>
+
+          <div id="screenWindowField" class="form-grid is-hidden">
+            <div class="field">
+              <label for="windowTitle">Точный заголовок окна (title=...)</label>
+              <input id="windowTitle" type="text" placeholder="Например: Mozilla Firefox или VLC media player">
+            </div>
+          </div>
+
+          <div class="form-grid form-grid--3">
+            <div class="field">
+              <label for="screenRtbuf">Буфер реального времени (-rtbufsize)</label>
+              <select id="screenRtbuf">
+                <option value="100M">100M (стандарт)</option>
+                <option value="256M" selected>256M (рекомендуется для 60 FPS)</option>
+                <option value="512M">512M (4K / многоканал)</option>
+                <option value="1024M">1024M (максимальный запас)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="screenCursor">Захват курсора</label>
+              <select id="screenCursor">
+                <option value="1" selected>Показывать курсор (-draw_mouse 1)</option>
+                <option value="0">Скрыть курсор (-draw_mouse 0)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="screenShowRegion">Рамка области (-show_region)</label>
+              <select id="screenShowRegion">
+                <option value="0" selected>Не показывать</option>
+                <option value="1">Показать пунктирную рамку</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Аудиозахват при записи экрана -->
+          <div class="divider-label">Захват звука при записи экрана (DirectShow / Устройство по умолчанию)</div>
+          <div class="form-grid form-grid--3">
+            <div class="field">
+              <label for="captureAudioEnabled">Режим захвата звука</label>
+              <select id="captureAudioEnabled">
+                <option value="dshow" selected>Выбрать устройство из списка (DirectShow)</option>
+                <option value="openal">Устройство записи Windows по умолчанию (OpenAL)</option>
+                <option value="none">Без звука (только видео)</option>
+              </select>
+            </div>
+            <div class="field field--span2" id="captureAudioDeviceWrap">
+              <label for="dshowDeviceSelect">Основное аудиоустройство (система или микрофон)</label>
+              <div class="audio-device-row">
+                <select id="dshowDeviceSelect"></select>
+                <button type="button" class="btn btn--secondary btn--sm" id="scanBrowserAudioBtn" title="Попробовать прочитать список устройств через браузер">Найти устройства</button>
+                <button type="button" class="btn btn--ghost btn--sm" id="toggleDshowImportBtn" title="Вставить вывод команды ffmpeg -list_devices">Импорт из FFmpeg</button>
+              </div>
+              <input id="dshowAudioDevice" type="text" value="" placeholder="Выберите из списка выше или нажмите «Найти устройства»">
+            </div>
+          </div>
+
+          <div id="dshowImportBox" class="dshow-import-box is-hidden">
+            <p class="dshow-import-hint">
+              Выполните в консоли <code>ffmpeg -list_devices true -f dshow -i dummy</code>, скопируйте вывод и вставьте ниже — генератор сам достанет все аудиоустройства в выпадающий список:
+            </p>
+            <textarea id="dshowImportText" rows="3" placeholder='[dshow @ ...] "Микрофон (...)" (audio)'></textarea>
+            <div class="dshow-import-actions">
+              <button type="button" class="btn btn--primary btn--sm" id="parseDshowImportBtn">Распознать и добавить в список</button>
+            </div>
+          </div>
+
+          <div id="captureAudioExtra" class="form-grid form-grid--4">
+            <div class="field">
+              <label for="dshowChannels">Каналов на входе</label>
+              <select id="dshowChannels">
+                <option value="auto">По умолчанию устройства</option>
+                <option value="2" selected>2.0 (Стерео)</option>
+                <option value="6">5.1 (6 каналов)</option>
+                <option value="8">7.1 (8 каналов)</option>
+                <option value="6_to_2">5.1 (6 кан.) → Микс в Стерео 2.0</option>
+                <option value="8_to_2">7.1 (8 кан.) → Микс в Стерео 2.0</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="dshowSampleRate">Частота захвата</label>
+              <select id="dshowSampleRate">
+                <option value="auto">По умолчанию</option>
+                <option value="48000" selected>48000 Hz</option>
+                <option value="44100">44100 Hz</option>
+              </select>
+            </div>
+            <div class="field" id="dshowBufferWrap">
+              <label for="dshowAudioBuffer">Буфер аудио (мс)</label>
+              <select id="dshowAudioBuffer">
+                <option value="auto">По умолчанию</option>
+                <option value="50" selected>50 мс (низкая задержка)</option>
+                <option value="100">100 мс (стабильно)</option>
+                <option value="200">200 мс (против щелчков)</option>
+              </select>
+            </div>
+            <div class="field" id="dshowSecondWrap">
+              <label for="dshowMicSelect">Второй вход (микрофон поверх звука)</label>
+              <select id="dshowMicSelect">
+                <option value="">Не использовать</option>
+              </select>
+              <input id="dshowSecondAudio" type="text" class="is-hidden" placeholder="Имя микрофона вручную">
+            </div>
+          </div>
+        </div>
+
+        <!-- Настройки файлового ввода (для convert / cut / audio / gif) -->
+        <div id="blockFileInput" class="sub-block is-hidden">
+          <div id="fileDropZone" class="dropzone" tabindex="0" role="button" aria-label="Перетащите видео или аудиофайл сюда или нажмите для выбора с компьютера">
+            <input id="filePickerInput" type="file" accept="video/*,audio/*,.mkv,.ts,.m2ts,.eac3,.ac3,.dts,.flv,.avi,.mov,.webm" class="is-hidden">
+            <div class="dropzone-content">
+              <div class="dropzone-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </div>
+              <div class="dropzone-text">
+                <strong>Перетащите видео или аудиофайл сюда</strong>
+                <span>или нажмите, чтобы выбрать с ПК — подставит имя файла, размер, разрешение и длительность</span>
+              </div>
+              <button type="button" class="btn btn--secondary btn--sm" id="filePickerBtn">Выбрать файл…</button>
+            </div>
+            <div id="fileMetaBar" class="dropzone-meta is-hidden"></div>
+          </div>
+
+          <div class="form-grid form-grid--3">
+            <div class="field">
+              <label for="inputFile">Входной файл (-i)</label>
+              <input id="inputFile" type="text" value="input.mp4" placeholder="video.mkv или полный путь">
+            </div>
+            <div class="field">
+              <label for="inputFolderPath">Папка с файлом (опционально)</label>
+              <input id="inputFolderPath" type="text" placeholder="Напр: C:\Users\Greg\Videos\Captures">
+            </div>
+            <div class="field">
+              <label for="extraAudioInput">Внешняя аудиодорожка (опционально)</label>
+              <input id="extraAudioInput" type="text" placeholder="Напр: sound_51.eac3">
+            </div>
+          </div>
+
+          <div class="checkbox-row">
+            <label class="check-item">
+              <input id="batchMode" type="checkbox">
+              <span>Пакетная обработка всех файлов в папке (цикл <code>for</code> в .bat / Bash)</span>
+            </label>
+            <div class="field field--inline" id="batchExtWrap">
+              <label for="batchExt">Маска файлов:</label>
+              <input id="batchExt" type="text" value="*.mp4" placeholder="*.mkv">
+            </div>
+          </div>
+        </div>
+
+        <!-- Настройки склейки (concat) -->
+        <div id="blockConcat" class="sub-block is-hidden">
+          <div class="form-grid form-grid--2">
+            <div class="field">
+              <label for="concatMethod">Метод склейки</label>
+              <select id="concatMethod">
+                <option value="demuxer" selected>Concat Demuxer через list.txt (без потерь, мгновенно)</option>
+                <option value="filter">Concat Filter (разные форматы/разрешения с перекодировкой)</option>
+              </select>
+            </div>
+            <div class="field" id="concatListFileWrap">
+              <label for="concatListFile">Файл списка (-i)</label>
+              <input id="concatListFile" type="text" value="list.txt" placeholder="list.txt">
+            </div>
+          </div>
+          <div class="field">
+            <label for="concatFiles">Список файлов (по одному в строке — для генератора list.txt или фильтра)</label>
+            <textarea id="concatFiles" rows="3" spellcheck="false">part1.mp4
+part2.mp4
+part3.mp4</textarea>
+          </div>
+        </div>
+
+<!-- Настройки анализа файла (ffprobe) -->
+        <div id="blockProbe" class="sub-block is-hidden">
+          <div class="form-grid form-grid--2">
+            <div class="field">
+              <label for="probeProfile">Что просканировать в файле</label>
+              <select id="probeProfile">
+                <option value="full" selected>Полная информация: кодеки, цвет, FPS, битрейт, теги (ffprobe)</option>
+                <option value="color_codec">Только видео/аудио кодеки и цветопередача (кратко)</option>
+                <option value="json">Вывести структуру потоков в JSON (для парсинга)</option>
+                <option value="frames_info">Проверить реальный FPS и ключевые кадры (пакетно)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="probeSaveTxt">Сохранить отчёт в текстовый файл (опционально)</label>
+              <input id="probeSaveTxt" type="text" placeholder="Напр: report.txt (оставьте пустым для вывода в консоль)">
+            </div>
+          </div>
+        </div>
+
+        <!-- Выходной файл и контейнер -->
+        <div id="blockOutputTarget">
+          <div class="divider-label">Выходной файл и поведение</div>
+          <div class="form-grid form-grid--3">
+            <div class="field">
+              <label for="outputContainer">Формат / Контейнер</label>
+              <select id="outputContainer">
+                <optgroup label="Видеоконтейнеры">
+                  <option value="mp4" selected>.mp4 (MP4 — универсальный)</option>
+                  <option value="mkv">.mkv (Matroska — идеально для 5.1/7.1 и DTS)</option>
+                  <option value="ts">.ts (MPEG-TS — не бьётся при сбое записи)</option>
+                  <option value="mov">.mov (QuickTime / Монтаж)</option>
+                  <option value="webm">.webm (WebM — VP9 / Opus)</option>
+                  <option value="avi">.avi (AVI)</option>
+                </optgroup>
+                <optgroup label="Аудиоформаты (отдельный вывод)">
+                  <option value="eac3">.eac3 (Dolby Digital Plus)</option>
+                  <option value="ac3">.ac3 (Dolby Digital)</option>
+                  <option value="m4a">.m4a (AAC)</option>
+                  <option value="dts">.dts (DTS / dca)</option>
+                  <option value="opus">.opus (Opus)</option>
+                  <option value="mp3">.mp3 (MP3)</option>
+                  <option value="flac">.flac (FLAC Lossless)</option>
+                  <option value="wav">.wav (PCM WAV)</option>
+                </optgroup>
+                <optgroup label="Анимация">
+                  <option value="gif">.gif (GIF)</option>
+                </optgroup>
+              </select>
+            </div>
+            <div class="field">
+              <label for="outputFile">Имя выходного файла</label>
+              <input id="outputFile" type="text" value="capture.mp4" placeholder="output.mp4">
+            </div>
+            <div class="field">
+              <label for="overwritePolicy">Перезапись существующего файла</label>
+              <select id="overwritePolicy">
+                <option value="-y" selected>Перезаписывать автоматически (-y)</option>
+                <option value="-n">Никогда не перезаписывать (-n)</option>
+                <option value="ask">Спрашивать в консоли</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Секция 2: Приоритет — Цветопередача и тональность -->
+      <section class="panel panel--accent" id="sectionColor" aria-labelledby="sec-color-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="sec-color-title">2. Цветопередача и тональность (Приоритет)</h2>
+            <p class="panel-desc">Защита от потемнения картинки при захвате экрана RGB → YUV и точная маркировка BT.709.</p>
+          </div>
+          <span class="step-badge step-badge--emerald">Точный цвет</span>
+        </div>
+
+        <div class="info-callout">
+          <strong>Почему запись в VLC темнела:</strong> экран выдаёт <code>RGB (0–255)</code>, а кодировщики по умолчанию переводят его в <code>YUV</code> по старой матрице <code>BT.601</code> без записи тегов цвета или с ошибкой диапазона <code>TV/PC</code>. Профиль <strong>Эталон BT.709</strong> принудительно задаёт правильную матрицу пересчёта, округление <code>accurate_rnd+full_chroma_int</code> и теги <code>bt709</code> в заголовок файла.
+        </div>
+
+        <div class="color-cards" id="colorPresetGroup" role="radiogroup" aria-label="Пресеты цветопередачи">
+          <label class="color-card is-selected">
+            <input type="radio" name="colorPreset" value="bt709_tv" checked>
+            <span class="color-card-title">Эталон BT.709 (TV 16–235)</span>
+            <span class="color-card-sub">yuv420p · bt709 · Совместимо со всеми плеерами, браузерами и ТВ</span>
+          </label>
+          <label class="color-card">
+            <input type="radio" name="colorPreset" value="bt709_444">
+            <span class="color-card-title">Чёткий UI (YUV 4:4:4 + BT.709)</span>
+            <span class="color-card-sub">yuv444p · Без замыливания мелкого цветного текста интерфейса</span>
+          </label>
+          <label class="color-card">
+            <input type="radio" name="colorPreset" value="rgb_lossless">
+            <span class="color-card-title">Чистый RGB (libx264rgb)</span>
+            <span class="color-card-sub">rgb24 · 0 потерь цвета, без конвертации RGB→YUV (для монтажа)</span>
+          </label>
+          <label class="color-card">
+            <input type="radio" name="colorPreset" value="bt709_pc">
+            <span class="color-card-title">Полный диапазон (Full / PC 0–255)</span>
+            <span class="color-card-sub">yuv420p · range=pc · Без сжатия уровней яркости</span>
+          </label>
+          <label class="color-card">
+            <input type="radio" name="colorPreset" value="hdr_sdr">
+            <span class="color-card-title">HDR → SDR (Тонмаппинг)</span>
+            <span class="color-card-sub">zscale + tonemap=hable · Чтобы HDR-видео не становилось серым</span>
+          </label>
+          <label class="color-card">
+            <input type="radio" name="colorPreset" value="source">
+            <span class="color-card-title">Не трогать цвет (Как в источнике)</span>
+            <span class="color-card-sub">Без цветовых фильтров и тегов (подходит для stream copy)</span>
+          </label>
+        </div>
+
+        <details class="advanced-details">
+          <summary>Тонкая ручная настройка цвета, матрицы и коррекции яркости/гаммы (eq)</summary>
+          <div class="details-body">
+            <div class="form-grid form-grid--3">
+              <div class="field">
+                <label for="pixFmt">Формат пикселей (-pix_fmt)</label>
+                <select id="pixFmt">
+                  <option value="auto">Авто (по пресету цвета)</option>
+                  <option value="yuv420p">yuv420p (8-bit 4:2:0 — максимальная совместимость)</option>
+                  <option value="yuv422p">yuv422p (8-bit 4:2:2)</option>
+                  <option value="yuv444p">yuv444p (8-bit 4:4:4 — без потери цветности)</option>
+                  <option value="yuv420p10le">yuv420p10le (10-bit — меньше бандинга в градиентах)</option>
+                  <option value="rgb24">rgb24 (чистый RGB для libx264rgb)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="colorRange">Диапазон яркости (-color_range)</label>
+                <select id="colorRange">
+                  <option value="auto">Авто (по пресету)</option>
+                  <option value="tv">tv / Limited (16–235, стандарт видео)</option>
+                  <option value="pc">pc / Full (0–255, полный ПК)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="colorMatrix">Матрица и праймариз (bt709 / bt601)</label>
+                <select id="colorMatrix">
+                  <option value="auto">Авто (по пресету)</option>
+                  <option value="bt709">BT.709 (HD / FullHD / 4K SDR стандарт)</option>
+                  <option value="smpte170m">BT.601 / smpte170m (SD видео)</option>
+                  <option value="bt2020nc">BT.2020 (UHD / HDR)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-grid form-grid--3">
+              <div class="field">
+                <label for="colorTrc">Кривая переноса (-color_trc)</label>
+                <select id="colorTrc">
+                  <option value="auto">Авто (по пресету)</option>
+                  <option value="bt709">bt709 (стандарт видео)</option>
+                  <option value="iec61966-2-1">iec61966-2-1 (sRGB — как на мониторе)</option>
+                  <option value="smpte2084">smpte2084 (PQ HDR10)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="swsFlags">Точность цветового скейлера</label>
+                <select id="swsFlags">
+                  <option value="bilinear" selected>bilinear (быстрый — для записи экрана 30–60 FPS)</option>
+                  <option value="bicubic+accurate_rnd">bicubic + accurate_rnd</option>
+                  <option value="lanczos+accurate_rnd+full_chroma_int">lanczos + accurate_rnd + full_chroma_int (макс. точность для конвертации)</option>
+                </select>
+              </div>
+              <div class="field" id="tonemapField">
+                <label for="tonemapAlgo">Алгоритм HDR → SDR (tonemap)</label>
+                <select id="tonemapAlgo">
+                  <option value="hable" selected>hable (сохраняет детали в светах)</option>
+                  <option value="mobius">mobius (мягкий естественный)</option>
+                  <option value="reinhard">reinhard (яркий)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Ручной eq фильтр -->
+            <div class="divider-label">Ручная коррекция экспозиции (фильтр eq)</div>
+            <div class="form-grid form-grid--4">
+              <div class="field">
+                <label for="eqBrightness">Яркость: <strong id="eqBrightnessVal">0.00</strong></label>
+                <input id="eqBrightness" type="range" min="-0.5" max="0.5" step="0.02" value="0">
+              </div>
+              <div class="field">
+                <label for="eqContrast">Контраст: <strong id="eqContrastVal">1.00</strong></label>
+                <input id="eqContrast" type="range" min="0.5" max="2.0" step="0.05" value="1">
+              </div>
+              <div class="field">
+                <label for="eqGamma">Гамма: <strong id="eqGammaVal">1.00</strong></label>
+                <input id="eqGamma" type="range" min="0.5" max="2.2" step="0.05" value="1">
+              </div>
+              <div class="field">
+                <label for="eqSaturation">Насыщенность: <strong id="eqSaturationVal">1.00</strong></label>
+                <input id="eqSaturation" type="range" min="0.0" max="2.5" step="0.05" value="1">
+              </div>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="resetEqBtn">Сбросить ползунки eq</button>
+          </div>
+        </details>
+      </section>
+
+      <!-- Секция 3: Видеокодек, качество и геометрия -->
+      <section class="panel" id="sectionVideo" aria-labelledby="sec-video-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="sec-video-title">3. Видеокодек, качество и геометрия</h2>
+            <p class="panel-desc">Выбор программного или аппаратного кодировщика (NVENC / QSV / AMF), битрейта и фильтров кадра.</p>
+          </div>
+          <span class="step-badge">Видео</span>
+        </div>
+
+        <div class="form-grid form-grid--3">
+          <div class="field">
+            <label for="videoCodec">Видеокодек (-c:v)</label>
+            <select id="videoCodec">
+              <optgroup label="Программные (макс. качество)">
+                <option value="libx264" selected>H.264 — libx264 (универсальный)</option>
+                <option value="libx264rgb">H.264 RGB — libx264rgb (без потерь цвета)</option>
+                <option value="libx265">H.265 / HEVC — libx265 (экономия места ~40%)</option>
+                <option value="libvpx-vp9">VP9 — libvpx-vp9 (для WebM)</option>
+                <option value="libsvtav1">AV1 — libsvtav1 (современный)</option>
+                <option value="mpeg4">MPEG-4 (совместимость со старыми плеерами)</option>
+              </optgroup>
+              <optgroup label="Аппаратные GPU (минимум нагрузки при записи)">
+                <option value="h264_nvenc">NVIDIA H.264 (h264_nvenc)</option>
+                <option value="hevc_nvenc">NVIDIA HEVC (hevc_nvenc)</option>
+                <option value="h264_qsv">Intel QuickSync H.264 (h264_qsv)</option>
+                <option value="h264_amf">AMD H.264 (h264_amf)</option>
+              </optgroup>
+              <optgroup label="Без перекодирования / Откл.">
+                <option value="copy">copy (копировать видеопоток без потерь)</option>
+                <option value="none">Отключить видео (-vn)</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="field" id="rateControlWrap">
+            <label for="rateMode">Управление качеством</label>
+            <select id="rateMode">
+              <option value="crf" selected>Постоянное качество (CRF / CQP — рекомендуется)</option>
+              <option value="vbr">Целевой битрейт (VBR / CBR)</option>
+              <option value="2pass">Двухпроходное кодирование (2-Pass под точный размер)</option>
+            </select>
+          </div>
+
+          <div class="field" id="presetWrap">
+            <label for="encoderPreset">Скорость кодировщика (-preset)</label>
+            <select id="encoderPreset">
+              <option value="ultrafast">ultrafast (минимум нагрузки на CPU — запись экрана)</option>
+              <option value="superfast">superfast (отлично для 60 FPS захвата)</option>
+              <option value="veryfast" selected>veryfast (баланс для записи)</option>
+              <option value="fast">fast</option>
+              <option value="medium">medium (стандарт конвертации)</option>
+              <option value="slow">slow (высокое сжатие для архива)</option>
+              <option value="veryslow">veryslow (максимальное сжатие)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="crfBlock" class="form-grid form-grid--2">
+          <div class="field">
+            <label for="crfSlider">Качество CRF / CQ: <strong id="crfValueLabel">18 (визуально без потерь)</strong></label>
+            <input id="crfSlider" type="range" min="0" max="42" step="1" value="18">
+          </div>
+          <div class="field">
+            <label for="videoTune">Тюнинг кодировщика (-tune)</label>
+            <select id="videoTune">
+              <option value="none" selected>Не задан</option>
+              <option value="zerolatency">zerolatency (для живого захвата экрана/стриминга)</option>
+              <option value="film">film (кино и реальное видео)</option>
+              <option value="animation">animation (мультфильмы и плоский UI)</option>
+              <option value="stillimage">stillimage (слайд-шоу и презентации)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="bitrateBlock" class="form-grid form-grid--3 is-hidden">
+          <div class="field">
+            <label for="videoBitrate">Видеобитрейт (-b:v, kbps)</label>
+            <input id="videoBitrate" type="number" min="100" max="150000" step="100" value="8000">
+          </div>
+          <div class="field">
+            <label for="videoMaxrate">Пиковый порог (-maxrate, kbps)</label>
+            <input id="videoMaxrate" type="number" min="0" max="200000" step="100" value="12000" placeholder="0 = без лимита">
+          </div>
+          <div class="field">
+            <label for="videoBufsize">Размер буфера (-bufsize, kbps)</label>
+            <input id="videoBufsize" type="number" min="0" max="400000" step="100" value="16000">
+          </div>
+        </div>
+
+        <div class="form-grid form-grid--4" id="geometryGrid">
+          <div class="field">
+            <label for="videoScale">Разрешение (scale)</label>
+            <select id="videoScale">
+              <option value="source" selected>Как в источнике</option>
+              <option value="3840:-2">4K (3840 по ширине)</option>
+              <option value="2560:-2">2K / QHD (2560 по ширине)</option>
+              <option value="1920:-2">Full HD (1920 по ширине)</option>
+              <option value="1280:-2">HD (1280 по ширине)</option>
+              <option value="854:-2">SD (854 по ширине)</option>
+              <option value="custom">Своё разрешение…</option>
+            </select>
+          </div>
+          <div class="field is-hidden" id="customScaleWrap">
+            <label for="customScale">Ширина:Высота (напр. 1600:-2)</label>
+            <input id="customScale" type="text" value="1920:1080" placeholder="1920:-2">
+          </div>
+          <div class="field">
+            <label for="outputFps">Частота кадров на выходе (-r)</label>
+            <select id="outputFps">
+              <option value="source" selected>Как в источнике</option>
+              <option value="60">60 FPS</option>
+              <option value="30">30 FPS</option>
+              <option value="25">25 FPS</option>
+              <option value="24">24 FPS</option>
+              <option value="15">15 FPS (для GIF / презентаций)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="videoRotate">Поворот / Отражение</label>
+            <select id="videoRotate">
+              <option value="none" selected>Без поворота</option>
+              <option value="transpose=1">90° по часовой</option>
+              <option value="transpose=2">90° против часовой</option>
+              <option value="transpose=2,transpose=2">180°</option>
+              <option value="hflip">Отразить горизонтально</option>
+              <option value="vflip">Отразить вертикально</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="videoProfile">Профиль H.264/H.265</label>
+            <select id="videoProfile">
+              <option value="auto" selected>Авто</option>
+              <option value="high">high (HD/Web)</option>
+              <option value="high444">high444 (для 4:4:4)</option>
+              <option value="main">main</option>
+              <option value="baseline">baseline (старые устройства)</option>
+            </select>
+          </div>
+        </div>
+
+        <details class="advanced-details">
+          <summary>Дополнительные фильтры: обрезка (crop), деинтерлейсинг, шумоподавление, водяной знак</summary>
+          <div class="details-body">
+            <div class="form-grid form-grid--3">
+              <div class="field">
+                <label for="cropFilter">Обрезка кадра (crop=W:H:X:Y)</label>
+                <input id="cropFilter" type="text" placeholder="Напр: 1920:800:0:140">
+              </div>
+              <div class="field">
+                <label for="videoSpeed">Скорость видео (1.0 = норма)</label>
+                <select id="videoSpeed">
+                  <option value="1" selected>1.0x (обычная)</option>
+                  <option value="0.5">0.5x (замедление в 2 раза)</option>
+                  <option value="1.5">1.5x (ускорение)</option>
+                  <option value="2">2.0x (ускорение в 2 раза)</option>
+                  <option value="4">4.0x (таймлапс)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="watermarkFile">Водяной знак PNG (опционально)</label>
+                <input id="watermarkFile" type="text" placeholder="logo.png (правый нижний угол)">
+              </div>
+            </div>
+            <div class="checkbox-row">
+              <label class="check-item">
+                <input id="filterDeinterlace" type="checkbox">
+                <span>Деинтерлейсинг (<code>yadif</code> — убрать «гребёнку» с ТВ/камер)</span>
+              </label>
+              <label class="check-item">
+                <input id="filterDenoise" type="checkbox">
+                <span>Лёгкое шумоподавление (<code>hqdn3d</code>)</span>
+              </label>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- Секция 4: Нарезка и таймкоды -->
+      <section class="panel" id="sectionTime" aria-labelledby="sec-time-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="sec-time-title">4. Нарезка, таймкоды и автостоп записи</h2>
+            <p class="panel-desc">Перетаскивайте ползунки или нажимайте на кнопки мышкой — без ручного ввода с клавиатуры.</p>
+          </div>
+          <span class="step-badge">Время</span>
+        </div>
+
+        <!-- Мини-предпросмотр при перетаскивании локального видео -->
+        <div id="localPreviewWrap" class="video-preview-box is-hidden">
+          <video id="localVideoPreview" controls preload="metadata"></video>
+          <div class="video-preview-actions">
+            <button type="button" class="btn btn--secondary btn--sm" id="markStartFromVideoBtn">Взять кадр как Начало (-ss)</button>
+            <button type="button" class="btn btn--secondary btn--sm" id="markEndFromVideoBtn">Взять кадр как Конец (-to)</button>
+          </div>
+        </div>
+
+        <!-- Визуальный двойной ползунок диапазона -->
+        <div class="timeline-widget" id="timeRangeWrap">
+          <div class="timeline-head">
+            <span>Шкала отрезка: <strong id="rangeStartReadout">00:00:00</strong> — <strong id="rangeEndReadout">00:00:00</strong></span>
+            <div class="timeline-scale-wrap">
+              <label for="timeScaleMax">Масштаб шкалы:</label>
+              <select id="timeScaleMax">
+                <option value="60">1 минута</option>
+                <option value="600" selected>10 минут</option>
+                <option value="3600">1 час</option>
+                <option value="10800">3 часа</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="dual-range">
+            <div class="dual-range-track"></div>
+            <div class="dual-range-fill" id="rangeFillBar"></div>
+            <input id="rangeStartSlider" type="range" min="0" max="600" step="1" value="0" aria-label="Ползунок начала отрезка">
+            <input id="rangeEndSlider" type="range" min="0" max="600" step="1" value="600" aria-label="Ползунок конца отрезка">
+          </div>
+        </div>
+
+        <div class="form-grid form-grid--2">
+          <div class="field">
+            <label for="timeStart">Начало (-ss, ЧЧ:ММ:СС)</label>
+            <input id="timeStart" type="text" placeholder="00:00:00">
+            <div class="time-steppers">
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeStart" data-delta="-10">−10с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeStart" data-delta="-1">−1с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeStart" data-delta="1">+1с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeStart" data-delta="10">+10с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeStart" data-delta="60">+1м</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeStart" data-delta="clear">×</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="timeEnd">Конец (-to, ЧЧ:ММ:СС)</label>
+            <input id="timeEnd" type="text" placeholder="00:03:40">
+            <div class="time-steppers">
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeEnd" data-delta="-10">−10с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeEnd" data-delta="-1">−1с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeEnd" data-delta="1">+1с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeEnd" data-delta="10">+10с</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeEnd" data-delta="60">+1м</button>
+              <button type="button" class="btn btn--ghost btn--sm time-step-btn" data-target="timeEnd" data-delta="clear">×</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid form-grid--2" style="margin-top: 12px;">
+          <div class="field">
+            <label for="timeDuration">Длительность / Автостоп записи (-t)</label>
+            <input id="timeDuration" type="text" placeholder="Напр: 30 или 00:05:00">
+            <div class="timer-chips">
+              <button type="button" class="preset-chip timer-chip" data-duration="15">15 сек</button>
+              <button type="button" class="preset-chip timer-chip" data-duration="30">30 сек</button>
+              <button type="button" class="preset-chip timer-chip" data-duration="00:01:00">1 мин</button>
+              <button type="button" class="preset-chip timer-chip" data-duration="00:05:00">5 мин</button>
+              <button type="button" class="preset-chip timer-chip" data-duration="00:15:00">15 мин</button>
+              <button type="button" class="preset-chip timer-chip" data-duration="00:30:00">30 мин</button>
+              <button type="button" class="preset-chip timer-chip" data-duration="01:00:00">1 час</button>
+              <button type="button" class="preset-chip timer-chip" data-duration="">Сброс</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="seekPrecision">Режим позиционирования</label>
+            <select id="seekPrecision">
+              <option value="fast" selected>-ss до -i (быстрый по ключевым кадрам)</option>
+              <option value="accurate">-ss после -i (покадровая точность при кодировании)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Секция 5: Аудио и многоканальный звук 5.1 / 7.1 -->
+      <section class="panel panel--audio" id="sectionAudio" aria-labelledby="sec-audio-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="sec-audio-title">5. Аудио и многоканальный звук (5.1 / 7.1)</h2>
+            <p class="panel-desc">Поддержка E-AC3 (Dolby Digital Plus), AC3 (Dolby Digital), AAC и DTS с готовыми студийными и Web-DL профилями.</p>
+          </div>
+          <span class="step-badge step-badge--indigo">5.1 / 7.1</span>
+        </div>
+
+        <div class="form-grid form-grid--3">
+          <div class="field">
+            <label for="audioCodec">Аудиокодек (-c:a)</label>
+            <select id="audioCodec">
+              <optgroup label="Многоканальные и кинотеатральные форматы">
+                <option value="eac3">E-AC3 — Dolby Digital Plus (.eac3)</option>
+                <option value="ac3">AC3 — Dolby Digital (.ac3)</option>
+                <option value="aac" selected>AAC — Advanced Audio Coding (.m4a / .mp4)</option>
+                <option value="dca">DTS — Digital Theater Systems (.dts, кодек dca)</option>
+              </optgroup>
+              <optgroup label="Универсальные и Lossless">
+                <option value="libopus">Opus — Современный Web/Стриминг (.opus)</option>
+                <option value="libmp3lame">MP3 — LAME (.mp3)</option>
+                <option value="flac">FLAC — Lossless без потерь (.flac)</option>
+                <option value="pcm_s16le">PCM 16-bit — Несжатый WAV (.wav)</option>
+              </optgroup>
+              <optgroup label="Без перекодирования / Откл.">
+                <option value="copy">copy (копировать аудиодорожку без потерь)</option>
+                <option value="none">Удалить звук (-an)</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <div class="field" id="audioPresetWrap">
+            <label for="audioPresetSelect">Качество звука на выходе</label>
+            <select id="audioPresetSelect"></select>
+          </div>
+
+          <div class="field" id="audioChannelsWrap">
+            <label for="audioChannels">Конфигурация каналов (-ac)</label>
+            <select id="audioChannels">
+              <option value="source">Как в источнике</option>
+              <option value="1">1.0 — Моно (-ac 1)</option>
+              <option value="2" selected>2.0 — Стерео (-ac 2)</option>
+              <option value="6">5.1 — Surround 6 каналов (-ac 6)</option>
+              <option value="8">7.1 — Surround 8 каналов (-ac 8)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Интерактивная подсказка по совместимости каналов/кодеков -->
+        <div id="audioNotice" class="audio-notice is-hidden" role="status"></div>
+
+        <div id="audioExtraGrid" class="form-grid form-grid--4">
+          <div class="field">
+            <label for="audioCustomBitrate">Свой битрейт (если нужен вручную)</label>
+            <input id="audioCustomBitrate" type="text" placeholder="Авто из профиля (напр. 640k)">
+          </div>
+          <div class="field">
+            <label for="audioSampleRate">Частота дискретизации (-ar)</label>
+            <select id="audioSampleRate">
+              <option value="auto">Как в источнике</option>
+              <option value="48000" selected>48000 Hz (стандарт видео / E-AC3 / DTS)</option>
+              <option value="44100">44100 Hz (музыка CD / MP3)</option>
+              <option value="96000">96000 Hz (Hi-Res)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="audioSyncOffset">Сдвиг синхронизации (-itsoffset, сек)</label>
+            <input id="audioSyncOffset" type="number" step="0.05" value="0" placeholder="Напр: -0.15 или 0.2">
+          </div>
+          <div class="field">
+            <label for="audioVolume">Громкость (фильтр volume)</label>
+            <select id="audioVolume">
+              <option value="1" selected>100% (без изменений)</option>
+              <option value="1.5">150% (+3.5 dB)</option>
+              <option value="2">200% (+6 dB)</option>
+              <option value="0.7">70% (тише)</option>
+              <option value="0.5">50% (вдвое тише)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="audioFilterChecks" class="checkbox-row">
+          <label class="check-item">
+            <input id="audioLoudnorm" type="checkbox">
+            <span>Нормализация громкости EBU R128 (<code>loudnorm</code>)</span>
+          </label>
+          <label class="check-item">
+            <input id="audioDenoise" type="checkbox">
+            <span>Шумоподавление микрофона/фона (<code>afftdn</code>)</span>
+          </label>
+          <label class="check-item">
+            <input id="audioUpmix51" type="checkbox">
+            <span>Апмикс Стерео → 5.1 (фильтр <code>surround</code>)</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Секция 6: Контейнер, дорожки и доп. флаги -->
+      <section class="panel" id="sectionContainer" aria-labelledby="sec-meta-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="sec-meta-title">6. Дорожки, метаданные и дополнительные флаги</h2>
+            <p class="panel-desc">Оптимизация для веба (+faststart), выбор потоков и ручные параметры.</p>
+          </div>
+          <span class="step-badge">Финал</span>
+        </div>
+
+        <div class="checkbox-row">
+          <label class="check-item">
+            <input id="flagFaststart" type="checkbox" checked>
+            <span>Быстрый старт в браузере/Telegram (<code>-movflags +faststart</code> для MP4/MOV/M4A)</span>
+          </label>
+          <label class="check-item">
+            <input id="flagMapAll" type="checkbox">
+            <span>Сохранить все аудио/субтитры (<code>-map 0</code>)</span>
+          </label>
+          <label class="check-item">
+            <input id="flagStripMeta" type="checkbox">
+            <span>Удалить метаданные (<code>-map_metadata -1</code>)</span>
+          </label>
+          <label class="check-item">
+            <input id="flagStripSubs" type="checkbox">
+            <span>Удалить субтитры (<code>-sn</code>)</span>
+          </label>
+        </div>
+
+        <div class="form-grid form-grid--2" style="margin-top: 14px;">
+          <div class="field">
+            <label for="customExtraFlags">Дополнительные флаги FFmpeg (вручную)</label>
+            <input id="customExtraFlags" type="text" placeholder="Например: -threads 0 -shortest">
+          </div>
+          <div class="field">
+            <label for="logLevel">Подробность логов в консоли (-loglevel)</label>
+            <select id="logLevel">
+              <option value="default" selected>Стандартная (по умолчанию)</option>
+              <option value="warning">Только ошибки и предупреждения (-loglevel warning)</option>
+              <option value="error">Только критические ошибки (-loglevel error)</option>
+              <option value="verbose">Подробная отладка (-loglevel verbose)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Правая колонка: Живой результат, разбор и диагностика -->
+    <aside class="output-pane" aria-label="Сгенерированная команда и диагностика">
+      <div class="output-sticky">
+        <!-- Блок готовой команды -->
+        <section class="output-card">
+          <div class="output-head">
+            <h2>Готовая команда FFmpeg</h2>
+            <div class="shell-tabs" role="tablist" aria-label="Формат оболочки">
+              <button type="button" class="shell-tab is-active" role="tab" aria-selected="true" data-shell="cmd">CMD / PS</button>
+              <button type="button" class="shell-tab" role="tab" aria-selected="false" data-shell="bat">.bat (Windows)</button>
+              <button type="button" class="shell-tab" role="tab" aria-selected="false" data-shell="bash">Bash</button>
+            </div>
+          </div>
+
+          <div class="command-box">
+            <pre id="commandOutput" tabindex="0" aria-live="polite"></pre>
+          </div>
+
+          <div class="output-toolbar">
+            <button type="button" class="btn btn--primary" id="copyCmdBtn">Копировать команду</button>
+            <button type="button" class="btn btn--secondary" id="downloadBatBtn">Скачать .bat</button>
+            <button type="button" class="btn btn--ghost" id="saveUserPresetBtn">Сохранить пресет</button>
+            <button type="button" class="btn btn--ghost" id="resetAllBtn" title="Сбросить все поля">Сброс</button>
+          </div>
+
+          <div id="userPresetsWrap" class="user-presets">
+            <div class="user-presets-head">
+              <span class="user-presets-title">Сохранённые пресеты:</span>
+              <div class="user-presets-io">
+                <input id="importPresetFile" type="file" accept=".json" class="is-hidden">
+                <button type="button" class="btn btn--ghost btn--sm" id="exportPresetsBtn">Экспорт .json</button>
+                <button type="button" class="btn btn--ghost btn--sm" id="importPresetsBtn">Импорт .json</button>
+              </div>
+            </div>
+            <div id="userPresetsList" class="user-presets-list"></div>
+          </div>
+
+          <!-- Предупреждения и подсказки по текущей конфигурации -->
+          <div id="validationBox" class="validation-list"></div>
+        </section>
+
+        <!-- Пошаговый разбор каждого флага -->
+        <section class="output-card">
+          <div class="output-head">
+            <h3>Расшифровка параметров</h3>
+            <span class="badge-mini" id="tokenCountBadge">0 флагов</span>
+          </div>
+          <ul id="explainList" class="explain-list"></ul>
+        </section>
+
+        <!-- Быстрая диагностика системы (Windows / FFprobe) -->
+        <section class="output-card">
+          <div class="output-head">
+            <h3>Диагностика в 1 клик</h3>
+            <span class="badge-mini">Утилиты</span>
+          </div>
+          <div class="diag-list">
+            <div class="diag-item">
+              <div class="diag-meta">
+                <strong>Узнать точные имена аудиоустройств Windows</strong>
+                <code>ffmpeg -list_devices true -f dshow -i dummy</code>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm diag-copy" data-copy="ffmpeg -list_devices true -f dshow -i dummy">Копировать</button>
+            </div>
+            <div class="diag-item">
+              <div class="diag-meta">
+                <strong>Проверить реальные теги цвета и каналов файла</strong>
+                <code>ffprobe -v error -show_entries stream=codec_name,pix_fmt,color_range,color_space,color_transfer,color_primaries,channels,channel_layout -of default=noprint_wrappers=1 "capture.mp4"</code>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm diag-copy" data-copy='ffprobe -v error -show_entries stream=codec_name,pix_fmt,color_range,color_space,color_transfer,color_primaries,channels,channel_layout -of default=noprint_wrappers=1 "capture.mp4"'>Копировать</button>
+            </div>
+            <div class="diag-item">
+              <div class="diag-meta">
+                <strong>Проверить поддержку аппаратных кодеков и E-AC3/DTS</strong>
+                <code>ffmpeg -hide_banner -encoders | findstr "nvenc qsv amf eac3 ac3 dca"</code>
+              </div>
+              <button type="button" class="btn btn--ghost btn--sm diag-copy" data-copy='ffmpeg -hide_banner -encoders | findstr "nvenc qsv amf eac3 ac3 dca"'>Копировать</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="footer">
+    <span>FFmpeg Command Studio · Офлайн-инструмент без внешних зависимостей · Остановка записи экрана в консоли: клавиша <kbd>q</kbd></span>
+  </footer>
+
+  <!-- Всплывающее уведомление -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
