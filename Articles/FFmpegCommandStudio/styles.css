@@ -205,7 +205,20 @@ input[type="number"],
   place-items: center;
   background: linear-gradient(135deg, var(--accent), var(--indigo));
   color: #ffffff;
+  text-decoration: none;
   flex-shrink: 0;
+  cursor: pointer;
+  transition: transform var(--transition), filter var(--transition), box-shadow var(--transition);
+}
+
+.brand-mark:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.brand-mark:active {
+  transform: translateY(0);
 }
 
 .brand-text h1 {
